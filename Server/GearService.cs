@@ -8,6 +8,7 @@ using SPTarkov.Server.Core.Models.Eft.Common.Request;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Eft.ItemEvent;
 using SPTarkov.Server.Core.Models.Eft.Profile;
+using SPTarkov.Server.Core.Models.Eft.Quests;
 using SPTarkov.Server.Core.Models.Eft.Ragfair;
 using SPTarkov.Server.Core.Models.Eft.Trade;
 using SPTarkov.Server.Core.Models.Enums;
@@ -18,7 +19,7 @@ namespace Liquidwarp.BottomlessRack.Server;
 
 [Injectable(InjectionType.Singleton)]
 public sealed class GearService(ProfileHelper profiles, GearDefinitions gear, InventoryHelper inventory, SaveServer saves,
-    HttpResponseUtil http)
+    HttpResponseUtil http, CirculateQuest circulate)
 {
     private readonly ConcurrentDictionary<MongoId, SemaphoreSlim> _gates = new();
     private readonly ConcurrentDictionary<MongoId, byte> _pendingSaves = new();
@@ -31,21 +32,25 @@ public sealed class GearService(ProfileHelper profiles, GearDefinitions gear, In
     public SemaphoreSlim Gate(MongoId id) => _gates.GetOrAdd(id, _ => new(1, 1));
     private SemaphoreSlim SaveLock(MongoId id) => SaveLocks(saves).GetOrAdd(id, _ => new(1, 1));
 
-    internal bool RejectSale(string action, BaseInteractionRequestData body, PmcData pmc, ItemEventRouterResponse output, int index)
+    internal bool RejectAction(string action, BaseInteractionRequestData body, MongoId sessionId, PmcData pmc,
+        ItemEventRouterResponse output, int index)
     {
-        IEnumerable<MongoId>? offered;
+        string? error;
         switch (action)
         {
             case ItemEventActions.TRADING_CONFIRM when body is ProcessSellTradeRequestData { Type: ItemEventActions.SELL_TO_TRADER } sale:
-                offered = sale.Items?.Select(line => line?.Id ?? default);
+                error = CheckSale(pmc.Inventory?.Items, sale.Items?.Select(line => line?.Id ?? default));
                 break;
             case ItemEventActions.RAGFAIR_ADD_OFFER when body is AddOfferRequestData offer:
-                offered = offer.Items;
+                error = CheckSale(pmc.Inventory?.Items, offer.Items);
+                break;
+            case ItemEventActions.QUEST_COMPLETE when body is CompleteQuestRequestData quest && quest.QuestId == GearProtocol.CirculateQuestId:
+                if (!circulate.RejectCompletion(pmc, ReadLedger(sessionId, profiles.GetFullProfile(sessionId)))) return false;
+                error = "Circulate is not ready to turn in.";
                 break;
             default:
                 return false;
         }
-        var error = CheckSale(pmc.Inventory?.Items, offered);
         if (error == null) return false;
         http.AppendErrorToOutput(output, error);
         output.Warnings![^1].Index = index;
@@ -82,14 +87,16 @@ public sealed class GearService(ProfileHelper profiles, GearDefinitions gear, In
         return ledger;
     }
 
-    private void StoreLedger(MongoId id, SptProfile profile, UnlockLedger previous, UnlockLedger current, bool restored = false)
+    private void StoreLedger(MongoId id, SptProfile profile, UnlockLedger previous, UnlockLedger current,
+        bool restored = false, bool refreshQuest = false)
     {
-        if (ReferenceEquals(previous, current) && !restored) return;
+        var changed = !ReferenceEquals(previous, current);
+        if (!changed && !restored && !refreshQuest) return;
         var gate = SaveLock(id);
         gate.Wait();
         try
         {
-            if (!ReferenceEquals(previous, current))
+            if (changed)
                 foreach (var tpl in current.Templates)
                 {
                     if (previous.Templates.Contains(tpl) || gear.ExaminedByDefault(tpl)) continue;
@@ -97,17 +104,18 @@ public sealed class GearService(ProfileHelper profiles, GearDefinitions gear, In
                     profile.CharacterData?.PmcData?.Encyclopedia?.TryAdd(tpl, false);
                     profile.CharacterData?.ScavData?.Encyclopedia?.TryAdd(tpl, false);
                 }
-            current.Write(profile);
+            if (changed || restored) current.Write(profile);
+            if (profile.CharacterData?.PmcData is { } pmc) circulate.Sync(pmc, current);
         }
         finally { gate.Release(); }
     }
 
-    public void Observe(MongoId id)
+    public void Observe(MongoId id, bool refreshQuest = false)
     {
         var profile = profiles.GetFullProfile(id);
         if (profile?.CharacterData?.PmcData is not { Inventory.Items: not null } pmc) return;
         var original = ReadLedger(id, profile);
-        StoreLedger(id, profile, original, original.Discover(Discovery.Owned(pmc.Inventory), gear));
+        StoreLedger(id, profile, original, original.Discover(Discovery.Owned(pmc.Inventory), gear), refreshQuest: refreshQuest);
     }
 
     public ValueTask<Catalogue> Read(MongoId id, bool reconcile, CancellationToken ct) =>
@@ -131,6 +139,8 @@ public sealed class GearService(ProfileHelper profiles, GearDefinitions gear, In
                 state = updated;
             }
             var catalogue = new Catalogue { Revision = state.Templates.Count, Receipt = state.Receipt };
+            if (reconcile && profile.CharacterData?.PmcData is { } pmc)
+                catalogue.CirculateProgress = circulate.Progress(pmc, state);
             if (!reconcile || knownRevision == catalogue.Revision) return catalogue;
             if (profile.CharacterData?.PmcData?.Encyclopedia is { } encyclopedia)
                 catalogue.Examined = encyclopedia.Keys.Select(t => t.ToString()).Where(state.Templates.Contains).ToArray();

@@ -23,7 +23,7 @@ public sealed class IntegrationTests : ServerFixture
     }
 
     [Test]
-    public async Task ConditionalCatalogueDiscoversNewGearAndReturnsOnlyTheReceiptForAKnownRevision()
+    public async Task ConditionalCatalogueDiscoversNewGearAndOmitsTemplateListsForAKnownRevision()
     {
         Award(Magazine);
         var first = await ReadCatalogue();

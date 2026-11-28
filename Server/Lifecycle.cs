@@ -9,6 +9,7 @@ using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Request;
 using SPTarkov.Server.Core.Models.Eft.ItemEvent;
+using SPTarkov.Server.Core.Models.Enums;
 
 namespace Liquidwarp.BottomlessRack.Server;
 
@@ -27,9 +28,9 @@ public sealed class Mod(GearService service, ISptLogger<Mod> logger) : IOnLoad
     }
 
     // A discovery failure must not interrupt a vanilla action.
-    internal static void Observe(MongoId id)
+    internal static void Observe(MongoId id, bool refreshQuest = false)
     {
-        try { Gear.Observe(id); }
+        try { Gear.Observe(id, refreshQuest); }
         catch (Exception ex) { Log.Error($"Gear discovery failed: {ex}"); }
     }
 }
@@ -37,11 +38,12 @@ public sealed class Mod(GearService service, ISptLogger<Mod> logger) : IOnLoad
 [HarmonyPatch(typeof(ProfileCallbacks), nameof(ProfileCallbacks.GetProfileData))]
 internal static class ProfilePatch
 {
-    private static void Postfix(MongoId sessionID)
+    private static void Prefix(MongoId sessionID)
     {
         var gate = Mod.Gear.Gate(sessionID);
         gate.Wait();
-        try { Mod.Observe(sessionID); }
+        // SPT clones the profile inside GetProfileData. Seed the counter before that copy.
+        try { Mod.Observe(sessionID, refreshQuest: true); }
         finally { gate.Release(); }
     }
 }
@@ -77,7 +79,7 @@ internal static class InventoryActionPatch
     {
         __state = Positions.GetOrCreateValue(output).Next++;
         Mod.Observe(sessionID);
-        if (!Mod.Gear.RejectSale(url, body, pmcData, output, __state)) return true;
+        if (!Mod.Gear.RejectAction(url, body, sessionID, pmcData, output, __state)) return true;
         __result = ValueTask.FromResult(output);
         return false;
     }
@@ -89,7 +91,7 @@ internal static class InventoryActionPatch
     {
         var result = await pending;
         if (result.Warnings is not { Count: > 0 })
-            Mod.Observe(id);
+            Mod.Observe(id, refreshQuest: action == ItemEventActions.QUEST_ACCEPT);
         else if (action == GearProtocol.Action)
             result.Warnings[^1].Index = index;
         return result;

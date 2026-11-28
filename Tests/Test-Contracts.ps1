@@ -395,6 +395,18 @@ public static class PurchaseFixture
             throw 'The first purchase did not refresh the catalogue after the earlier poll.'
         }
         Write-Output 'PASS  A gear purchase refreshes the catalogue after any earlier poll finishes.'
+        # Acceptance creates a counter even when the catalogue revision stays the same.
+        $objectivePatch = $client.GetType("$namespace.CirculateObjective")
+        $questCondition = [EFT.Quests.ConditionSellItemToTrader]::new()
+        $questCondition.id = $objectivePatch.GetField('ConditionId', $flags).GetValue($null)
+        $counters = [Collections.Generic.Dictionary[EFT.MongoID,EFT.Quests.TaskConditionCounter]]::new()
+        $counters.Add($questCondition.id, [EFT.Quests.TaskConditionCounter]::new($null, $questCondition))
+        [EFT.Profile].GetField('TaskConditionCounters').SetValue($pmc, $counters)
+        [CatalogueHttpFixture]::Reply = '{"data":{"revision":3,"circulateProgress":12,"receipt":{"sequence":1}}}'
+        $objectivePatch.GetMethod('Postfix', $flags).Invoke($null, @($questCondition, $menuController))
+        $null = $gear.GetProperty('CurrentRead', $flags).GetValue($null).GetAwaiter().GetResult()
+        if ($counters[$questCondition.id].Value -ne 12) { throw 'Opening Circulate missed the retroactive quest progress.' }
+        Write-Output 'PASS  A newly accepted Circulate objective receives its unlock count at the same catalogue revision.'
         $backend._session = $null
         $menu.InventoryController = $menuController
         $revision.SetValue($null, 1)

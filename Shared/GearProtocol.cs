@@ -14,6 +14,9 @@ public static class GearProtocol
     public const string Catalogue = "/bottomlessrack/catalogue";
     public const string Receipt = "/bottomlessrack/receipt";
     public const string Action = "BottomlessRackSpawn";
+    public const string CirculateQuestId = "6663149f1d3ec95634095e75";
+    public const string CirculateConditionId = "6a820563df4c9e3871cb205a";
+    public const int CirculateGoal = 50;
 
     // Both sides use one line per template, sorted by template ID.
     public static bool SameRequest(IReadOnlyList<SpawnLine> requested, SpawnLine[] recorded)
@@ -82,6 +85,7 @@ public sealed class SpawnReceipt
 
 public sealed class Catalogue
 {
+    [WireName("circulateProgress")] public int? CirculateProgress { get; set; }
     [WireName("revision")] public int Revision { get; set; }
     [WireName("templates")] public string[] Templates { get; set; } = Array.Empty<string>();
     [WireName("examined")] public string[] Examined { get; set; } = Array.Empty<string>();

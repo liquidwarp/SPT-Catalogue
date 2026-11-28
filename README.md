@@ -20,7 +20,9 @@ Use EFT’s equipment picker, modding, builds and presets views to seamlessly cr
 
 In the equipment window and live Modding, the **Unlocked** option is hidden when the picker offers a stash copy with the same parts and contents. For example, an empty magazine matches the empty catalogue magazine. A loaded one does not. A bare scope mount matches only if it has no optic attached. Durability and Found in Raid status do not affect the match.
 
-The PMC sale restriction applies to looted, purchased and spawned copies, even before a template is unlocked. It blocks Ragman’s **Circulate** quest, which requires selling backpacks or tactical rigs. Offers already on the flea can finish normally.
+The PMC sale restriction applies to looted, purchased and spawned copies, even before a template is unlocked. Offers already on the flea can finish normally.
+
+For Ragman’s **Circulate** quest, unlock **50 different backpack or tactical rig models** from his list. Backpacks and rigs count toward one total. Models you unlocked before accepting count, even if you lost the last copy. Duplicates and free copies add no progress. At 50, turn the quest in to Ragman for the usual rewards. If you already started the sale objective, your catalogue supplies your progress. A quest already ready to turn in stays ready.
 
 Weapons use their published default build when one is available and usable. Otherwise the mod chooses the complete trader offer with the fewest fitted parts, then the lowest loyalty level. A weapon with no complete offer can be issued bare if it already has every vital part. Earning a weapon also earns its standard parts, including on existing profiles.
 

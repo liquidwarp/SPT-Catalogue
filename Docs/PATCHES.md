@@ -1,6 +1,6 @@
 # Harmony patch inventory
 
-BottomlessRack patches 43 runtime targets, 40 in the EFT client and 3 in the SPT server. Each row names the patch class, the original method, when the hook runs, and the feature it supports. A target with both a prefix and a postfix counts once. The two assemblies register their patches at startup. [Client registration](../Client/Plugin.cs) · [Server registration](../Server/Lifecycle.cs)
+BottomlessRack patches 44 runtime targets, 41 in the EFT client and 3 in the SPT server. Each row names the patch class, the original method, when the hook runs, and the feature it supports. A target with both a prefix and a postfix counts once. The two assemblies register their patches at startup. [Client registration](../Client/Plugin.cs) · [Server registration](../Server/Lifecycle.cs)
 
 ## Server ownership scans and sale enforcement
 
@@ -8,9 +8,15 @@ Gear earns unlocks when a scan finds it in the PMC’s equipment, stash, sorting
 
 | Patch | Target | Hook | Feature |
 | --- | --- | --- | --- |
-| `ProfilePatch` | `ProfileCallbacks.GetProfileData` | Postfix | Scans the PMC’s holdings under the profile lock when SPT serves the profile. This seeds existing profiles and picks up newly owned gear. |
+| `ProfilePatch` | `ProfileCallbacks.GetProfileData` | Prefix | Scans the PMC’s holdings and seeds the active Circulate counter before SPT clones the profile for the client. |
 | `InventoryBatchPatch` | `ItemEventCallbacks.HandleEvents` | Prefix + postfix | Acquires the profile lock before an inventory command batch and releases it when the asynchronous batch finishes. Catalogue reads and other batches wait until the inventory changes are complete. |
-| `InventoryActionPatch` | `ItemEventRouter.HandleItemEvent` | Prefix + postfix | Scans ownership before each command and again after a warning-free result, catching purchases, mail claims, and items about to leave inventory. Rejects PMC trader sales and flea listings containing covered gear. Associates sale and spawn warnings with the command that caused them. |
+| `InventoryActionPatch` | `ItemEventRouter.HandleItemEvent` | Prefix + postfix | Scans ownership before each command and again after a warning-free result. Rejects restricted sales and flea listings, seeds Circulate on acceptance and checks its turn-in before SPT grants rewards. Associates warnings with their commands. |
+
+## Client quest progress
+
+| Patch | Target | Hook | Feature |
+| --- | --- | --- | --- |
+| `CirculateObjective` | `QuestObjectiveView.Show` | Postfix | Refreshes the catalogue when EFT displays the replacement objective. The reply updates the native PMC quest counter even at the same catalogue revision. [Quest objective](../Client/CirculateObjective.cs) · [Catalogue refresh](../Client/GearClient.cs) |
 
 ## Client inspection, Workbench access, and spare magazines
 
