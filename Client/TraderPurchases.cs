@@ -43,15 +43,16 @@ internal sealed class TraderPurchases
     private static void Postfix(InventoryController stashController)
     {
         var shop = _current;
-        if (shop == null || shop.Trader.Id == FenceId) return;
+        if (shop == null || stashController == null) return;
         GearClient.Enter(stashController);
         shop._watcher = SelectorRefresh.Watch(shop._screen.gameObject, shop.Refresh);
         shop._screen.OnTradingModeChanged += shop.ModeChanged;
-        shop.WatchRead(GearClient.CurrentRead);
+        if (shop.Trader.Id != FenceId) shop.WatchRead(GearClient.CurrentRead);
     }
 
     private static TraderPurchases BuyTab =>
-        _current?._catalogueRead != null && _current._screen.TradeMode == ETradeMode.Purchase ? _current : null;
+        Settings.PreventBuying.Value && _current?._catalogueRead != null &&
+        _current._screen.TradeMode == ETradeMode.Purchase ? _current : null;
 
     private static bool Unlocked(Item offered) => GearClient.Ready && GearClient.IsUnlocked(offered);
 
@@ -123,6 +124,9 @@ internal sealed class TraderPurchases
         if (assortment == null) return;
         if (BuyTab == this && Unlocked(assortment.SelectedItem)) assortment.SelectItem(null);
         Repaint(closing: false);
+        if (_screen.TradeMode == ETradeMode.Sale)
+            foreach (var row in _screen._stashGridView.GridItemViews)
+                if (row is TradingPlayerItemView view && view.Item != null) view.UpdateScheme();
         _screen.UpdateDealButton();
     }
 

@@ -4,14 +4,8 @@ using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Helpers.Profile;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common;
-using SPTarkov.Server.Core.Models.Eft.Common.Request;
-using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Eft.ItemEvent;
 using SPTarkov.Server.Core.Models.Eft.Profile;
-using SPTarkov.Server.Core.Models.Eft.Quests;
-using SPTarkov.Server.Core.Models.Eft.Ragfair;
-using SPTarkov.Server.Core.Models.Eft.Trade;
-using SPTarkov.Server.Core.Models.Enums;
 using SPTarkov.Server.Core.Servers;
 using SPTarkov.Server.Core.Utils;
 
@@ -32,46 +26,24 @@ public sealed class GearService(ProfileHelper profiles, GearDefinitions gear, In
     public SemaphoreSlim Gate(MongoId id) => _gates.GetOrAdd(id, _ => new(1, 1));
     private SemaphoreSlim SaveLock(MongoId id) => SaveLocks(saves).GetOrAdd(id, _ => new(1, 1));
 
-    internal bool RejectAction(string action, BaseInteractionRequestData body, MongoId sessionId, PmcData pmc,
-        ItemEventRouterResponse output, int index)
+    // Called inside the same serialized inventory batch as spawn and ordinary ownership discovery.
+    internal async ValueTask<ItemEventRouterResponse> ChangeCatalogue(MongoId id, PmcData pmc, bool reset,
+        ItemEventRouterResponse output)
     {
-        string? error;
-        switch (action)
+        if (saves.IsProfileInvalidOrUnloadable(id) || pmc.Inventory?.Items == null)
+            return http.AppendErrorToOutput(output, "The PMC catalogue is unavailable.");
+        var profile = profiles.GetFullProfile(id);
+        var previous = ReadLedger(id, profile);
+        var next = reset
+            ? new UnlockLedger().Discover(Discovery.Owned(pmc.Inventory), gear)
+            : previous.Discover(gear.AllTemplates, gear);
+        if (!previous.Templates.SetEquals(next.Templates))
         {
-            case ItemEventActions.TRADING_CONFIRM when body is ProcessSellTradeRequestData { Type: ItemEventActions.SELL_TO_TRADER } sale:
-                error = CheckSale(pmc.Inventory?.Items, sale.Items?.Select(line => line?.Id ?? default));
-                break;
-            case ItemEventActions.RAGFAIR_ADD_OFFER when body is AddOfferRequestData offer:
-                error = CheckSale(pmc.Inventory?.Items, offer.Items);
-                break;
-            case ItemEventActions.QUEST_COMPLETE when body is CompleteQuestRequestData quest && quest.QuestId == GearProtocol.CirculateQuestId:
-                if (!circulate.RejectCompletion(pmc, ReadLedger(sessionId, profiles.GetFullProfile(sessionId)))) return false;
-                error = "Circulate is not ready to turn in.";
-                break;
-            default:
-                return false;
+            StoreLedger(id, profile, previous, previous.WithTemplates(next.Templates));
+            _pendingSaves[id] = 1;
         }
-        if (error == null) return false;
-        http.AppendErrorToOutput(output, error);
-        output.Warnings![^1].Index = index;
-        return true;
-    }
-
-    private string? CheckSale(List<Item>? inventoryItems, IEnumerable<MongoId>? offered)
-    {
-        const string missing = "Could not find every item offered for sale in your inventory.";
-        var pending = offered?.ToHashSet();
-        if (inventoryItems == null || pending is not { Count: > 0 }) return missing;
-        var roots = new HashSet<string>();
-        foreach (var item in inventoryItems)
-        {
-            if (!pending.Remove(item.Id)) continue;
-            if (gear.Eligible(item.Template)) return GearCategories.SaleWarning;
-            roots.Add(item.Id.ToString());
-            if (pending.Count == 0) break;
-        }
-        if (pending.Count != 0) return missing;
-        return Discovery.Descendants(inventoryItems, roots).Any(gear.Eligible) ? GearCategories.SaleWarning : null;
+        await SaveGrant(id);
+        return output;
     }
 
     private UnlockLedger ReadLedger(MongoId id, SptProfile profile)
@@ -138,7 +110,7 @@ public sealed class GearService(ProfileHelper profiles, GearDefinitions gear, In
                 StoreLedger(id, profile, state, updated);
                 state = updated;
             }
-            var catalogue = new Catalogue { Revision = state.Templates.Count, Receipt = state.Receipt };
+            var catalogue = new Catalogue { Revision = state.Revision, Receipt = state.Receipt };
             if (reconcile && profile.CharacterData?.PmcData is { } pmc)
                 catalogue.CirculateProgress = circulate.Progress(pmc, state);
             if (!reconcile || knownRevision == catalogue.Revision) return catalogue;

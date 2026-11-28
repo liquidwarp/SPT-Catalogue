@@ -14,6 +14,8 @@ public static class GearProtocol
     public const string Catalogue = "/bottomlessrack/catalogue";
     public const string Receipt = "/bottomlessrack/receipt";
     public const string Action = "BottomlessRackSpawn";
+    public const string UnlockAll = "BottomlessRackUnlockAll";
+    public const string ResetCatalogue = "BottomlessRackResetCatalogue";
     public const string CirculateQuestId = "6663149f1d3ec95634095e75";
     public const string CirculateConditionId = "6a820563df4c9e3871cb205a";
     public const int CirculateGoal = 50;

@@ -10,6 +10,7 @@ namespace Liquidwarp.BottomlessRack.Client;
 
 internal static class GearSales
 {
+    private const string SaleWarning = "This sale contains gear you can spawn.";
     private static readonly ConditionalWeakTable<ItemTemplate, StrongBox<bool>> Covered = new();
 
     internal static bool CoversTemplate(ItemTemplate template) => Covered.GetValue(template, Classify).Value;
@@ -29,14 +30,35 @@ internal static class GearSales
         return new(included);
     }
 
-    internal static bool ContainsGear(Item item)
+    internal static bool ContainsGear(Item item, bool unlockedOnly = false)
     {
         if (item == null) return false;
-        if (CoversTemplate(item.Template)) return true;
+        bool Included(Item part) => unlockedOnly ? GearClient.IsUnlocked(part) : CoversTemplate(part.Template);
+        if (Included(item)) return true;
         if (item is ContainerCollection collection)
             foreach (var child in collection.GetAllItemsFromCollection())
-                if (CoversTemplate(child.Template)) return true;
+                if (Included(child)) return true;
         return false;
+    }
+
+    private static bool Restricted(Item item) =>
+        Settings.PreventSelling.Value && ContainsGear(item, unlockedOnly: true);
+
+    private static string SaleError(Item item)
+    {
+        if (Restricted(item)) return SaleWarning;
+        if (Settings.PreventSelling.Value && (!GearClient.Ready || !GearClient.CurrentRead.IsCompleted) && ContainsGear(item))
+        {
+            GearClient.Refresh();
+            return "Waiting for the gear catalogue. Try again in a moment.";
+        }
+        return null;
+    }
+
+    [HarmonyPatch(typeof(AddOfferWindow), nameof(AddOfferWindow.Show))]
+    private static class OpenOffer
+    {
+        private static void Prefix(InventoryController inventoryController) => GearClient.Enter(inventoryController);
     }
 
     [HarmonyPatch(typeof(Trader), nameof(Trader.GetUserItemPrice))]
@@ -44,7 +66,7 @@ internal static class GearSales
     {
         private static bool Prefix(Trader __instance, Item item, ref Trader.ItemPrice? __result)
         {
-            if (!ReferenceEquals(__instance, TraderPurchases.CurrentTrader) || !ContainsGear(item)) return true;
+            if (!ReferenceEquals(__instance, TraderPurchases.CurrentTrader) || !Restricted(item)) return true;
             __result = null;
             return false;
         }
@@ -58,9 +80,9 @@ internal static class GearSales
             if (!ReferenceEquals(TraderPurchases.CurrentTrader?.CurrentAssortment, __instance)) return true;
             // EFT stages clones. Inspect the originals so changes after staging count.
             foreach (var item in __instance._clones.Values)
-                if (ContainsGear(item))
+                if (SaleError(item) is { } error)
                 {
-                    GearClient.Warn(GearCategories.SaleWarning);
+                    GearClient.Warn(error);
                     return false;
                 }
             return true;
@@ -72,8 +94,8 @@ internal static class GearSales
     {
         private static bool Prefix(Item item, ref string error, ref bool __result)
         {
-            if (!ContainsGear(item)) return true;
-            error = GearCategories.SaleWarning;
+            if (!Restricted(item)) return true;
+            error = SaleWarning;
             __result = false;
             return false;
         }
@@ -85,9 +107,9 @@ internal static class GearSales
         private static bool Prefix(RagfairNewOfferContext ____offerContext, ref IResult __result)
         {
             foreach (var item in ____offerContext.SelectedItems)
-                if (ContainsGear(item))
+                if (SaleError(item) is { } error)
                 {
-                    __result = new FailedResult(GearCategories.SaleWarning);
+                    __result = new FailedResult(error);
                     return false;
                 }
             return true;

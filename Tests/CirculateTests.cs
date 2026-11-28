@@ -80,7 +80,6 @@ public sealed class CirculateTests : ServerFixture
         Award(_models.Take(priorUnlocks).ToArray());
         var stock = Quests();
         var finish = new { Action = "QuestComplete", qid = QuestId };
-        Assert.That((await Send(stock, finish)).Warnings, Has.Count.EqualTo(1));
         Assert.That((await Send(stock, new { Action = "QuestAccept", qid = QuestId, type = "accept" })).Warnings, Is.Empty);
         var counter = Pmc.TaskConditionCounters![CounterId];
         Assert.That(counter.Value, Is.EqualTo(priorUnlocks));
@@ -90,7 +89,7 @@ public sealed class CirculateTests : ServerFixture
             Items.Add(NewItem(_models[0], Inventory.Stash!.Value, "hideout"));
             Assert.That((await Service.Read(Session, true, default)).CirculateProgress, Is.EqualTo(priorUnlocks));
             foreach (var tpl in _models[priorUnlocks..49]) Items.Add(NewItem(tpl, Inventory.Stash.Value, "hideout"));
-            Assert.That((await Send(stock, finish)).Warnings, Has.Count.EqualTo(1));
+            Assert.That((await Service.Read(Session, true, default)).CirculateProgress, Is.EqualTo(49));
             Assert.That(counter.Value, Is.EqualTo(49));
             Items.Add(NewItem(_models[49], Inventory.Stash.Value, "hideout"));
         }
@@ -98,8 +97,16 @@ public sealed class CirculateTests : ServerFixture
         Assert.That(Pmc.Quests!.Single().Status, Is.EqualTo(QuestStatusEnum.Success));
         Assert.That(counter.Value, Is.EqualTo(50));
         Assert.That(Pmc.Info!.Experience, Is.EqualTo(32000));
-        Assert.That((await Send(stock, finish)).Warnings, Has.Count.EqualTo(1));
-        Assert.That(Pmc.Info.Experience, Is.EqualTo(32000));
+    }
+
+    [Test]
+    public async Task SubmittedCompletionReachesSptIndependentlyOfTheCatalogueCount()
+    {
+        var stock = Quests();
+        await Send(stock, new { Action = "QuestAccept", qid = QuestId, type = "accept" });
+        Assert.That(Pmc.TaskConditionCounters![CounterId].Value, Is.Zero);
+        Assert.That((await Send(stock, new { Action = "QuestComplete", qid = QuestId })).Warnings, Is.Empty);
+        Assert.That(Pmc.Quests!.Single().Status, Is.EqualTo(QuestStatusEnum.Success));
     }
 
     [TestCase(QuestStatusEnum.Started, 123, 1)]

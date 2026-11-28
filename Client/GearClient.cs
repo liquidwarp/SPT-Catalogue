@@ -24,6 +24,11 @@ internal static class GearClient
     internal static InventoryController Inventory { get; private set; }
     internal static event Action Updated;
     private static IEftSession _session;
+    private static Task _debugChange;
+    internal static IEftSession DebugSession =>
+        Ready && _session?.Profile != null && (_debugChange == null || _debugChange.IsCompleted) &&
+        Singleton<ClientApplication<IEftSession>>.Instantiated &&
+        ReferenceEquals(_session, Singleton<ClientApplication<IEftSession>>.Instance.GetClientBackEndSession()) ? _session : null;
     private static int _revision = -1;
     private static SpawnSession _requests;
     private static Task _loading;
@@ -60,6 +65,33 @@ internal static class GearClient
     // A poll already in flight may have read the profile before the purchase was delivered.
     internal static Task RefreshAfterPurchase() => _loading = ReadAfterPurchase(_session, CurrentRead);
 
+    internal static void ChangeCatalogue(IEftSession session, bool reset)
+    {
+        if (session == null || !ReferenceEquals(session, DebugSession)) return;
+        _loading = _debugChange = ChangeCatalogueAsync(session, reset, CurrentRead);
+    }
+
+    private static async Task ChangeCatalogueAsync(IEftSession session, bool reset, Task previous)
+    {
+        try
+        {
+            await previous;
+            if (!OutOfRaid || !ReferenceEquals(session, _session)) return;
+            var done = new TaskCompletionSource<IResult>();
+            session.SendOperationRightNow(new { Action = reset ? GearProtocol.ResetCatalogue : GearProtocol.UnlockAll }, done.SetResult);
+            var result = await done.Task;
+            if (!result.Succeed) throw new InvalidOperationException(result.Error);
+            await ReadAndApply(session);
+            if (ReferenceEquals(session, _session))
+                NotificationManager.DisplayMessageNotification($"Catalogue updated. {Unlocked.Count} gear models available.");
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogWarning(ex);
+            if (ReferenceEquals(session, _session)) Warn("Could not confirm the catalogue update. Reopen the stash to refresh.");
+        }
+    }
+
     private static async Task ReadAfterPurchase(IEftSession session, Task previous)
     {
         await previous;
@@ -78,33 +110,35 @@ internal static class GearClient
     // A known revision omits the template lists. Receipts and quest progress are still current.
     private static async Task RefreshAsync(IEftSession session)
     {
-        try
-        {
-            var data = await Fetch(GearProtocol.Catalogue, _revision);
-            if (!ReferenceEquals(session, _session)) return;
-            _requests.Resume(data.Receipt.Sequence);
-            var pmc = session.Profile;
-            // Accepting Circulate can create a counter while the catalogue revision stays the same.
-            if (data.CirculateProgress is int count && pmc?.TaskConditionCounters != null &&
-                pmc.TaskConditionCounters.TryGetValue(CirculateObjective.ConditionId, out var counter))
-                counter.Value = count;
-            if (_revision == data.Revision) return;
-            var scav = session.ProfileOfPet;
-            foreach (MongoID id in data.Examined)
-            {
-                if (pmc != null && !pmc.Examined(id)) pmc.LearnInEncyclopedia(id);
-                if (scav != null && !scav.Examined(id)) scav.LearnInEncyclopedia(id);
-            }
-            Unlocked.Clear();
-            foreach (var id in data.Templates) Unlocked.Add(id);
-            WeaponBuilds = data.WeaponBuilds;
-            _revision = data.Revision;
-            Updated?.Invoke();
-        }
+        try { await ReadAndApply(session); }
         catch (Exception ex)
         {
             Plugin.Log.LogWarning($"Could not refresh unlocked gear: {ex.Message}");
         }
+    }
+
+    private static async Task ReadAndApply(IEftSession session)
+    {
+        var data = await Fetch(GearProtocol.Catalogue, _revision);
+        if (!ReferenceEquals(session, _session)) return;
+        _requests.Resume(data.Receipt.Sequence);
+        var pmc = session.Profile;
+        // Accepting Circulate can create a counter while the catalogue revision stays the same.
+        if (data.CirculateProgress is int count && pmc?.TaskConditionCounters != null &&
+            pmc.TaskConditionCounters.TryGetValue(CirculateObjective.ConditionId, out var counter))
+            counter.Value = count;
+        if (_revision == data.Revision) return;
+        var scav = session.ProfileOfPet;
+        foreach (MongoID id in data.Examined)
+        {
+            if (pmc != null && !pmc.Examined(id)) pmc.LearnInEncyclopedia(id);
+            if (scav != null && !scav.Examined(id)) scav.LearnInEncyclopedia(id);
+        }
+        Unlocked.Clear();
+        foreach (var id in data.Templates) Unlocked.Add(id);
+        WeaponBuilds = data.WeaponBuilds;
+        _revision = data.Revision;
+        Updated?.Invoke();
     }
 
     private static async Task<Catalogue> Fetch(string path, int knownRevision = -1)

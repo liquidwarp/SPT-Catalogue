@@ -4,6 +4,46 @@ This design gives each PMC in SPT 4.1 a permanent equipment catalogue. The first
 
 For example, extract with a customized rifle and the weapon-slot picker gains one **Unlocked** entry for its standard build. The parts fitted to that build unlock immediately, even if the recovered rifle used different parts. The recovered optic and mount also become individual choices in Modding and Edit Build, even after the player loses the rifle in another raid.
 
+## F12 configuration
+
+The player’s F12 menu exposes four gameplay switches, all **on** by default, and two one-shot Debug buttons. Feature descriptions below use the defaults. [Client settings](../Client/Settings.cs)
+
+### Gameplay switches
+
+| F12 setting | On | Off |
+| --- | --- | --- |
+| Automatically discard replaced parts | Live Modding discards displaced parts after a successful swap. Edit Build discards unused parts after Assemble succeeds. Both stow loaded magazines with their rounds. | Store displaced parts from swaps and unused parts from assembly. A mount displaced in live Modding keeps its optic. If storage is full, report the placement failure. |
+| Prevent buying unlocked gear from traders | Show **Unlocked** and block cash and barter deals for an offer whose root the PMC can issue. Fence uses its ordinary purchase rules. | Show the trader’s price or barter requirements and allow the paid deal. Eligible gear delivered by the deal still earns unlocks. |
+| Prevent selling gear you can spawn | Block PMC trader sales, including Fence, and new flea listings when an offered item or any fitted or packed item is unlocked and issuable. Apply the same rule to every copy, regardless of Found in Raid status. | Use the trader’s or flea market’s ordinary sale rules. Post-raid Scav **Sell All** uses its normal payout in either mode. |
+| Allow Modding and Edit Build before constructing the Workbench | Grant early access from the stash context menu and the bottom-menu Edit Build button. | Use EFT’s Workbench bonus for both entry points. |
+
+Bind all four gameplay switches in the player’s BepInEx config. Their values apply to every PMC played from that client installation. Each Fika player can choose their own settings. [Plugin](../Client/Plugin.cs)
+
+Players reopen the affected view after editing F12. EFT reads the current setting when binding trader offers, quoting a sale, or checking Workbench access. Deal and sale submission also read the switch at click time. A swap or assembly uses the discard choice made at its start through completion. [Live swaps](../Client/Selectors.cs) · [Assembly cleanup](../Client/AssemblyDiscards.cs) · [Trader UI](../Client/TraderPurchases.cs) · [Workbench hooks](../Client/WorkbenchAccess.cs)
+
+The local sale check uses the active PMC’s issuable catalogue. Opening a trader or the flea listing window refreshes that catalogue. While a read is pending, confirming a sale of eligible gear prompts the player to retry. Every submission checks the current setting and the entire offered item tree. [Client sale checks](../Client/GearSales.cs) · [Catalogue refresh](../Client/GearClient.cs)
+
+Direct trader sales and flea listings follow SPT’s own rules. The server inventory hook tracks acquisitions and seeds the Circulate counter on acceptance. [Inventory action hook](../Server/Lifecycle.cs)
+
+### Debug actions
+
+Enable the buttons out of raid once the active PMC’s catalogue is available. Show a confirmation naming that PMC and explaining the effect. Each click sends a one-shot command to the SPT server, which owns the unlock ledger and validates spawn requests against it. Resolve the profile from the SPT session.
+
+- **Unlock all eligible gear** adds every eligible template in the loaded database, including modded gear, in one update. Use normal discovery and examination rules. The picker offers only issuable builds. The action creates zero inventory items. [Eligibility and recipes](../Server/GearDefinitions.cs)
+- **Reset catalogue to currently owned gear** replaces the template set with one discovery pass over equipment, stash, sorting table and supported hideout displays, including nested contents and standard parts earned with a weapon. Historical unlocks outside that set are lost. Preserve handbook knowledge and the last spawn receipt so a retried grant cannot issue a duplicate. [Ownership roots](../Server/Discovery.cs) · [Unlock ledger](../Server/UnlockLedger.cs)
+
+Each Debug command runs on EFT’s inventory queue and saves the profile before acknowledgement. The ledger’s revision starts at zero and advances once per change to the set of unlocked templates. A client holding that revision can reuse its cached templates and weapon builds. A reset that replaces one unlocked model with another advances the revision even when the total is the same. The client orders the command and its catalogue refresh after outstanding reads. [Server catalogue](../Server/GearService.cs) · [Client cache](../Client/GearClient.cs)
+
+Both actions feed Ragman’s **Circulate** through its existing catalogue counter. Unlock All can make the quest ready to turn in. Reset recomputes an active catalogue objective from retained models. Preserve completed quests and the existing credit for a turn-in earned under the old sale objective. The sale switch has no bearing on the 50-model objective. [Quest progress](../Server/CirculateQuest.cs)
+
+### F12 verification
+
+- Exercise both discard settings with an owned and a catalogue replacement, a mount with an optic, a loaded magazine, a loaded cylinder, and a full stash. Check live swaps and Assemble, including failed operations and switching F12 during an assembly.
+- Change the buy switch, reopen the trader and check pricing, selection, barter payment, Fence and post-purchase discovery. Check the stash context menu after reopening it and the taskbar shortcut after reloading the profile at Workbench levels zero and one.
+- Use two clients with opposite sale settings. Check a nested free copy, newly acquired gear, an unissuable receiver, a mixed sale and Scav **Sell All**. Toggle with a sale staged and check that a direct server submission follows ordinary SPT rules. Switch profiles on one installation and verify the switch follows the client while the unlocks follow the PMC.
+- Unlock all, then reset a PMC with nested gear and a rack weapon. Check the resulting catalogue, Circulate counter, handbook and last spawn receipt after reload. Test a late poll and a catalogue count returning to its previous value. Run the existing build and test suite, then exercise the F12 buttons in the player client. [Automated test suite](#automated-test-suite)
+
+
 ## What earns an unlock
 
 Unlocks use EFT template IDs. The first version covers weapons, attachments, magazines, armor, removable plates, and wearable equipment such as rigs, backpacks, helmets, headsets, face covers, eyewear, and armbands. Use the loaded template hierarchy so modded gear in these families participates. Ammo, grenades, consumables, currency, loose barter goods, and quest-only objects follow ordinary acquisition rules.
@@ -87,7 +127,7 @@ The trader tooltip shows **Free in Modding** for an attachment and **Free from i
 
 ### Client integration on SPT 4.1.6
 
-1. At `TraderDealScreen.Show`, skip Fence by trader ID. For other traders, call `GearClient.Enter` with the screen’s inventory controller and reuse `SelectorRefresh` for catalogue updates. Allow browsing during the first read and wait for it before accepting a deal. If it fails, allow a fresh purchase at the displayed price. A later refresh failure can use this PMC’s last successful catalogue.
+1. At `TraderDealScreen.Show`, bind the inventory and watch catalogue updates for all traders, including Fence. Scope purchase guards to non-Fence traders with buy protection enabled. Allow browsing during the first read and wait for it before accepting a deal. If it fails, allow a fresh purchase at the displayed price. A later refresh failure can use this PMC’s last successful catalogue.
 2. Use the same lookup in `TradingItemView.SetPrice` and `TradingItemView.ShowTooltip` for trader stock in Buy mode. On `GearClient.Updated`, repaint the visible stock. Restore the native price and hover behavior whenever EFT rebinds a cell, including when switching to Fence or the Sell tab.
 3. For the active non-Fence assortment, guard `Assortment.SelectItem` with the same lookup. If the item is unlocked, clear the selection with `SelectItem(null)`. This covers both EFT’s click and UI Fixes’ buy-tab shortcut. Also clear a staged item if a catalogue update marks it unlocked. Recheck the current selection at Deal, when the screen’s `AutoExchange.ExchangeCurrency` starts, and when its assortment starts a purchase. Each check requires a selected, priced offer and a completed catalogue read.
 4. At `Assortment.Purchase`, capture whether the selected item or its contents include gear. When EFT returns a successful transaction result, request the catalogue again, even if a poll started before delivery. The Buy tab waits for this read before accepting another deal and repaints newly unlocked offers.
@@ -104,7 +144,7 @@ EFT handles approval, repeated clicks, and completion. A refused conversion ends
 
 ## PMC sale restrictions
 
-Block PMC sales of every template covered by `GearDefinitions.Eligible`. A looted rifle, a purchased rifle and a free copy all have the same sale restriction, including copies already in an existing stash. The rule applies before the first unlock and also covers a receiver with no issuable build. Classify by template regardless of condition or Found in Raid status, without tagging or tracking individual copies. [Gear eligibility](../Server/GearDefinitions.cs)
+With **Prevent selling gear you can spawn** enabled, the local PMC sale checks cover every template in the issuable catalogue. Every physical copy receives the same treatment, including Found in Raid gear. A receiver without an issuable build can be sold when its fitted parts and contents also pass. [Client sale checks](../Client/GearSales.cs)
 
 This covers firearms, melee weapons, attachments, magazines, armor, removable plates and wearable equipment, including modded items in those families. The existing exclusions for ammunition, grenades, built-in inserts and quest-only items still apply. Loose rounds, medicine and barter goods use each market’s ordinary sale rules.
 
@@ -116,31 +156,31 @@ This covers firearms, melee weapons, attachments, magazines, armor, removable pl
 
 For a PMC sale, check each offered item and everything that would go with it, including fitted parts and nested cargo. A magazine inside an otherwise saleable case blocks the sale until the PMC removes it. Reject a mixed submission as one sale so the player can remove the restricted item and retry. On the **Buy** tab an unlocked rig can still pay for a medkit. Quest hand-ins can also accept covered gear.
 
-Ragman’s *Circulate* uses the catalogue objective below. All 95 templates on the stock sale objective’s list are covered by the sale restriction. [SPT quest definition](https://github.com/SP-Tushonka/server-csharp/blob/4.1.6/Libraries/SPTushonka.Server.Assets/SPT_Data/database/templates/quests.json#L116418-L116550)
+Ragman’s *Circulate* counts qualifying catalogue unlocks independently of the local sale preference. [Quest progress](../Server/CirculateQuest.cs)
 
 ### Enforcement on SPT 4.1.6
 
-- **Classification and menus.** Put the family and exclusion IDs in `Shared/`. The server uses `GearDefinitions.Eligible`. The client checks the same concrete template, quest flag, dimensions and ancestry, then caches the result by template. While the PMC trader screen is open, return an empty `Trader.GetUserItemPrice` quote for a blocked item tree. EFT uses that quote in `Assortment.CanPrepareItemToSell`. On the flea, reject the seller’s selection in `RagFair.CanBeSelectedAtRagfair` with **Gear sales are disabled**. Recheck current contents at confirmation. Keep this check local to player offers because SPT also reads `CanSellOnRagfair` when generating stock for purchase. [SPT market generation filter](https://github.com/SP-Tushonka/server-csharp/blob/4.1.6/Libraries/SPTushonka.Server.Core/Helpers/Ragfair/RagfairServerHelper.cs#L37-L65)
-- **Trader and flea submissions.** Reuse the existing per-action inventory hook under the session’s inventory lock. For `TradingConfirm` with type `sell_to_trader` and for `RagFairAddOffer`, resolve every offered instance ID in the current PMC inventory and check each tree with `Eligible`. Reject a missing root or a covered item with an SPT warning indexed to that command. Validate the whole sale before SPT advances quest counters, adds stock to Fence, removes items, credits money or trader turnover, charges a listing fee, or publishes an offer. Earlier successful actions in the queue stand. [Trader sale handler](https://github.com/SP-Tushonka/server-csharp/blob/4.1.6/Libraries/SPTushonka.Server.Core/Helpers/Commerce/TradeHelper.cs#L256-L304) · [Player flea offer handler](https://github.com/SP-Tushonka/server-csharp/blob/4.1.6/Libraries/SPTushonka.Server.Core/Controllers/RagfairController.cs#L431-L466)
+- **Client checks.** The client returns an empty trader quote for a restricted tree. The flea checks selection eligibility and the final offer. A catalogue read supplies which models the PMC can issue. [Client sale checks](../Client/GearSales.cs)
+- **Direct submissions.** SPT handles requests that reach the server, including submissions from other mods. The player’s local sale preference applies in EFT’s trader and flea screens.
 - **Scav payout.** The transfer screen uses `Trader.GetItemPriceOnScavSell` and can also call `Assortment.PrepareToSell` while submitting the loadout. Allow this path for the whole loadout. SPT already routes `SellAllFromSavage` to its separate Fence payout handler. [Fence payout](https://github.com/SP-Tushonka/server-csharp/blob/4.1.6/Libraries/SPTushonka.Server.Core/Controllers/TradeController.cs#L232-L245)
 - **Existing flea offers.** Apply the restriction when adding a new offer. SPT handles pending listings, including purchases, renewals, cancellation and expiry.
 
 ### Sale acceptance checks
 
 - Try a free magazine and a looted Found in Raid magazine at a regular trader, Fence, a modded trader and the flea, including with the flea’s Found in Raid requirement disabled. Repeat with a locked modded attachment and an unissuable receiver. Check an allowed ammunition sale and a medkit listing at their normal price and fee.
-- Submit a mixed trader batch and a flea pack with the covered item last. Try a covered descendant in an otherwise permitted container. A rejected command preserves every item, the cash balance, quest counters, trader turnover, Fence stock, offers and fees. Unpack the container and retry the allowed sale. Exercise the server directly as well as EFT’s shortcuts.
+- Stage a mixed trader batch or flea pack with an unlocked magazine inside a case. Confirmation must preserve the items and cash. Unpack the case and retry. Submit the same gear directly to SPT and verify its native handlers receive the request.
 - After a successful Scav run, sell a rifle and its attachments with **Sell All** and verify Fence mails the full normal payout. Repeat with a partial transfer. Gear kept by the PMC must be refused at Fence’s regular Sell tab and on the flea. Only gear transferred to the PMC earns unlocks.
 
 ## Ragman’s Circulate
 
 **Unlock 50 different backpack or tactical rig models in your catalogue.** Backpacks and rigs count toward one total. The stock SPT 4.1.6 quest asks for 250 sales and names 95 distinct templates. The catalogue objective asks the player to collect just over half of Ragman’s list. [SPT quest definition](https://github.com/SP-Tushonka/server-csharp/blob/4.1.6/Libraries/SPTushonka.Server.Assets/SPT_Data/database/templates/quests.json#L116418-L116550)
 
-Count the template IDs shared by the quest’s target list and the PMC’s permanent unlock ledger. Any acquisition that earns an unlock qualifies, including purchases and Scav transfers. A rig unlocked before accepting the quest still counts after the player loses it. Finding a duplicate or spawning copies adds zero. At 50 the player can complete the quest with Ragman and collect its usual rewards. The existing PMC sale restriction applies throughout. [Unlock ledger](../Server/UnlockLedger.cs)
+Count the template IDs shared by the quest’s target list and the PMC’s permanent unlock ledger. Any acquisition that earns an unlock qualifies, including purchases and Scav transfers. A rig unlocked before accepting the quest still counts after the player loses it. Finding a duplicate or spawning copies adds zero. At 50 the player can complete the quest with Ragman and collect its usual rewards. The F12 sale preference is independent of quest progression. [Unlock ledger](../Server/UnlockLedger.cs)
 
 **Implementation design**
 
 - During SPT post-load, the server reads the qualifying templates from the original objective, assigns the replacement its own condition ID and sets its wording in the locale tables. EFT uses its existing numeric quest counter with an empty sale-target list. If another mod has removed the original objective or left fewer than 50 distinct targets, BottomlessRack skips the replacement. [Quest definition and progress](../Server/CirculateQuest.cs) · [SPT counter creation](https://github.com/SP-Tushonka/server-csharp/blob/4.1.6/Libraries/SPTushonka.Server.Core/Controllers/QuestController.cs#L121-L149)
-- For an active quest, set the counter to the qualifying unlock count, capped at 50. Derive it on acceptance, on loading an active profile and when the ledger gains a qualifying model. An older active quest starts at the catalogue count, independently of its earlier sales. Honor quests already ready to turn in or completed. Use the existing server inventory action hook to check the ledger before processing a new turn-in, then let SPT grant the rewards. [Catalogue discovery](../Server/GearService.cs) · [Inventory action hook](../Server/Lifecycle.cs)
+- For an active quest, set the counter to the qualifying unlock count, capped at 50. Derive it on acceptance, on loading an active profile and when the ledger gains a qualifying model. An older active quest starts at the catalogue count, independently of its earlier sales. Honor quests already ready to turn in or completed. EFT uses the counter for the turn-in UI. A submitted completion goes directly to SPT’s standard quest and reward handlers. [Catalogue discovery](../Server/GearService.cs) · [Inventory action hook](../Server/Lifecycle.cs)
 - Showing the replacement objective triggers an out-of-raid catalogue read. Each catalogue reply carries the current count, including when the catalogue revision is unchanged. The client assigns the count to the PMC’s existing `TaskConditionCounter.Value`, which EFT’s quest display observes. [Quest objective](../Client/CirculateObjective.cs) · [Client catalogue refresh](../Client/GearClient.cs)
 
 **Acceptance checks**
@@ -157,7 +197,7 @@ The SPT server owns unlocks and item creation. The BepInEx plugin adds unlocked 
 
 A PMC can claim an optic by mail and lose their only copy in a raid. Saving the unlock in the PMC’s profile keeps the optic available after it disappears from inventory. Restoring a backup brings back the matching inventory and unlocks, a wipe starts a fresh catalogue, and each Fika player keeps their own progression.
 
-Store a single `net.liquidwarp.bottomlessrack` entry in `SptProfile.SptData` extension data with a schema version, the set of earned template IDs, and the most recent spawn receipt. Each template is recorded once. Saving the receipt alongside inventory prevents a lost reply from turning one request into two copies. Keep the selector cache and its revision in memory and fetch a fresh catalogue on reconnect. Keep missing mod templates dormant so reinstalling an item mod restores its entries.
+Store a single `net.liquidwarp.bottomlessrack` entry in `SptProfile.SptData` extension data with a schema version, the set of earned template IDs, its revision, and the most recent spawn receipt. Each template is recorded once. Saving the receipt alongside inventory prevents a lost reply from turning one request into two copies. Keep the selector cache and its revision in memory and fetch a fresh catalogue on reconnect. Keep missing mod templates dormant so reinstalling an item mod restores its entries.
 
 A separate file keyed to the character would also work. It would need to be backed up, restored, and reset together with the profile, even when a wipe reuses the same account. Using SPT’s existing save path keeps those operations together.
 
@@ -246,8 +286,8 @@ The NUnit suite under `Tests/` drives the stock inventory queue, placement, trad
 | Trader purchases | Regular and Fence offers stay locked in the catalogue across stock and loyalty changes. A failed purchase earns nothing. Buying a rig credits the rig and its packed magazine, charges the price once, and leaves other stock unearned. After the purchase, an open Buy tab waits for a fresh catalogue before accepting another deal. |
 | Acquisition | Check ownership scans of retained PMC equipment, Scav gear before and after transfer, nested gear, collected crafts, partial mail claims, and a claim followed immediately by a discard in one request. |
 | Persistence | Seed an older profile, discard the last copy of a previously earned item, serialize, and reload. Its unlock survives. Restore an earlier snapshot and start a fresh character. Verify inventory and unlocks follow each snapshot and two PMCs stay independent. |
-| Spawn and sale policy | A customized weapon yields one factory build plus its earned parts. Check fresh IDs and parent links, empty magazines, and cleared Found in Raid flags. Routed trader sales reject both ordinary and issued magazines. An ordinary ammunition sale pays the quoted price. |
-| Circulate | Drive SPT’s quest acceptance and completion handlers with prior unlocks, duplicate models and a final qualifying model. Check the 32,000 XP reward, repeated turn-in, old partial sales and previously earned completion. Exercise the EFT counter at an unchanged catalogue revision. [Quest tests](../Tests/CirculateTests.cs) · [Client checks](../Tests/Test-Contracts.ps1) |
+| Spawn and sale policy | A customized weapon yields one factory build plus its earned parts. Check fresh IDs, empty magazines, and cleared Found in Raid flags. Direct trader sales pay the quoted price and direct flea listings reach SPT. |
+| Circulate | Drive SPT’s quest acceptance and completion handlers with prior unlocks, duplicate models and a final qualifying model. Check the 32,000 XP reward, direct completion below the goal, old partial sales and previously earned completion. Exercise the EFT counter at an unchanged catalogue revision. [Quest tests](../Tests/CirculateTests.cs) · [Client checks](../Tests/Test-Contracts.ps1) |
 | Placement and retries | A locked part, a full stash, or a later failure in a multi-item batch leaves inventory intact. Replaying the same request after reloading the profile creates zero additional copies. A deliberate second request creates a distinct copy. |
 | Equipment preset switches | Run EFT’s loadout planner with the client patches. Alternate the stock and Magpul Mossbergs three times and verify both receivers and their fitted part IDs. Check reversed plates, backpack grid positions and rotations, and mixed magazines, including equivalent runs split into separate stacks. An incomplete rig receives zero parts. Providing loose ammunition allows a second rig to be assembled and reused. |
 | Inspect descriptions | Check locked and unlocked templates, including a second copy inspected in raid. A catalogue update adds the prefix once above localized rich text. Closing the window releases the update callback. |

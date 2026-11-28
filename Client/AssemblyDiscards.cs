@@ -15,6 +15,7 @@ namespace Liquidwarp.BottomlessRack.Client;
 internal sealed class AssemblyDiscards(IEnumerable<Item> playerItems) : IEnumerable<Item>
 {
     private readonly List<MoveResult> _removed = new();
+    private readonly bool _discard = Settings.DiscardParts.Value;
     public IEnumerator<Item> GetEnumerator() => playerItems.GetEnumerator();
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
@@ -75,7 +76,7 @@ internal sealed class AssemblyDiscards(IEnumerable<Item> playerItems) : IEnumera
 
         private static List<Item> ItemsToStore(List<Item> leftovers, IEnumerable<Item> playerItems, List<MoveResult> moves)
         {
-            if (playerItems is not AssemblyDiscards batch) return leftovers;
+            if (playerItems is not AssemblyDiscards batch || !batch._discard) return leftovers;
             foreach (var move in moves)
             {
                 if (move.From is SlotItemAddress && move.To is GridItemAddress && move.To.Equals(move.Item.CurrentAddress)

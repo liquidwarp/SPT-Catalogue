@@ -10,7 +10,6 @@ namespace Liquidwarp.BottomlessRack;
 internal static class GearCategories
 {
     internal const int MaxDepth = 64;
-    internal const string SaleWarning = "Gear sales are disabled.";
 
     internal static readonly HashSet<TemplateId> Families =
     [

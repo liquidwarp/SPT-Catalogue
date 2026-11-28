@@ -1,8 +1,8 @@
 # Harmony patch inventory
 
-BottomlessRack patches 44 runtime targets, 41 in the EFT client and 3 in the SPT server. Each row names the patch class, the original method, when the hook runs, and the feature it supports. A target with both a prefix and a postfix counts once. The two assemblies register their patches at startup. [Client registration](../Client/Plugin.cs) · [Server registration](../Server/Lifecycle.cs)
+BottomlessRack patches 45 runtime targets, 42 in the EFT client and 3 in the SPT server. Each row names the patch class, the original method, when the hook runs, and the feature it supports. A target with both a prefix and a postfix counts once. The two assemblies register their patches at startup. [Client registration](../Client/Plugin.cs) · [Server registration](../Server/Lifecycle.cs)
 
-## Server ownership scans and sale enforcement
+## Server ownership scans and quest progression
 
 Gear earns unlocks when a scan finds it in the PMC’s equipment, stash, sorting table, or supported hideout displays, including nested contents. Each new unlock also examines the template for the PMC and Scav. Scav loot qualifies after transfer to the PMC. Catalogue reads also trigger a scan. The client checks that it is out of raid before sending a spawn request, and the server handles the grant through an SPT item-event route. [Lifecycle patches](../Server/Lifecycle.cs) · [Discovery](../Server/Discovery.cs) · [Gear service](../Server/GearService.cs) · [Routes](../Server/Routers.cs)
 
@@ -10,7 +10,7 @@ Gear earns unlocks when a scan finds it in the PMC’s equipment, stash, sorting
 | --- | --- | --- | --- |
 | `ProfilePatch` | `ProfileCallbacks.GetProfileData` | Prefix | Scans the PMC’s holdings and seeds the active Circulate counter before SPT clones the profile for the client. |
 | `InventoryBatchPatch` | `ItemEventCallbacks.HandleEvents` | Prefix + postfix | Acquires the profile lock before an inventory command batch and releases it when the asynchronous batch finishes. Catalogue reads and other batches wait until the inventory changes are complete. |
-| `InventoryActionPatch` | `ItemEventRouter.HandleItemEvent` | Prefix + postfix | Scans ownership before each command and again after a warning-free result. Rejects restricted sales and flea listings, seeds Circulate on acceptance and checks its turn-in before SPT grants rewards. Associates warnings with their commands. |
+| `InventoryActionPatch` | `ItemEventRouter.HandleItemEvent` | Prefix + postfix | Scans ownership before each command and again after a warning-free result. Seeds Circulate on acceptance and associates spawn and catalogue warnings with their commands. |
 
 ## Client quest progress
 
@@ -26,7 +26,7 @@ The main menu loads the catalogue early enough to mark loot inspected during a r
 | --- | --- | --- | --- |
 | `MenuCataloguePatch` | `MainMenuShowOperation.InventoryController` setter | Postfix | Loads the PMC’s catalogue as soon as EFT supplies the menu inventory, including when the player goes straight into a raid. |
 | `InspectDescription` | `ItemSpecificationPanel.method_1` | Postfix | Prepends **UNLOCKED** to the localized description when the panel opens or examination finishes. Uses cached unlocks in raid and updates an open panel when a catalogue read brings in the item. |
-| `WeaponModificationBonusPatch` | `BonusController.HasBonus` | Postfix | Grants the weapon-modification bonus for the stash context menu, making Modding and Edit Build available before Workbench construction. |
+| `WeaponModificationBonusPatch` | `BonusController.HasBonus` | Postfix | With early access enabled, grants the weapon-modification bonus for the stash context menu, making Modding and Edit Build available before Workbench construction. |
 | `EditBuildTaskBarPatch` | `MenuTaskBar.BonusChangedHandler` | Prefix | Supplies the same active bonus to the taskbar’s separate event handler so the bottom-menu Edit Build button is available. |
 | `SpareMagazines` | `InventoryItemContextInteractions(ItemContext, ItemUiContext, CompoundItem[], Action)` constructor | Postfix | Adds **Spawn spare magazines** to an owned weapon with an unlocked detachable magazine fitted. Rechecks the fitted model on click and issues empty copies to the main stash. A 1×1 gives three, a 1×2 or 1×3 gives two in either orientation, and other shapes give one. |
 
@@ -51,7 +51,7 @@ Live Modding fits a physical attachment. Edit Build lets the player plan a weapo
 | `ModdingScreenPatch` | `WeaponModdingScreen.Show(Item, InventoryController, CompoundItem[])` | Postfix | Tracks the active weapon screen and starts catalogue refreshes, so later installs can verify their destination. |
 | `EquippedModdingSlotPatch` | `ModdingScreenSlotView.Show` | Postfix | Restores hover and click on an equipped weapon’s vital slots when the slot and any containing equipment slot permit editing. |
 | `ModdingRowsPatch` | `WeaponModdingManipulation.GetItemCollections` | Postfix | Adds compatible unlocked attachment previews when no offered stash part matches the preview and its contents. |
-| `ReplaceModdingPartPatch` | `WeaponModdingManipulation.Select(Item, Slot, bool, out Error)` | Prefix | Simulates replacement of a fitted part on any gear. On click, swaps a loaded magazine directly into the stash. Other displaced parts are discarded after the swap succeeds. |
+| `ReplaceModdingPartPatch` | `WeaponModdingManipulation.Select(Item, Slot, bool, out Error)` | Prefix | Simulates replacement of a fitted part on any gear. On click, swaps a loaded magazine directly into the stash. Other displaced parts are discarded after success when automatic discard is on, or stowed when it is off. |
 | `BuildRowsPatch` | `EditBuildManipulation.GetItemCollections` | Postfix | Adds compatible unlocked templates missing from the build editor’s choices, avoiding duplicates from EFT or other providers. |
 | `InstallPatch` | `DropdownManipulation.Select(Item, Slot, out Error)` | Prefix | Checks a live preview click for fitting conflicts before issuing a part. On success it fits the real copy if the screen, weapon, and slot still match. |
 | `ModdingPreviewLabelPatch` | `DropDownMenu.CreateDropdownModdingItemView` | Postfix | Labels catalogue previews and unlocked Edit Build choices **Unlocked** and hides Trader Modding price tags on those rows. |
@@ -60,7 +60,7 @@ Live Modding fits a physical attachment. Edit Build lets the player plan a weapo
 | `UnlockedWeaponBodyPatch` | `EditBuildScreen.CheckForVitalParts` | Postfix | Enables Assemble when EFT found no suitable body and the catalogue can supply the planned weapon. |
 | `MissingBuildItemsPatch` | `EditBuildScreen.GetMissingBuildItems` | Postfix | Corrects shortage quantities for unlocked parts, accounting for installed parts, loose copies, and children fitted to those copies. Each physical part counts once. |
 | `BuildAssembly` | `EditBuildScreen.TryToAssembleBuild` | Prefix | Uses an owned body when available, can issue the weapon’s standard build, then requests only missing unlocked parts. Hands the result to EFT’s assembler or opens its purchase window for remaining locked shortages. |
-| `AssemblyDiscards` | `WeaponAssembler.Assemble` | Prefix + postfix | Tracks one live assembly and discards eligible removed parts after all native moves succeed, rechecking for loaded magazines. [Source](../Client/AssemblyDiscards.cs) |
+| `AssemblyDiscards` | `WeaponAssembler.Assemble` | Prefix + postfix | Tracks one live assembly and applies the discard setting captured at the start to eligible removed parts after all native moves succeed, rechecking for loaded magazines. [Source](../Client/AssemblyDiscards.cs) |
 | `AssemblyDiscards.Plan` | `WeaponAssembler.AssembleAsync` | Transpiler | Keeps rounds in a removed cylinder and sends loaded magazines through EFT’s stash placement. Detached parts due for discard stay on the sorting table until assembly completes. [Source](../Client/AssemblyDiscards.cs) |
 
 ## Client equipment presets
@@ -77,11 +77,11 @@ These hooks serve stash-backed loadouts. Preview and Equip share the same search
 
 ## Client trader purchases
 
-The Buy tab uses the unlock status of the item the trader gives the player. Unlocked gear can still serve as barter payment. Fence uses ordinary purchase prices. [Trader purchase patches](../Client/TraderPurchases.cs)
+With buy protection enabled, the Buy tab uses the unlock status of the item the trader gives the player. Unlocked gear can still serve as barter payment. Fence uses ordinary purchase prices. [Trader purchase patches](../Client/TraderPurchases.cs)
 
 | Patch | Target | Hook | Feature |
 | --- | --- | --- | --- |
-| `TraderPurchases` | `TraderDealScreen.Show` | Prefix + postfix | Establishes which open shop the sale checks apply to, including Fence. For other traders it also watches the catalogue, repaints offers, and clears a staged purchase that becomes free. |
+| `TraderPurchases` | `TraderDealScreen.Show` | Prefix + postfix | Establishes which open shop the sale checks apply to, including Fence. Watches catalogue changes and refreshes sell quotes. With buy protection on, repaints non-Fence offers and clears a staged purchase that becomes free. |
 | `TraderPurchases.Price` | `TradingItemView.SetPrice` | Postfix | Replaces the cash price or barter requirement on a freely issuable offer with **Unlocked**. |
 | `TraderPurchases.Hover` | `TradingItemView.ShowTooltip` | Postfix | Shows **Free in Modding** for an attachment or **Free from inventory** for other gear in the price tooltip. |
 | `TraderPurchases.Select` | `Assortment.SelectItem` | Prefix | Clears the selection when the player chooses an unlocked offer, including through a shortcut. This also clears any previously staged deal. |
@@ -91,10 +91,11 @@ The Buy tab uses the unlock status of the item the trader gives the player. Unlo
 
 ## Client PMC trader sales and flea listings
 
-The restriction covers gear in the mod’s categories and containers holding it, regardless of unlock status. It applies at Fence during PMC trading. Post-raid Scav **Sell All** uses its normal payout. The server enforces the same PMC restriction in `InventoryActionPatch`. [Sale patches](../Client/GearSales.cs)
+With sale protection enabled, the client checks for issuable unlocks in each offered tree. This includes PMC trading at Fence. Scav **Sell All** pays normally and direct server submissions use SPT’s own rules. [Sale patches](../Client/GearSales.cs)
 
 | Patch | Target | Hook | Feature |
 | --- | --- | --- | --- |
+| `GearSales.OpenOffer` | `AddOfferWindow.Show` | Prefix | Refreshes the PMC catalogue when opening a flea listing. [Source](../Client/GearSales.cs) |
 | `GearSales.SellQuote` | `Trader.GetUserItemPrice` | Prefix | Makes the current trader decline to quote a price for a restricted item or container. |
 | `GearSales.Sell` | `Assortment.Sell` | Prefix | Checks the originals behind the staged sale copies and cancels the whole sale with a warning if any contains covered gear. |
 | `GearSales.SelectOffer` | `RagFair.CanBeSelectedAtRagfair` | Prefix | Blocks selecting a restricted item for a flea listing and supplies the reason to the UI. |

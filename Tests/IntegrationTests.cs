@@ -39,7 +39,7 @@ public sealed class IntegrationTests : ServerFixture
         var rifle = NewItem(Rifle, Inventory.Stash!.Value, "hideout");
         Items.AddRange([rifle, NewItem(Optic, rifle.Id, "mod_scope")]);
         var changed = await ReadCatalogue(first.Revision);
-        Assert.That(changed.Revision, Is.GreaterThan(first.Revision));
+        Assert.That(changed.Revision, Is.EqualTo(first.Revision + 1));
         Assert.That(changed.Templates, Does.Contain(Optic));
         Assert.That(changed.WeaponBuilds[Rifle], Is.Not.Empty);
         Assert.That((await ReadCatalogue()).Templates, Is.EqualTo(changed.Templates));
@@ -49,27 +49,52 @@ public sealed class IntegrationTests : ServerFixture
     [TestCase(true)]
     public async Task RestoredLedgerIsBackfilledBeforeComparingRevisionsAndReused(bool receiptFirst)
     {
-        // An older profile earned and subsequently lost its receiver before factory parts were unlocked with it.
-        var old = new UnlockLedger
+        // A restored receiver can have newly available standard parts even after the PMC lost the weapon.
+        var saved = new UnlockLedger
         {
+            Revision = 7,
             Templates = [Rifle],
             Receipt = new() { Sequence = 1, Lines = [new() { TemplateId = Rifle, Quantity = 1 }], RootIds = [new MongoId().ToString()] }
         };
-        old.Write(Profile);
+        saved.Write(Profile);
         Profile.SptData = Json.Deserialize<SptProfile>(Json.Serialize(Profile))!.SptData;
         var extensions = Profile.SptData!.GetExtensionData();
         Assert.That(extensions[MyModInfo.MOD_GUID], Is.TypeOf<JsonElement>());
 
         if (receiptFirst) await Service.Read(Session, false, default);
-        var changed = await ReadCatalogue(old.Templates.Count);
-        Assert.That(changed.Revision, Is.GreaterThan(old.Templates.Count));
+        var changed = await ReadCatalogue(saved.Revision);
+        Assert.That(changed.Revision, Is.EqualTo(saved.Revision + 1));
         Assert.That(changed.WeaponBuilds[Rifle].Length, Is.GreaterThan(1));
-        Assert.That(changed.Receipt.RootIds, Is.EqualTo(old.Receipt.RootIds));
+        Assert.That(changed.Receipt.RootIds, Is.EqualTo(saved.Receipt.RootIds));
         var restored = UnlockLedger.Read(Profile);
         Assert.That(extensions[MyModInfo.MOD_GUID], Is.SameAs(restored));
         Service.Observe(Session);
         Assert.That((await ReadCatalogue(changed.Revision)).WeaponBuilds, Is.Empty);
         Assert.That(UnlockLedger.Read(Profile), Is.SameAs(restored));
+    }
+
+    [Test]
+    public async Task DebugActionsRebuildOnlyTheCatalogueAndPreserveSpawnReceipts()
+    {
+        Award(Magazine);
+        await Issue(1, (Magazine, 1));
+        var before = await ReadCatalogue();
+        Items.RemoveAll(i => i.Template == Magazine);
+        var stock = Callbacks(new SpawnRouter(Service));
+        Assert.That((await Send(stock, new { Action = GearProtocol.UnlockAll })).Warnings, Is.Empty);
+        var all = await ReadCatalogue(before.Revision);
+        Assert.That(all.Templates, Does.Contain(Optic));
+        Assert.That(all.Templates, Does.Not.Contain(Ammo));
+        Assert.That(Items.Any(i => i.Template == Magazine), Is.False);
+        var box = NewItem("5c127c4486f7745625356c13", Inventory.Stash!.Value, "hideout");
+        Items.AddRange([box, NewItem(Optic, box.Id, "main")]);
+        Assert.That((await Send(stock, new { Action = GearProtocol.ResetCatalogue })).Warnings, Is.Empty);
+        var rebuilt = await ReadCatalogue(before.Revision);
+        Assert.That(rebuilt.Revision, Is.GreaterThan(all.Revision));
+        Assert.That(rebuilt.Templates, Is.EqualTo(new[] { Optic }));
+        Assert.That(rebuilt.Receipt.RootIds, Is.EqualTo(before.Receipt.RootIds));
+        Profile.SptData = Json.Deserialize<SptProfile>(Json.Serialize(Profile))!.SptData;
+        Assert.That((await ReadCatalogue()).Templates, Is.EqualTo(rebuilt.Templates));
     }
 
     [Test]

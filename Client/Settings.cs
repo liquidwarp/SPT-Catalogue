@@ -1,0 +1,83 @@
+using System;
+using BepInEx.Configuration;
+using EFT;
+using UnityEngine;
+
+namespace Liquidwarp.BottomlessRack.Client;
+
+internal static class Settings
+{
+    internal static ConfigEntry<bool> DiscardParts;
+    internal static ConfigEntry<bool> PreventBuying;
+    internal static ConfigEntry<bool> PreventSelling;
+    internal static ConfigEntry<bool> EarlyWorkbench;
+    private static ConfigEntryBase _confirm;
+    private static IEftSession _profileSession;
+
+    internal static void Bind(ConfigFile config)
+    {
+        DiscardParts = config.Bind("Modding", "Automatically discard replaced parts", true,
+            "Discard unused parts after a successful swap or assembly. Loaded magazines are kept with their rounds.");
+        EarlyWorkbench = config.Bind("Modding", "Allow Modding and Edit Build before constructing the Workbench", true,
+            "Open both editors from the stash before building the Workbench.");
+        PreventBuying = config.Bind("Trading", "Prevent buying unlocked gear from traders", true,
+            "Block paid Buy-tab deals for gear you can spawn. Fence uses normal prices.");
+        PreventSelling = config.Bind("Trading", "Prevent selling gear you can spawn", true,
+            "Block trader sales and flea listings containing unlocked gear in this client.");
+
+        Button(config, "Unlock all eligible gear", "Unlock every eligible gear model, including modded gear.", false);
+        Button(config, "Reset catalogue to currently owned gear",
+            "Forget past unlocks and rebuild the catalogue from current PMC holdings and their standard weapon parts.", true);
+    }
+
+    private static void Button(ConfigFile config, string name, string description, bool reset)
+    {
+        config.Bind("Debug", name, string.Empty, new ConfigDescription(description, null,
+            new ConfigurationManagerAttributes { CustomDrawer = entry => Draw(entry, reset) }));
+    }
+
+    private static void Draw(ConfigEntryBase entry, bool reset)
+    {
+        var session = GearClient.DebugSession;
+        if (session == null)
+        {
+            _confirm = null;
+            _profileSession = null;
+            var enabled = GUI.enabled;
+            GUI.enabled = false;
+            GUILayout.Button(new GUIContent(entry.Definition.Key, "Available with an active catalogue out of raid."));
+            GUI.enabled = enabled;
+            return;
+        }
+        if (entry == _confirm && ReferenceEquals(session, _profileSession))
+        {
+            GUILayout.BeginVertical();
+            GUILayout.Label(entry.Description.Description);
+            if (GUILayout.Button($"Confirm for {session.Profile.Nickname}"))
+            {
+                _confirm = null;
+                _profileSession = null;
+                GearClient.ChangeCatalogue(session, reset);
+            }
+            if (GUILayout.Button("Cancel"))
+            {
+                _confirm = null;
+                _profileSession = null;
+            }
+            GUILayout.EndVertical();
+        }
+        else if (GUILayout.Button(entry.Definition.Key))
+        {
+            _confirm = entry;
+            _profileSession = session;
+        }
+    }
+
+    // Configuration Manager reads these fields by name from the entry's description tags.
+    private sealed class ConfigurationManagerAttributes
+    {
+        public Action<ConfigEntryBase> CustomDrawer;
+        public bool? HideDefaultButton = true;
+        public bool? HideSettingName = true;
+    }
+}

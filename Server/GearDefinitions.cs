@@ -31,6 +31,7 @@ public sealed class GearDefinitions(TemplateTable templates, GlobalTable globals
 
     // Static factories keep cache hits allocation-free during the per-item ownership walks.
     public bool Eligible(MongoId id) => _eligible.GetOrAdd(id, static (tpl, self) => self.IsEligible(tpl), this);
+    internal IEnumerable<MongoId> AllTemplates => templates.Items.Keys;
 
     private bool IsEligible(MongoId tpl) =>
         templates.Items.TryGetValue(tpl, out var item) && item?.Type == "Item" &&

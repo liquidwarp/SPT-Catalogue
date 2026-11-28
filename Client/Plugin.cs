@@ -12,6 +12,7 @@ public sealed class Plugin : BaseUnityPlugin
     private void Awake()
     {
         Log = Logger;
+        Settings.Bind(Config);
         new Harmony(MyModInfo.MOD_GUID).PatchAll(typeof(Plugin).Assembly);
     }
 }

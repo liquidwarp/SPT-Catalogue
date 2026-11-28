@@ -93,7 +93,7 @@ public sealed class SaleTests : ServerFixture
     }
 
     [Test]
-    public async Task AllTradersRefuseMagazinesAndTheirContainersBeforeAnOrdinarySalePays()
+    public async Task DirectTraderSubmissionSellsIssuedAndLootedGearAtTheQuotedPrice()
     {
         Award(Magazine);
         var issued = (await Issue(1, (Magazine, 1))).ProfileChanges[Session].Items!.NewItems!.Single();
@@ -108,26 +108,17 @@ public sealed class SaleTests : ServerFixture
         TradersDb[Traders.PRAPOR] = Offer(Traders.PRAPOR);
         Pmc.TradersInfo![Traders.PRAPOR] = new() { SalesSum = 0, LoyaltyLevel = 1, Standing = 0, Unlocked = true };
         var stock = Callbacks(Trades(PaidTrades()));
-        var initialIds = Items.Select(i => i.Id).ToArray();
-        foreach (var buyer in new[] { Traders.PRAPOR, Traders.FENCE, new MongoId() })
-            foreach (var blocked in new[] { issued, looted, box })
-            {
-                var result = await Send(stock, Sell(buyer, ammo, blocked));
-                Assert.That(result.Warnings!.Single().ErrorMessage, Is.EqualTo("Gear sales are disabled."));
-                Assert.That(Items.Select(i => i.Id), Is.EqualTo(initialIds));
-            }
-        var missing = await Send(stock, Sell(Traders.PRAPOR, ammo, NewItem(Ammo)));
-        Assert.That(missing.Warnings, Has.Count.EqualTo(1));
-        Assert.That(cash.Upd.StackObjectsCount, Is.EqualTo(1));
-        Assert.That(Pmc.TradersInfo[Traders.PRAPOR].SalesSum, Is.Zero);
-        Assert.That((await Send(stock, Sell(Traders.PRAPOR, ammo))).Warnings, Is.Empty);
+        Assert.That((await Send(stock, Sell(Traders.PRAPOR, ammo, issued, box))).Warnings, Is.Empty);
+        Assert.That(Items, Does.Not.Contain(issued));
+        Assert.That(Items, Does.Not.Contain(box));
+        Assert.That(Items, Does.Not.Contain(looted));
         Assert.That(Items, Does.Not.Contain(ammo));
         Assert.That(cash.Upd.StackObjectsCount, Is.EqualTo(251));
         Assert.That(Pmc.TradersInfo[Traders.PRAPOR].SalesSum, Is.EqualTo(250));
     }
 
     [Test]
-    public async Task FleaChecksEveryRootAndCurrentContentsBeforeDispatch()
+    public async Task DirectFleaOffersReachSptWithTheirOriginalItems()
     {
         var box = NewItem("5c127c4486f7745625356c13", Inventory.Stash!.Value, "hideout");
         var magazine = NewItem(Magazine, Inventory.Stash.Value, "hideout");
@@ -148,20 +139,20 @@ public sealed class SaleTests : ServerFixture
         object ListOffer(bool pack, params Item[] roots) => new { Action = "RagFairAddOffer", sellInOnePiece = pack,
             items = roots.Select(i => i.Id.ToString()), requirements = new[] { new { _tpl = Money.ROUBLES.ToString(), count = 800 } } };
         foreach (var request in new[] { ListOffer(false, magazine), ListOffer(false, medicine, magazine), ListOffer(true, medicine, magazine) })
-            Assert.That((await Send(stock, request)).Warnings!.Single().ErrorMessage, Is.EqualTo("Gear sales are disabled."));
+            Assert.That((await Send(stock, request)).Warnings, Is.Empty);
         var mixed = await Send(stock, new { Action = "PackMagazine" }, ListOffer(false, box));
-        Assert.That(mixed.Warnings!.Single().Index, Is.EqualTo(1));
+        Assert.That(mixed.Warnings, Is.Empty);
         Assert.That(magazine.ParentId, Is.EqualTo(box.Id.ToString()));
-        Assert.That(listings, Is.Empty);
+        Assert.That(listings, Has.Count.EqualTo(4));
         magazine.ParentId = Inventory.Stash.Value;
         Assert.That((await Send(stock, ListOffer(false, box))).Warnings, Is.Empty);
         Assert.That((await Send(stock, ListOffer(false, medicine))).Warnings, Is.Empty);
-        Assert.That(listings.SelectMany(o => o.Items!), Is.EqualTo(new[] { box.Id, medicine.Id }));
+        Assert.That(listings.SelectMany(o => o.Items!), Is.EqualTo(new[] { magazine.Id, medicine.Id, magazine.Id, medicine.Id, magazine.Id, box.Id, box.Id, medicine.Id }));
         Assert.That(listings.All(o => o.Requirements!.Single().Count == 800), Is.True);
     }
 
     [Test]
-    public async Task ModdedReceiverWithoutASpawnRecipeIsBlockedForSaleAndAcceptedAsBarterPayment()
+    public async Task ModdedReceiverWithoutASpawnRecipeCanServeAsBarterPayment()
     {
         var tpl = new MongoId();
         Templates.Items.Add(tpl, Templates.Items[Rifle] with { Id = tpl });
@@ -178,7 +169,6 @@ public sealed class SaleTests : ServerFixture
                     purchases.Add((ProcessBuyTradeRequestData)request);
                     return ValueTask.FromResult(output);
                 })));
-            Assert.That((await Send(stock, Sell(Traders.FENCE, receiver))).Warnings, Has.Count.EqualTo(1));
             var buy = new { Action = "TradingConfirm", type = "buy_from_trader", tid = Traders.FENCE.ToString(),
                 item_id = new MongoId().ToString(), count = 1, scheme_items = new[] { new { id = receiver.Id.ToString(), count = 1 } } };
             Assert.That((await Send(stock, buy)).Warnings, Is.Empty);
@@ -188,7 +178,7 @@ public sealed class SaleTests : ServerFixture
     }
 
     [Test]
-    public async Task ScavSellAllPaysItsFullQuoteAndKeptGearUsesPmcSaleRules()
+    public async Task ScavSellAllPaysItsFullQuoteAndKeptGearUnlocks()
     {
         TradersDb[Traders.FENCE] = Offer(Traders.FENCE);
         TradersDb[Traders.FENCE].Dialogue["soldItems"] = ["test"];
@@ -206,7 +196,6 @@ public sealed class SaleTests : ServerFixture
         var reward = Profile.DialogueRecords![Traders.FENCE].Messages!.Single().Items!.Data!.Single();
         Assert.That(reward.Template, Is.EqualTo(Money.ROUBLES));
         Assert.That(reward.Upd!.StackObjectsCount, Is.EqualTo(18790));
-        Assert.That((await Send(stock, Sell(Traders.FENCE, kept))).Warnings, Has.Count.EqualTo(1));
         Assert.That(Items, Does.Contain(kept));
         Assert.That(UnlockLedger.Read(Profile).Templates, Is.EquivalentTo(new[] { Optic }));
     }

@@ -6,8 +6,6 @@ using SPTarkov.Server.Core.Callbacks;
 using SPTarkov.Server.Core.DI;
 using SPTarkov.Server.Core.DI.Routing;
 using SPTarkov.Server.Core.Models.Common;
-using SPTarkov.Server.Core.Models.Eft.Common;
-using SPTarkov.Server.Core.Models.Eft.Common.Request;
 using SPTarkov.Server.Core.Models.Eft.ItemEvent;
 using SPTarkov.Server.Core.Models.Enums;
 
@@ -74,14 +72,10 @@ internal static class InventoryActionPatch
     // the command at its index, including any queued moves ahead of an immediate spawn command.
     private sealed class Position { public int Next; }
     private static readonly ConditionalWeakTable<ItemEventRouterResponse, Position> Positions = new();
-    private static bool Prefix(string url, PmcData pmcData, BaseInteractionRequestData body, MongoId sessionID,
-        ItemEventRouterResponse output, out int __state, ref ValueTask<ItemEventRouterResponse> __result)
+    private static void Prefix(MongoId sessionID, ItemEventRouterResponse output, out int __state)
     {
         __state = Positions.GetOrCreateValue(output).Next++;
         Mod.Observe(sessionID);
-        if (!Mod.Gear.RejectAction(url, body, sessionID, pmcData, output, __state)) return true;
-        __result = ValueTask.FromResult(output);
-        return false;
     }
 
     private static void Postfix(string url, MongoId sessionID, int __state, ref ValueTask<ItemEventRouterResponse> __result) =>
@@ -92,7 +86,7 @@ internal static class InventoryActionPatch
         var result = await pending;
         if (result.Warnings is not { Count: > 0 })
             Mod.Observe(id, refreshQuest: action == ItemEventActions.QUEST_ACCEPT);
-        else if (action == GearProtocol.Action)
+        else if (action is GearProtocol.Action or GearProtocol.UnlockAll or GearProtocol.ResetCatalogue)
             result.Warnings[^1].Index = index;
         return result;
     }

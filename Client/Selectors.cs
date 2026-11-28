@@ -262,7 +262,7 @@ internal static class ReplaceModdingPartPatch
         }
 
         var inventory = controller.Inventory;
-        var keep = previous is Magazine { Count: > 0 };
+        var keep = !Settings.DiscardParts.Value || previous is Magazine { Count: > 0 };
         var source = item.CurrentAddress as GridItemAddress;
         // A loaded magazine goes straight to the stash, including the cell freed by the incoming part.
         var destination = keep ? null : inventory.SortingTable?.Grid.FindLocationForItem(previous);

@@ -92,7 +92,4 @@ public sealed class CirculateQuest(TemplateTable templates, LocaleTable locales,
             return GearProtocol.CirculateGoal;
         return Count(ledger);
     }
-
-    internal bool RejectCompletion(PmcData pmc, UnlockLedger ledger) => _models != null &&
-        (Active(pmc) == null || Progress(pmc, ledger) != GearProtocol.CirculateGoal);
 }

@@ -11,6 +11,10 @@ public sealed record UnlockLedger
     [JsonPropertyName("schemaVersion")] public int SchemaVersion { get; init; } = 1;
     [JsonPropertyName("unlockedTemplates")] public HashSet<string> Templates { get; init; } = [];
     [JsonPropertyName("lastSpawn")] public SpawnReceipt Receipt { get; init; } = new();
+    [JsonPropertyName("revision")] public int Revision { get; init; }
+
+    internal UnlockLedger WithTemplates(HashSet<string> templates) =>
+        this with { Templates = templates, Revision = checked(Revision + 1) };
 
     public static UnlockLedger Read(SptProfile profile) => Read(profile, out _);
 
@@ -51,7 +55,7 @@ public sealed record UnlockLedger
             foreach (var part in definitions.Recipe(tpl))
                 if (definitions.Eligible(part.Template)) next.Add(part.Template.ToString());
         }
-        return next == null ? this : this with { Templates = next };
+        return next == null ? this : WithTemplates(next);
     }
 
     public UnlockLedger ReconcileWeaponParts(GearDefinitions definitions)
@@ -67,6 +71,6 @@ public sealed record UnlockLedger
                 (next ??= new(Templates)).Add(tpl);
             }
         }
-        return next == null ? this : this with { Templates = next };
+        return next == null ? this : WithTemplates(next);
     }
 }

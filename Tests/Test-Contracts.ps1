@@ -229,6 +229,21 @@ if ($ClientAssembly) {
     $null = [Reflection.Assembly]::LoadFrom((Join-Path $installDir 'EscapeFromTarkov_Data/Managed/Comfort.dll'))
     $flags = [Reflection.BindingFlags]'NonPublic, Static'
     $namespace = 'Liquidwarp.BottomlessRack.Client'
+    $null = [Reflection.Assembly]::LoadFrom((Join-Path (Split-Path $client.Location) 'BepInEx.dll'))
+    $config = [BepInEx.Configuration.ConfigFile]::new((Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())), $false)
+    $config.SaveOnConfigSet = $false
+    $settings = $client.GetType("$namespace.Settings")
+    $settings.GetMethod('Bind', $flags).Invoke($null, (, $config))
+    $discardSwitch = $settings.GetField('DiscardParts', $flags).GetValue($null)
+    $buySwitch = $settings.GetField('PreventBuying', $flags).GetValue($null)
+    $sellSwitch = $settings.GetField('PreventSelling', $flags).GetValue($null)
+    $workbenchSwitch = $settings.GetField('EarlyWorkbench', $flags).GetValue($null)
+    if (!$discardSwitch.Value -or !$buySwitch.Value -or !$sellSwitch.Value -or !$workbenchSwitch.Value -or $config.Count -ne 6) {
+        throw 'F12 must expose four default-on switches and two debug actions.'
+    }
+    foreach ($key in $config.Keys | Where-Object Section -eq 'Debug') {
+        if (!$config[$key].Description.Tags[0].CustomDrawer) { throw "Missing F12 button for $key." }
+    }
     $plugin = [Mono.Cecil.ModuleDefinition]::ReadModule($client.Location)
     try {
         foreach ($type in $plugin.GetTypes()) {
@@ -635,7 +650,8 @@ public static class ModdingTransactionFixture
                 $magTemplate.Cartridges = @([EFT.InventoryLogic.StackSlot]::new('cartridges', 5, $filters))
                 if ($cylinder) { $magTemplate.Slots = @([EFT.InventoryLogic.Slot]::new('camora_000', $filters, $false, 'Merge')) }
                 foreach ($assemble in $false, $true) {
-                    foreach ($loaded in $false, $true) {
+                    foreach ($case in @(@($false, $true), @($false, $false), @($true, $true), @($true, $false))) {
+                        $loaded, $discardSwitch.Value = $case
                         $id = [Guid]::NewGuid().ToString('N').Substring(8)
                         $mag = if ($cylinder) { [EFT.InventoryLogic.CylinderMagazine]::new($id, $magTemplate) }
                             else { [EFT.InventoryLogic.Magazine]::new($id, $magTemplate) }
@@ -691,11 +707,17 @@ public static class ModdingTransactionFixture
                                 throw "Loaded magazine or its round lost (assemble=$assemble, cylinder=$cylinder)."
                             }
                             $null = $stash.Grid.Remove($mag, $false)
-                        } elseif ($null -ne $mag.CurrentAddress) { throw 'An empty displaced magazine survived.' }
+                        } elseif ($discardSwitch.Value) {
+                            if ($null -ne $mag.CurrentAddress) { throw 'An empty displaced magazine survived automatic discard.' }
+                        } else {
+                            if ($mag.CurrentAddress.Container -ne $stash.Grid) { throw 'Disabling automatic discard lost an empty magazine.' }
+                            $null = $stash.Grid.Remove($mag, $false)
+                        }
                     }
                 }
             }
             $null = $stash.Grid.Remove($magWeapon, $false)
+            $discardSwitch.Value = $true
             Write-Output 'PASS  Modding and Assemble put partially loaded magazines and cylinders in the stash with their round, and discard empty ones.'
         } finally {
             $harmony.Unpatch($runTransaction, $fixture)
@@ -865,6 +887,9 @@ public static class ModdingTransactionFixture
         $assort._selectedItem = $medkit
         $null = $unlocks.Add($medkit.StringTemplateId)
         Assert-DealGuards $assort $exchange $false
+        $buySwitch.Value = $false
+        Assert-DealGuards $assort $exchange $true
+        $buySwitch.Value = $true
         $otherAssort = [Runtime.CompilerServices.RuntimeHelpers]::GetUninitializedObject([EFT.Trading.Assortment])
         $otherAssort._selectedItem = $medkit
         $otherExchange = [Runtime.CompilerServices.RuntimeHelpers]::GetUninitializedObject([AutoExchange])
@@ -922,6 +947,8 @@ public static class ModdingTransactionFixture
     $oldLifetime = [EFT.UI.UIParent]::new()
     $lifetime = [EFT.UI.UIParent]::new()
     try {
+        $null = $unlocks.Add($part.StringTemplateId)
+        $revision.SetValue($null, 1)
         # Rebinding the same trader must survive cleanup from the previous screen lifetime.
         [EFT.Trading.Trader].GetField('Id').SetValue($trader, '579dc571d53a0658a154fbec')
         $screen.TradeMode = [EFT.UI.ETradeMode]::Purchase
@@ -939,12 +966,16 @@ public static class ModdingTransactionFixture
             $selection = [object[]]@($item, $null, $true)
             if ($quoteCheck.Invoke($null, [object[]]@($trader, $item, $null)) -eq $covered -or
                 $listingCheck.Invoke($null, $selection) -eq $covered -or
-                ($covered -and ($selection[1] -ne 'Gear sales are disabled.' -or $selection[2]))) {
+                ($covered -and ($selection[1] -ne 'This sale contains gear you can spawn.' -or $selection[2]))) {
                 throw "Wrong PMC sale decision for template $($item.TemplateId)."
             }
         }
         $boxSlot.ContainedItem = $part
         $confirmation = [object[]]@($context, $null)
+        $sellSwitch.Value = $false
+        if (!$confirmSale.Invoke($null, @($assort)) -or !$confirmListing.Invoke($null, $confirmation) -or
+            !$quoteCheck.Invoke($null, [object[]]@($trader, $box, $null))) { throw 'Disabling sale protection still blocked the packed item.' }
+        $sellSwitch.Value = $true
         if ($confirmSale.Invoke($null, @($assort)) -or $quoteCheck.Invoke($null, [object[]]@($trader, $box, $null)) -or
             $confirmListing.Invoke($null, $confirmation) -or !$confirmation[1].Failed) {
             throw 'A newly packed attachment could be quoted, sold or listed with its container.'
@@ -956,6 +987,8 @@ public static class ModdingTransactionFixture
         $lifetime.Dispose()
         if (!$quoteCheck.Invoke($null, [object[]]@($trader, $part, $null))) { throw 'Fence kept the PMC sale filter for the Scav transfer.' }
     } finally {
+        $null = $unlocks.Remove($part.StringTemplateId)
+        $revision.SetValue($null, $originalRevision)
         $oldLifetime.Dispose()
         $lifetime.Dispose()
     }
@@ -1100,6 +1133,13 @@ public static class ModdingTransactionFixture
         $client.GetType("$namespace.WeaponModificationBonusPatch", $true).GetMethod('Postfix', $flags)
         $client.GetType("$namespace.EditBuildTaskBarPatch", $true).GetMethod('Prefix', $flags)
     )
+    $workbenchSwitch.Value = $false
+    foreach ($hook in $hooks) {
+        $values = [object[]]@([EFT.EBonusType]::UnlockWeaponModification, $false)
+        $null = $hook.Invoke($null, $values)
+        if ($values[1]) { throw 'Disabling early access must respect the missing Workbench.' }
+    }
+    $workbenchSwitch.Value = $true
     try {
         # EFT identifies a raid by game type. These managed stand-ins skip all Unity constructors.
         foreach ($scene in @($null, [EFT.HideoutGame], [EFT.LocalGame])) {
