@@ -7,6 +7,7 @@ namespace Liquidwarp.BottomlessRack.Client;
 
 internal static class Settings
 {
+    internal static ConfigEntry<bool> ShowStashDiscard;
     internal static ConfigEntry<bool> DiscardParts;
     internal static ConfigEntry<bool> PreventBuying;
     internal static ConfigEntry<bool> PreventSelling;
@@ -16,6 +17,8 @@ internal static class Settings
 
     internal static void Bind(ConfigFile config)
     {
+        ShowStashDiscard = config.Bind("Stash", "Show stash discard button", true,
+            "Show the Discard unlocked gear button in the PMC’s main stash.");
         DiscardParts = config.Bind("Modding", "Automatically discard replaced parts", true,
             "Discard unused parts after a successful swap or assembly. Loaded magazines are kept with their rounds.");
         EarlyWorkbench = config.Bind("Modding", "Allow Modding and Edit Build before constructing the Workbench", true,

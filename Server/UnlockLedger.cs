@@ -11,6 +11,7 @@ public sealed record UnlockLedger
     [JsonPropertyName("schemaVersion")] public int SchemaVersion { get; init; } = 1;
     [JsonPropertyName("unlockedTemplates")] public HashSet<string> Templates { get; init; } = [];
     [JsonPropertyName("lastSpawn")] public SpawnReceipt Receipt { get; init; } = new();
+    [JsonPropertyName("lastDiscard")] public DiscardReceipt Discard { get; init; } = new();
     [JsonPropertyName("revision")] public int Revision { get; init; }
 
     internal UnlockLedger WithTemplates(HashSet<string> templates) =>

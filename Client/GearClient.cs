@@ -31,6 +31,7 @@ internal static class GearClient
         ReferenceEquals(_session, Singleton<ClientApplication<IEftSession>>.Instance.GetClientBackEndSession()) ? _session : null;
     private static int _revision = -1;
     private static SpawnSession _requests;
+    private static DiscardReceipt _pendingDiscard;
     private static Task _loading;
     internal static Task CurrentRead => _loading ?? Task.CompletedTask;
     internal static bool Ready => _revision >= 0 && OutOfRaid;
@@ -47,6 +48,7 @@ internal static class GearClient
             _session = session;
             _revision = -1;
             _requests = new SpawnSession();
+            _pendingDiscard = null;
             Unlocked.Clear();
             WeaponBuilds.Clear();
             PreviewRows.Reset();
@@ -206,6 +208,57 @@ internal static class GearClient
             Warn("Could not confirm the spawn. The next attempt will check your last receipt.");
             return null;
         }
+    }
+
+    internal static async Task Discard(IEftSession session, InventoryController inventory, Func<bool> screenCurrent)
+    {
+        bool Current() => ReferenceEquals(session, _session) && ReadyFor(inventory);
+        async Task<DiscardReceipt> Read() => (await Fetch(GearProtocol.Receipt)).Discard ??
+            throw new InvalidOperationException("The server did not return a stash cleanup receipt.");
+        async Task<string> Send(DiscardReceipt request)
+        {
+            var done = new TaskCompletionSource<IResult>();
+            session.SendOperationRightNow(new { Action = GearProtocol.Discard, sequence = request.Sequence,
+                requestId = request.RequestId }, done.SetResult);
+            return (await done.Task).Error;
+        }
+
+        var receipt = await Read();
+        if (!Current() || !screenCurrent()) return;
+        var pending = _pendingDiscard;
+        string error = null;
+        if (pending == null)
+        {
+            pending = _pendingDiscard = new DiscardReceipt { Sequence = checked(receipt.Sequence + 1),
+                RequestId = Guid.NewGuid().ToString("N") };
+            try { error = await Send(pending); }
+            catch (Exception ex) { Plugin.Log.LogWarning(ex); }
+            if (!Current()) return;
+            receipt = await Read();
+        }
+        if (!Current()) return;
+        if (receipt.Sequence != pending.Sequence || receipt.RequestId != pending.RequestId)
+        {
+            _pendingDiscard = null;
+            throw new InvalidOperationException(string.IsNullOrEmpty(error) ? "Check the stash before trying again." : error);
+        }
+        // A lost item-event response can leave the local stash one deletion delta behind.
+        var deleted = new HashSet<string>(receipt.RootIds);
+        bool NeedsSync()
+        {
+            if (deleted.Count != 0)
+                foreach (var item in inventory.Inventory.GetPlayerItems(EPlayerItems.All))
+                    if (deleted.Contains(item.Id)) return true;
+            return false;
+        }
+        if (NeedsSync())
+        {
+            await Send(pending);
+            if (!Current()) return;
+            if (NeedsSync()) throw new InvalidOperationException("Reload the profile to synchronize the inventory.");
+        }
+        _pendingDiscard = null;
+        NotificationManager.DisplayMessageNotification($"Discarded {receipt.RootIds.Length} items, skipped {receipt.Skipped}");
     }
 
     internal static Task<List<Item>> One(string template) =>

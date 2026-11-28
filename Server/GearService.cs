@@ -111,6 +111,7 @@ public sealed class GearService(ProfileHelper profiles, GearDefinitions gear, In
                 state = updated;
             }
             var catalogue = new Catalogue { Revision = state.Revision, Receipt = state.Receipt };
+            if (!reconcile) catalogue.Discard = state.Discard;
             if (reconcile && profile.CharacterData?.PmcData is { } pmc)
                 catalogue.CirculateProgress = circulate.Progress(pmc, state);
             if (!reconcile || knownRevision == catalogue.Revision) return catalogue;
@@ -157,6 +158,45 @@ public sealed class GearService(ProfileHelper profiles, GearDefinitions gear, In
             return output;
         }
         catch (SpawnRejected error) { return http.AppendErrorToOutput(output, error.Message, error.Code); }
+    }
+
+    internal async ValueTask<ItemEventRouterResponse> Discard(MongoId id, PmcData pmc, DiscardRequest request,
+        ItemEventRouterResponse output, CancellationToken ct)
+    {
+        if (saves.IsProfileInvalidOrUnloadable(id) || pmc.Inventory?.Items == null || pmc.Inventory.Stash == null)
+            return http.AppendErrorToOutput(output, "The PMC stash is unavailable.");
+        var profile = profiles.GetFullProfile(id);
+        var ledger = ReadLedger(id, profile);
+        var receipt = ledger.Discard;
+        if (request.Sequence < 1 || !Guid.TryParseExact(request.RequestId, "N", out _) ||
+            !(request.Sequence == receipt.Sequence && request.RequestId == receipt.RequestId ||
+              request.Sequence - 1 == receipt.Sequence))
+            return http.AppendErrorToOutput(output, "Stash cleanup requests are out of sync.");
+
+        if (request.Sequence != receipt.Sequence)
+        {
+            try { receipt = StashCleanup.Plan(pmc.Inventory, ledger, gear, request.Sequence, request.RequestId!); }
+            catch (SpawnRejected ex) { return http.AppendErrorToOutput(output, ex.Message); }
+            // RemoveItem updates both lists. Work on copies until the full operation is ready to publish.
+            var staged = pmc with { Inventory = pmc.Inventory with { Items = [.. pmc.Inventory.Items] },
+                InsuredItems = [.. pmc.InsuredItems ?? []] };
+            foreach (var root in receipt.RootIds) inventory.RemoveItem(staged, root, id);
+            var gate = SaveLock(id);
+            await gate.WaitAsync(ct);
+            try
+            {
+                pmc.Inventory.Items = staged.Inventory.Items;
+                pmc.InsuredItems = staged.InsuredItems;
+                (ledger with { Discard = receipt }).Write(profile);
+                _pendingSaves[id] = 1;
+            }
+            finally { gate.Release(); }
+        }
+        await SaveGrant(id);
+        // EFT applies del entries only to IDs present locally. Replay can repair a lost delta.
+        foreach (var root in receipt.RootIds)
+            output.ProfileChanges[id].Items!.DeletedItems!.Add(new DeletedItem { Id = root });
+        return output;
     }
 
     private async Task SaveGrant(MongoId id)

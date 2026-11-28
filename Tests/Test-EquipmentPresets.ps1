@@ -32,7 +32,7 @@ function Add-ToGrid($grid, $item) { $null = $grid.FindLocationForItem($item).Add
 
 $body = New-Template ([WeaponTemplate]) '5e870397991fd70db46995c8' '5422acb9af1c889c16000029'
 $body.Slots = @((New-Slot 'mod_handguard'), (New-Slot 'mod_stock'))
-$body.Chambers = [Slot[]]@()
+$body.Chambers = [Slot[]]@((New-Slot 'patron_in_weapon'))
 $body.ammoCaliber = 'Caliber12g'
 [WeaponTemplate].GetField('weapFireType').SetValue($body, [EFT.InventoryLogic.Weapon+EFireMode[]]@('single'))
 $stock = [Weapon]::new((New-ItemId), $body)
@@ -178,6 +178,43 @@ public static class EquipCalls
         [ItemTemplate].GetField('StackMaxSize').SetValue($tpl, 50)
         [AmmoTemplate].GetField('casingSounds').SetValue($tpl, 'rifle')
     }
+    $same = $matcher.GetMethod('SameBuild', $static)
+    Apply-Loadout $away
+    $chambered = [Ammo]::new((New-ItemId), $ammo[0])
+    $copy.Chambers[0].Add($chambered)
+    Apply-Loadout $plan
+    Apply-Loadout $plan
+    if ($equipment.GetSlot('FirstPrimaryWeapon').ContainedItem -ne $copy -or $copy.Chambers[0].ContainedItem -ne $chambered) {
+        throw 'An unspecified chamber must reuse the owned weapon with its round intact.'
+    }
+    foreach ($i in 0..1) {
+        $target.Chambers[0].Add([Ammo]::new((New-ItemId), $ammo[$i]))
+        if ($same.Invoke($null, @($target, $copy)) -ne ($i -eq 0)) { throw 'Specified chamber ammunition matched incorrectly.' }
+        $null = $target.Chambers[0].RemoveItemWithoutRestrictions()
+    }
+    if ($same.Invoke($null, @($copy, $target))) { throw 'An empty owned chamber satisfied a specified round.' }
+    Write-Output 'PASS  Preset Equip retains a chambered round with its receiver. Specified chamber ammunition matches by type.'
+
+    $launcherTpl = New-Template ([LauncherTemplate]) (New-ItemId) '55818b014bdc2ddc698b456b'
+    $launcherTpl.Chambers = [Slot[]]@((New-Slot 'modded_launcher_chamber'))
+    $launcher = [Launcher]::new((New-ItemId), $launcherTpl)
+    $launcher.Chambers[0].Add([Ammo]::new((New-ItemId), $ammo[0]))
+    Add-ToGrid $stash.Grid $launcher
+    Apply-Loadout $away
+    $previewRows = $client.GetType('Liquidwarp.BottomlessRack.Client.PreviewRows')
+    $previews = $previewRows.GetField('ByTemplate', $static).GetValue($null)
+    $include = $previewRows.GetMethod('Include', $static)
+    $null = $unlocked.Add($launcher.StringTemplateId)
+    $previews[$launcher.StringTemplateId] = [Launcher]::new((New-ItemId), $launcherTpl)
+    $previews[$copy.StringTemplateId] = $target
+    foreach ($item in $copy, $launcher) {
+        $filter = [ItemFilter]::new()
+        $filter.Filter = [EFT.MongoID[]]@($item.TemplateId)
+        $pickerSlot = [Slot]::new('fixture', [ItemFilter[]]@($filter), $false, 'Merge')
+        $rows = @($include.Invoke($null, [object[]]@([Item[]]@($item), $pickerSlot, $stash, $false, ($item -eq $copy))))
+        if ($rows.Count -ne 1 -or $rows[0] -ne $item) { throw 'A chambered stash copy should cover the catalogue choice.' }
+    }
+    Write-Output 'PASS  Equipment and live Modding recognize a chambered rifle and launcher as their empty-chamber catalogue builds.'
     function New-PackedRig($runs) {
         $rig = [Vest]::new((New-ItemId), $rigTpl)
         foreach ($i in 0..1) { $rig.Slots[$i].Add([ArmorPlate]::new((New-ItemId), $plates[$i])) }
@@ -197,7 +234,6 @@ public static class EquipCalls
     $rigPlan = [InventoryEquipment]::new((New-ItemId), $equipTpl)
     $rigPlan.GetSlot('TacticalVest').Add($wanted)
     foreach ($rig in $different, $owned) { Add-ToGrid $stash.Grid $rig }
-    $same = $matcher.GetMethod('SameBuild', $static)
     if ($same.Invoke($null, @($wanted, $different)) -or !$same.Invoke($null, @($wanted, $owned))) {
         throw 'Loaded rounds must match by type, quantity, and firing order across stack boundaries.'
     }

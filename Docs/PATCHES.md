@@ -10,7 +10,7 @@ Gear earns unlocks when a scan finds it in the PMC’s equipment, stash, sorting
 | --- | --- | --- | --- |
 | `ProfilePatch` | `ProfileCallbacks.GetProfileData` | Prefix | Scans the PMC’s holdings and seeds the active Circulate counter before SPT clones the profile for the client. |
 | `InventoryBatchPatch` | `ItemEventCallbacks.HandleEvents` | Prefix + postfix | Acquires the profile lock before an inventory command batch and releases it when the asynchronous batch finishes. Catalogue reads and other batches wait until the inventory changes are complete. |
-| `InventoryActionPatch` | `ItemEventRouter.HandleItemEvent` | Prefix + postfix | Scans ownership before each command and again after a warning-free result. Seeds Circulate on acceptance and associates spawn and catalogue warnings with their commands. |
+| `InventoryActionPatch` | `ItemEventRouter.HandleItemEvent` | Prefix + postfix | Scans ownership before each command and again after a warning-free result. Seeds Circulate on acceptance and associates spawn, cleanup and catalogue warnings with their commands. [Source](../Server/Lifecycle.cs) |
 
 ## Client quest progress
 
@@ -36,8 +36,8 @@ The picker displays a catalogue entry as a preview. Selecting it requests a real
 
 | Patch | Target | Hook | Feature |
 | --- | --- | --- | --- |
-| `StashPatch` | `InventoryScreen.Show(InventoryScreenController)` | Postfix | Binds the inventory controller and refreshes the catalogue when an accessible out-of-raid inventory opens. |
-| `EquipRowsPatch` | `EquipItemWindow.GetAvailableItems` | Postfix | Adds a compatible unlocked preview when no offered stash item matches its full tree. Weapons use their standard build. Refreshes rows when the catalogue changes. |
+| `StashPatch` | `InventoryScreen.Show(InventoryScreenController)` | Postfix | Binds the inventory controller and refreshes the catalogue. Binds **Discard unlocked gear** to the accessible out-of-raid PMC stash and updates its visibility when the F12 setting changes. [Stash hook](../Client/Selectors.cs) · [Button](../Client/StashDiscardButton.cs) |
+| `EquipRowsPatch` | `EquipItemWindow.GetAvailableItems` | Postfix | Adds a compatible unlocked preview when no offered stash item matches. An owned round in an unspecified chamber satisfies the match. Weapons use their standard build. [Matcher](../Client/PresetItems.cs) |
 | `EquipPreviewTagPatch` | `EquipItemWindow.RefreshItemViews` | Postfix | Tags preview rows **Unlocked** after EFT binds their views and hides the empty-list message when previews are available. |
 | `EquipAvailabilityPatch` | `EquipItemWindow` implementation of `SelectableItemContext.ISelectionContext.IsActive` | Prefix | Enables preview selection when the catalogue is ready and shows **Spawn to stash and equip** on hover. |
 | `EquipSelectionPatch` | `EquipItemWindow.ItemSelectedHandler` | Prefix | Requests one copy, then passes it to EFT’s equip action if the window, slot, and previous item still match. An issued copy stays in the stash if equip fails. |
@@ -50,7 +50,7 @@ Live Modding fits a physical attachment. Edit Build lets the player plan a weapo
 | --- | --- | --- | --- |
 | `ModdingScreenPatch` | `WeaponModdingScreen.Show(Item, InventoryController, CompoundItem[])` | Postfix | Tracks the active weapon screen and starts catalogue refreshes, so later installs can verify their destination. |
 | `EquippedModdingSlotPatch` | `ModdingScreenSlotView.Show` | Postfix | Restores hover and click on an equipped weapon’s vital slots when the slot and any containing equipment slot permit editing. |
-| `ModdingRowsPatch` | `WeaponModdingManipulation.GetItemCollections` | Postfix | Adds compatible unlocked attachment previews when no offered stash part matches the preview and its contents. |
+| `ModdingRowsPatch` | `WeaponModdingManipulation.GetItemCollections` | Postfix | Adds compatible unlocked attachment previews when no offered stash part matches. A chambered launcher can satisfy an empty-chamber preview. [Matcher](../Client/PresetItems.cs) |
 | `ReplaceModdingPartPatch` | `WeaponModdingManipulation.Select(Item, Slot, bool, out Error)` | Prefix | Simulates replacement of a fitted part on any gear. On click, swaps a loaded magazine directly into the stash. Other displaced parts are discarded after success when automatic discard is on, or stowed when it is off. |
 | `BuildRowsPatch` | `EditBuildManipulation.GetItemCollections` | Postfix | Adds compatible unlocked templates missing from the build editor’s choices, avoiding duplicates from EFT or other providers. |
 | `InstallPatch` | `DropdownManipulation.Select(Item, Slot, out Error)` | Prefix | Checks a live preview click for fitting conflicts before issuing a part. On success it fits the real copy if the screen, weapon, and slot still match. |
@@ -71,7 +71,7 @@ These hooks serve stash-backed loadouts. Preview and Equip share the same search
 | --- | --- | --- | --- |
 | `EquipmentPresets.Open` | `EquipmentBuildsScreen.Show(IEftSession, BackEndInventoryController, IHealthController, InventoryEquipment)` | Prefix + postfix | Starts the catalogue read before the screen opens. Refreshes the displayed preset when missing gear becomes available and preserves the selected Containers tab. |
 | `EquipmentPresets.Preview` | `EquipmentBuildsScreen.UpdatePreview` | Prefix | Removes freely issuable gear from the displayed shortages and shows the ready-to-equip icon if all shortages can be supplied. |
-| `PresetItems.Find` | `ItemManipulator.FindUserItems` | Postfix | Filters candidates to loose supplies and complete matching builds. Checks fitted slots, packed positions, and loaded ammunition, and reserves each newly issued body for its intended preset entry. |
+| `PresetItems.Find` | `ItemManipulator.FindUserItems` | Postfix | Filters candidates to loose supplies and complete matching builds. Checks fitted slots, packed positions and ammunition. An empty preset chamber accepts an owned round. Reserves each newly issued body for its intended preset entry. [Source](../Client/PresetItems.cs) |
 | `PresetItems.Transfer` | `ItemManipulator.TransferItemsFromPreset` | Prefix | Moves a complete matching item intact, preserving condition, fitted parts, and contents across preset switches. |
 | `EquipmentPresets` | `EquipmentBuildsScreen.EquipBuild` | Prefix | Simulates the loadout, offers to buy locked shortages, and batches missing unlocked supplies, including bare weapon bodies. **Equip available** issues supplies only for entries it can complete. |
 

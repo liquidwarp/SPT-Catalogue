@@ -86,7 +86,7 @@ internal static class InventoryActionPatch
         var result = await pending;
         if (result.Warnings is not { Count: > 0 })
             Mod.Observe(id, refreshQuest: action == ItemEventActions.QUEST_ACCEPT);
-        else if (action is GearProtocol.Action or GearProtocol.UnlockAll or GearProtocol.ResetCatalogue)
+        else if (action is GearProtocol.Action or GearProtocol.Discard or GearProtocol.UnlockAll or GearProtocol.ResetCatalogue)
             result.Warnings[^1].Index = index;
         return result;
     }

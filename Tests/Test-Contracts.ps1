@@ -235,12 +235,18 @@ if ($ClientAssembly) {
     $settings = $client.GetType("$namespace.Settings")
     $settings.GetMethod('Bind', $flags).Invoke($null, (, $config))
     $discardSwitch = $settings.GetField('DiscardParts', $flags).GetValue($null)
+    $stashButton = $config['Stash', 'Show stash discard button']
     $buySwitch = $settings.GetField('PreventBuying', $flags).GetValue($null)
     $sellSwitch = $settings.GetField('PreventSelling', $flags).GetValue($null)
     $workbenchSwitch = $settings.GetField('EarlyWorkbench', $flags).GetValue($null)
-    if (!$discardSwitch.Value -or !$buySwitch.Value -or !$sellSwitch.Value -or !$workbenchSwitch.Value -or $config.Count -ne 6) {
-        throw 'F12 must expose four default-on switches and two debug actions.'
+    if (!$stashButton.BoxedValue -or !$discardSwitch.Value -or !$buySwitch.Value -or !$sellSwitch.Value -or !$workbenchSwitch.Value -or $config.Count -ne 7) {
+        throw 'F12 must expose five default-on switches and two debug actions.'
     }
+    $stashButton.BoxedValue = $false
+    if ($settings.GetField('ShowStashDiscard', $flags).GetValue($null).Value -or !$discardSwitch.Value) {
+        throw 'Stash button visibility must change independently of automatic part discard.'
+    }
+    $stashButton.BoxedValue = $true
     foreach ($key in $config.Keys | Where-Object Section -eq 'Debug') {
         if (!$config[$key].Description.Tags[0].CustomDrawer) { throw "Missing F12 button for $key." }
     }

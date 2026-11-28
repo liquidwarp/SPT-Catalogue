@@ -116,10 +116,14 @@ internal static class PreviewRows
 [HarmonyPatch(typeof(InventoryScreen), nameof(InventoryScreen.Show), typeof(InventoryScreen.InventoryScreenController))]
 internal static class StashPatch
 {
-    private static void Postfix(InventoryScreen.InventoryScreenController controller)
+    private static void Postfix(InventoryScreen __instance, InventoryScreen.InventoryScreenController controller, UIParent ___UI)
     {
         if (!controller.InRaid && !controller.IsInventoryBlocked)
+        {
             GearClient.Enter(controller.InventoryController);
+            if (controller.LootItem is Stash stash && ReferenceEquals(stash, controller.Session?.Profile?.Inventory?.Stash))
+                StashDiscardButton.Bind(__instance, controller, ___UI);
+        }
     }
 }
 

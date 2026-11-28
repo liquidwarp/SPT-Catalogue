@@ -14,6 +14,7 @@ public static class GearProtocol
     public const string Catalogue = "/bottomlessrack/catalogue";
     public const string Receipt = "/bottomlessrack/receipt";
     public const string Action = "BottomlessRackSpawn";
+    public const string Discard = "BottomlessRackDiscard";
     public const string UnlockAll = "BottomlessRackUnlockAll";
     public const string ResetCatalogue = "BottomlessRackResetCatalogue";
     public const string CirculateQuestId = "6663149f1d3ec95634095e75";
@@ -85,6 +86,14 @@ public sealed class SpawnReceipt
     [WireName("rootIds")] public string[] RootIds { get; set; } = Array.Empty<string>();
 }
 
+public sealed class DiscardReceipt
+{
+    [WireName("sequence")] public long Sequence { get; set; }
+    [WireName("requestId")] public string RequestId { get; set; } = "";
+    [WireName("rootIds")] public string[] RootIds { get; set; } = Array.Empty<string>();
+    [WireName("skipped")] public int Skipped { get; set; }
+}
+
 public sealed class Catalogue
 {
     [WireName("circulateProgress")] public int? CirculateProgress { get; set; }
@@ -93,6 +102,7 @@ public sealed class Catalogue
     [WireName("examined")] public string[] Examined { get; set; } = Array.Empty<string>();
     [WireName("weaponBuilds")] public Dictionary<string, WeaponBuildPart[]> WeaponBuilds { get; set; } = new();
     [WireName("receipt")] public SpawnReceipt Receipt { get; set; } = new SpawnReceipt();
+    [WireName("discard")] public DiscardReceipt? Discard { get; set; }
 }
 
 // Parent precedes child. The root has index -1 and no slot. Item IDs belong to each new copy.

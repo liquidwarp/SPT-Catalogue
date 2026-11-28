@@ -6,20 +6,21 @@ For example, extract with a customized rifle and the weapon-slot picker gains on
 
 ## F12 configuration
 
-The player’s F12 menu exposes four gameplay switches, all **on** by default, and two one-shot Debug buttons. Feature descriptions below use the defaults. [Client settings](../Client/Settings.cs)
+The player’s F12 menu exposes five switches, all **on** by default, and two one-shot Debug buttons. Feature descriptions below use the defaults. [Client settings](../Client/Settings.cs)
 
 ### Gameplay switches
 
 | F12 setting | On | Off |
 | --- | --- | --- |
+| Show stash discard button | Display **Discard unlocked gear** in the PMC stash. | Hide the button immediately and dismiss an open confirmation. A confirmed cleanup can finish. |
 | Automatically discard replaced parts | Live Modding discards displaced parts after a successful swap. Edit Build discards unused parts after Assemble succeeds. Both stow loaded magazines with their rounds. | Store displaced parts from swaps and unused parts from assembly. A mount displaced in live Modding keeps its optic. If storage is full, report the placement failure. |
 | Prevent buying unlocked gear from traders | Show **Unlocked** and block cash and barter deals for an offer whose root the PMC can issue. Fence uses its ordinary purchase rules. | Show the trader’s price or barter requirements and allow the paid deal. Eligible gear delivered by the deal still earns unlocks. |
 | Prevent selling gear you can spawn | Block PMC trader sales, including Fence, and new flea listings when an offered item or any fitted or packed item is unlocked and issuable. Apply the same rule to every copy, regardless of Found in Raid status. | Use the trader’s or flea market’s ordinary sale rules. Post-raid Scav **Sell All** uses its normal payout in either mode. |
 | Allow Modding and Edit Build before constructing the Workbench | Grant early access from the stash context menu and the bottom-menu Edit Build button. | Use EFT’s Workbench bonus for both entry points. |
 
-Bind all four gameplay switches in the player’s BepInEx config. Their values apply to every PMC played from that client installation. Each Fika player can choose their own settings. [Plugin](../Client/Plugin.cs)
+All five switches live in the player’s BepInEx config. Their values apply to every PMC played from that client installation. Each Fika player can choose their own settings. [Plugin](../Client/Plugin.cs)
 
-Players reopen the affected view after editing F12. EFT reads the current setting when binding trader offers, quoting a sale, or checking Workbench access. Deal and sale submission also read the switch at click time. A swap or assembly uses the discard choice made at its start through completion. [Live swaps](../Client/Selectors.cs) · [Assembly cleanup](../Client/AssemblyDiscards.cs) · [Trader UI](../Client/TraderPurchases.cs) · [Workbench hooks](../Client/WorkbenchAccess.cs)
+Stash button visibility updates on the config entry’s change event. Players reopen the affected view for other switches. EFT reads the current setting when binding trader offers, quoting a sale, or checking Workbench access. Deal and sale submission also read the switch at click time. A swap or assembly uses the discard choice made at its start through completion. [Stash button](../Client/StashDiscardButton.cs) · [Live swaps](../Client/Selectors.cs) · [Assembly cleanup](../Client/AssemblyDiscards.cs) · [Trader UI](../Client/TraderPurchases.cs) · [Workbench hooks](../Client/WorkbenchAccess.cs)
 
 The local sale check uses the active PMC’s issuable catalogue. Opening a trader or the flea listing window refreshes that catalogue. While a read is pending, confirming a sale of eligible gear prompts the player to retry. Every submission checks the current setting and the entire offered item tree. [Client sale checks](../Client/GearSales.cs) · [Catalogue refresh](../Client/GearClient.cs)
 
@@ -38,6 +39,7 @@ Both actions feed Ragman’s **Circulate** through its existing catalogue counte
 
 ### F12 verification
 
+- Toggle **Show stash discard button** with the stash open, including while its confirmation is visible. Check that hiding dismisses the prompt without a deletion, showing restores one button, and the saved preference applies on reopening the stash.
 - Exercise both discard settings with an owned and a catalogue replacement, a mount with an optic, a loaded magazine, a loaded cylinder, and a full stash. Check live swaps and Assemble, including failed operations and switching F12 during an assembly.
 - Change the buy switch, reopen the trader and check pricing, selection, barter payment, Fence and post-purchase discovery. Check the stash context menu after reopening it and the taskbar shortcut after reloading the profile at Workbench levels zero and one.
 - Use two clients with opposite sale settings. Check a nested free copy, newly acquired gear, an unissuable receiver, a mixed sale and Scav **Sell All**. Toggle with a sale staged and check that a direct server submission follows ordinary SPT rules. Switch profiles on one installation and verify the switch follows the client while the unlocks follow the PMC.
@@ -84,6 +86,45 @@ The regression suite covers the startup setting, absent and empty tier lists, cu
 - In the player client, compare the dealer panel and tooltip with the returned tier on first login. Start with recorded turnover below the old minimum, make an allowed trade and check its normal price and turnover credit. Reconnect and verify the total, acquired gear and catalogue unlocks.
 - With SVM’s currency switch alone, check that Prapor’s LL2 turnover target is ₽0 and Scorpion’s is ₽500,000. BottomlessRack alone or together with SVM should give both traders a ₽0 target. Restart with both features disabled and verify their shipped targets of ₽750,000 and ₽500,000 against the same recorded turnover.
 
+## Discard unlocked gear
+
+The PMC’s main stash has a **Discard unlocked gear** button. Clicking it opens EFT’s confirmation window.
+
+> This will discard all gear that you have unlocked and can spawn again for free on the equipment, modding and preset views. Are you sure?
+
+Cancel, Escape, or closing the window leaves the stash intact. Confirm runs the action once. When the server confirms the result, show one EFT notification in the form `Discarded x items, skipped y`, including when both counts are zero.
+
+### Which items count
+
+Start in the main stash grid. A piece of gear stored in a grid is a candidate for removal with its entire tree. When a candidate must stay, continue searching its inventory grids. A rig holding a loaded magazine can still yield an empty unlocked magazine or pistol. Fitted attachments stay with their parent. Any item template can supply a storage grid, including modded items and nested cases. An EFT inventory lock protects the item and all its contents. Worn equipment, the sorting table, hideout displays, mail and Scav inventory are outside the search. [Stash traversal](../Server/StashCleanup.cs)
+
+The candidate, its fitted parts and its packed contents must all be in the PMC’s freely issuable catalogue, with one exception for this stash action. **A chambered round can be discarded with the weapon.** Exempt only the ammunition item occupying a slot declared in its parent template’s `Chambers`. Continue checking the rest of the tree. A single round in a fitted or packed magazine protects the whole candidate. This includes revolver cylinders, which EFT models as magazines with individual round slots. [Weapon slot definitions](../Server/WeaponRecipes.cs) · [Magazine and cylinder fixtures](../Tests/Test-Contracts.ps1)
+
+The server builds the issuable catalogue from earned template IDs filtered through `GearDefinitions.CanIssue`. Medicine keeps its enclosing rig, a locked optic keeps its mount, and a built-in insert keeps its armor. Built-in inserts are supplied with armor but excluded from individual unlocks. [Catalogue filter](../Server/GearService.cs) · [Gear families and exclusions](../Shared/GearCategories.cs) · [Issuance recipes](../Server/GearDefinitions.cs)
+
+Each discarded tree counts once, regardless of attachment count, packed gear or stack size. Each gear item examined separately in a grid and retained adds one skip. A rig kept because of a loaded magazine in its grid contributes two skips, one for each. An earned receiver without a usable recipe counts as skipped. Storage cases and loose non-gear such as cash or ammo contribute to neither count. Looted, bought and spawned copies use the same rule. Discarding the last physical copy preserves the unlock.
+
+### Implementation
+
+- The existing `InventoryScreen.Show` postfix binds the button for the screen’s lifetime. Confirmation rechecks the active controller and PMC. [Stash hook](../Client/Selectors.cs) · [Confirmation](../Client/StashDiscardButton.cs)
+- One item event runs under the session’s inventory lock after earlier queued operations. The server indexes items by parent, plans disjoint roots, then calls SPT’s removal helper against staged inventory and insurance lists. [Item-event routing](../Server/Routers.cs) · [Cleanup plan](../Server/StashCleanup.cs)
+- The profile save publishes those lists with the last cleanup sequence, request ID, deleted root IDs and skipped count. The client reads the matching receipt after EFT applies the item delta. Replaying that request sends the original deletion IDs to repair a missed response. Stale or conflicting requests produce an error. [Persistence](../Server/GearService.cs) · [Client acknowledgement](../Client/GearClient.cs)
+
+### Acceptance checks
+
+- Put an empty unlocked magazine inside a storage case. Beside the case place an unlocked mount with an unlocked optic, a fully unlocked rifle with only a chambered round, an unlocked rig holding a magazine with one round, and loose cash. Expect `Discarded 3 items, skipped 2`. After reopening the profile, verify that the rifle and its chambered round are gone and the rig still holds the same magazine and round. Add an empty unlocked magazine and pistol to the retained rig and repeat. Expect `Discarded 2 items, skipped 2`. [Cleanup tests](../Tests/StashCleanupTests.cs)
+- Repeat with the same rifle holding both a chambered round and a round in its fitted magazine. The entire rifle and both rounds must survive. Empty the magazine and fit a locked optic. The optic must still protect the rifle and its chambered round.
+- Repeat with a deeply nested locked attachment, medicine in a backpack, a loaded cylinder, armor with an integral insert, an unissuable receiver and an item protected by EFT’s lock. Check that each protected item stays in place and that safe gear in the backpack’s other cells can still be removed. Unload the cylinder and confirm it can now be discarded if otherwise eligible.
+- Cancel and press Escape on separate attempts. Reopen the stash, double-click Confirm, and test an empty stash. Queue a move to the sorting table or load a round before confirmation. Check equipped gear and hideout displays, recover a lost reply after acquiring another eligible item, and spawn a fresh copy of a discarded model from its usual menu.
+
+### Chamber handling in gear comparisons
+
+The equipment picker and live Modding use `PresetItems.SameBuild(plan, owned)` to decide whether a stash copy covers an **Unlocked** row. Equipment preset preview and Equip use the same matcher to find and move a complete owned item. Edit Build’s dropdown groups entries by template ID. [Selector rows](../Client/Selectors.cs) · [Preset matching and transfer](../Client/PresetItems.cs)
+
+For these comparisons, treat an empty chamber in the catalogue preview or saved preset as allowing either an empty chamber or a chambered round in the owned item. If a preset specifies a round, require that ammunition type in that chamber for a complete match. Apply the rule per declared `IWeapon.Chambers` slot, including on a fitted launcher. Keep comparing attachments, packed items, magazine load order and quantity, and revolver cylinder contents. Matching reads the items. Equipping a match moves the physical copy with its round still in place.
+
+**Verification.** With a standard rifle whose only difference from the catalogue is its chambered round, expect the equipment picker to show the owned rifle once and suppress the free row. Repeat in live Modding with a chambered launcher. Equip an otherwise identical empty-chamber preset twice and verify the same rifle and round IDs survive both times without a grant. Save a preset with a specific round and test a matching round, an empty chamber and a different round. Only the matching round satisfies that chamber. Repeat with an extra round in a magazine or cylinder to verify it still prevents a complete match. [Equipment preset fixtures](../Tests/Test-EquipmentPresets.ps1)
+
 ## What earns an unlock
 
 Unlocks use EFT template IDs. The first version covers weapons, attachments, magazines, armor, removable plates, and wearable equipment such as rigs, backpacks, helmets, headsets, face covers, eyewear, and armbands. Use the loaded template hierarchy so modded gear in these families participates. Ammo, grenades, consumables, currency, loose barter goods, and quest-only objects follow ordinary acquisition rules.
@@ -119,7 +160,7 @@ Copies are free, start at factory condition, and are issued with the Found in Ra
 
 Every new copy first enters the main stash, so even a one-click equip needs free stash space. If there is too little room for the request, show **Not enough stash space** and create zero items. If the item is created but the subsequent equip or install fails, leave the copy in the stash and tell the player where it is. A later equipment preset can reuse a copy that matches its entry.
 
-The equipment window and live Modding compare each offered stash item with the catalogue preview using the equipment preset matcher. It compares templates, quantities, fitted slots, grid contents and loaded rounds recursively. Condition and Found in Raid status do not affect the match. All owned rows keep their place, including rows supplied by other mods. A match on a weapon rack or sorting table does not hide a catalogue row. Edit Build checks only whether the template is already listed. [Selector rows](../Client/Selectors.cs) · [Item tree comparison](../Client/PresetItems.cs)
+The equipment window and live Modding compare each offered stash item with the catalogue preview using the equipment preset matcher. It compares templates, quantities, fitted slots, grid contents and magazine loads recursively. An owned round may occupy an empty preview chamber. Condition and Found in Raid status do not affect the match. All owned rows keep their place, including rows supplied by other mods. A match on a weapon rack or sorting table does not hide a catalogue row. Edit Build checks only whether the template is already listed. [Selector rows](../Client/Selectors.cs) · [Item tree comparison](../Client/PresetItems.cs)
 
 **Verification.** Open the picker with a loaded magazine or a mount carrying an optic in the stash. Confirm the empty magazine or bare mount is still offered. Add an exact stash copy and reopen the picker. Both owned copies should appear and the catalogue row should disappear. Remove the exact copy and reopen to see the catalogue row again.
 
@@ -129,7 +170,7 @@ If the PMC has unlocked the Mosin Infantry, **Sharpshooter** shows the rifle as 
 
 The Unheard USEC starting Mossberg 590A1 has a SpeedFeed short handguard and a polymer stock. **Shotgunner** calls for a Magpul MOE forestock and an SGA stock. EFT ordinarily refits the starting gun and leaves its original parts loose. With BottomlessRack, both factory parts stay on the starting gun. If the PMC owns a complete Shotgunner Mossberg, Equip moves it as one item. Otherwise, Equip requests an unlocked bare receiver and builds a separate shotgun.
 
-The same rule applies to helmets, armored rigs, backpacks, magazines, and their contents. Compare template IDs in each fitted slot, grid positions and rotations, and the order and quantity of loaded rounds. Durability, remaining uses, and Found in Raid status stay with the physical copy. A matching item moves intact. Gear with a different configuration keeps its parts and contents. Loose items in the stash and storage cases can supply a new build, including ammunition from a larger stack.
+The same rule applies to helmets, armored rigs, backpacks, magazines, and their contents. Compare template IDs in fitted slots, grid positions and rotations, and the order and quantity of magazine rounds. An empty preset chamber accepts an owned round. A preset specifying ammunition requires that type in the chamber. Durability, remaining uses, and Found in Raid status stay with the physical copy. A matching item moves intact. Gear with a different configuration keeps its parts and contents. Loose items in the stash and storage cases can supply a new build, including ammunition from a larger stack.
 
 Preview and Equip use the same item search. When supplies are missing, Equip groups the unlocked shortages into one stash grant. Each new body goes to its corresponding preset entry, including when two entries use the same template. Unavailable ammunition, consumables, and locked gear go through EFT’s missing-items window before issuance. If the player chooses to equip what is available, only builds with a complete set of supplies receive new items.
 
@@ -237,7 +278,7 @@ The SPT server owns unlocks and item creation. The BepInEx plugin adds unlocked 
 
 A PMC can claim an optic by mail and lose their only copy in a raid. Saving the unlock in the PMC’s profile keeps the optic available after it disappears from inventory. Restoring a backup brings back the matching inventory and unlocks, a wipe starts a fresh catalogue, and each Fika player keeps their own progression.
 
-Store a single `net.liquidwarp.bottomlessrack` entry in `SptProfile.SptData` extension data with a schema version, the set of earned template IDs, its revision, and the most recent spawn receipt. Each template is recorded once. Saving the receipt alongside inventory prevents a lost reply from turning one request into two copies. Keep the selector cache and its revision in memory and fetch a fresh catalogue on reconnect. Keep missing mod templates dormant so reinstalling an item mod restores its entries.
+Store a single `net.liquidwarp.bottomlessrack` entry in `SptProfile.SptData` extension data with a schema version, the set of earned template IDs, its revision, and separate receipts for the latest spawn and stash cleanup. Each template is recorded once. Saving the receipts alongside inventory makes the two actions recoverable after a lost reply. Keep the selector cache and its revision in memory and fetch a fresh catalogue on reconnect. Keep missing mod templates dormant so reinstalling an item mod restores its entries.
 
 A separate file keyed to the character would also work. It would need to be backed up, restored, and reset together with the profile, even when a wipe reuses the same account. Using SPT’s existing save path keeps those operations together.
 

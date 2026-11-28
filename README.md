@@ -9,6 +9,7 @@ Use EFT’s equipment picker, modding, builds and presets views to create free c
 | In EFT | What you can do |
 | --- | --- |
 | Inspect window | An unlocked item’s description starts with **UNLOCKED**, including when you inspect loot in a raid. |
+| Main stash | **Discard unlocked gear** asks for confirmation, then removes gear you can spawn again. It also checks gear stored inside cases, rigs and backpacks. A chambered round goes with a discarded weapon. A loaded magazine, locked attachment or other non-replaceable content keeps its parent. |
 | Equipment slot | Select a row tagged **Unlocked** to create and equip a compatible item. Weapons use their standard build. |
 | Modding | Fit an owned part or choose **Unlocked** to create a copy. On weapons, armor, and other gear, swapping parts sends a loaded magazine to the stash with its rounds. Other replaced parts, including empty magazines, are discarded with their contents. Remove a part first to keep it. Hover over a blocked part to see the conflict. |
 | Edit Build | Assemble a weapon preset using owned parts and free copies of missing unlocked parts. Assemble stows removed magazines that still contain ammo. Other unused parts it strips off are discarded with their contents after a successful assembly. Remove a part yourself before assembling if you want to keep it. An unlocked weapon body can also be supplied. EFT offers to buy any remaining locked parts. |
@@ -19,7 +20,9 @@ Use EFT’s equipment picker, modding, builds and presets views to create free c
 | PMC trader sales and flea listings | The client blocks selling gear you can spawn, including gear fitted to or packed inside another item. This applies to Fence and flea listings as well. Ammo, medicine and barter goods follow the usual sale rules. |
 | Post-raid Scav Sell All | Sell your remaining Scav loadout to Fence at the normal price. Gear you transfer to your PMC follows the PMC sale rules. |
 
-In the equipment window and live Modding, the **Unlocked** option is hidden when the picker offers a stash copy with the same parts and contents. For example, an empty magazine matches the empty catalogue magazine. A loaded one does not. A bare scope mount matches only if it has no optic attached. Durability and Found in Raid status do not affect the match.
+Stash cleanup respects EFT item locks. If a rig holds a loaded magazine, an empty unlocked magazine and an unlocked pistol, the rig and loaded magazine stay. The empty magazine and pistol are discarded. The notification reads **Discarded 2 items, skipped 2**. A whole build discarded together counts as one item. Equipped gear and the sorting table are outside the search.
+
+In the equipment window and live Modding, the **Unlocked** option is hidden when the picker offers a stash copy with matching parts and contents. An empty chamber in the catalogue or an equipment preset accepts a chambered round in the owned weapon. Equip preserves that round. A round specified by the preset must match. Magazine loads, revolver cylinder contents and fitted attachments still distinguish builds. Durability and Found in Raid status do not affect the match.
 
 The PMC sale restriction applies equally to looted, purchased and spawned copies of an unlocked, issuable model. Offers already on the flea can finish normally.
 
@@ -41,10 +44,11 @@ The server waives trader loyalty spending requirements by default. To use the sp
 
 ## F12 settings
 
-Open **F12 → BottomlessRack** on the player client. All four switches start **on**. Each client installation saves its own choices for all profiles played there. After changing a switch, reopen the affected view. EFT initializes the bottom-menu **Edit Build** button when it loads your profile, so reload the profile to refresh that shortcut.
+Open **F12 → BottomlessRack** on the player client. All five switches start **on**. Each client installation saves its own choices for all profiles played there. The stash button shows or hides immediately. For other switches, reopen the affected view. EFT initializes the bottom-menu **Edit Build** button when it loads your profile, so reload the profile to refresh that shortcut.
 
 | Turn this switch off | What changes |
 | --- | --- |
+| Show stash discard button | Hides **Discard unlocked gear** in the main stash and dismisses its open confirmation. Find this switch under **Stash**. |
 | Automatically discard replaced parts | Modding and Assemble stow displaced parts. You need room to keep them. |
 | Prevent buying unlocked gear from traders | Buy freely issuable gear for the trader’s normal cash or barter price. |
 | Prevent selling gear you can spawn | Sell and list gear through EFT’s ordinary trader and flea rules. The sale restriction is entirely local. Mods that submit trades directly to SPT follow SPT’s rules in either mode. |

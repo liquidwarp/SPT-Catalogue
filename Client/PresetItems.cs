@@ -71,7 +71,11 @@ internal static class PresetItems
             var other = actual.GetContainer(container.ID);
             if (container is Slot slot)
             {
-                if (!(other is Slot fitted) || !SameBuild(slot.ContainedItem, fitted.ContainedItem)) return false;
+                if (!(other is Slot fitted)) return false;
+                // An unspecified chamber accepts the round already in the physical weapon or launcher.
+                if (slot.ContainedItem == null && fitted.ContainedItem is Ammo && plan is IWeapon weapon &&
+                    Array.IndexOf(weapon.Chambers, slot) >= 0) continue;
+                if (!SameBuild(slot.ContainedItem, fitted.ContainedItem)) return false;
             }
             else if (container is Grid grid)
             {
