@@ -1,6 +1,6 @@
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 
-namespace Liquidwarp.BottomlessRack.Server;
+namespace Liquidwarp.Lootprint.Server;
 
 internal static class StashCleanup
 {

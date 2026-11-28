@@ -1,5 +1,5 @@
 using HarmonyLib;
-using Liquidwarp.BottomlessRack.Server;
+using Liquidwarp.Lootprint.Server;
 using NUnit.Framework;
 using SPTarkov.Server.Core.Callbacks;
 using SPTarkov.Server.Core.Controllers;
@@ -21,7 +21,7 @@ using SPTarkov.Server.Core.Servers.Ws;
 using SPTarkov.Server.Core.Services.Commerce;
 using SPTarkov.Server.Core.Utils;
 
-namespace Liquidwarp.BottomlessRack.Tests;
+namespace Liquidwarp.Lootprint.Tests;
 
 public sealed class SaleTests : ServerFixture
 {

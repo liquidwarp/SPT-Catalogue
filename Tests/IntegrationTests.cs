@@ -1,6 +1,6 @@
 using System.Text.Json;
 using HarmonyLib;
-using Liquidwarp.BottomlessRack.Server;
+using Liquidwarp.Lootprint.Server;
 using NUnit.Framework;
 using SPTarkov.Common.Extensions;
 using SPTarkov.Server.Core.DI.Routing;
@@ -9,7 +9,7 @@ using SPTarkov.Server.Core.Models.Eft.Common.Request;
 using SPTarkov.Server.Core.Models.Eft.Profile;
 using SPTarkov.Server.Core.Models.Enums;
 
-namespace Liquidwarp.BottomlessRack.Tests;
+namespace Liquidwarp.Lootprint.Tests;
 
 public sealed class IntegrationTests : ServerFixture
 {

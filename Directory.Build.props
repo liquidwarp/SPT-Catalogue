@@ -2,7 +2,7 @@
 
     <PropertyGroup>
         <Authors>Liquidwarp</Authors>
-        <ModName>BottomlessRack</ModName>
+        <ModName>Lootprint</ModName>
         <ModGuidPrefix>net.liquidwarp</ModGuidPrefix>
         <Version>0.3.0</Version>
         <ClientSPTVersion>4.1.6</ClientSPTVersion>

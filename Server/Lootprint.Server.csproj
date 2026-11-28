@@ -10,7 +10,7 @@
 
     <ItemGroup>
         <None Update="settings.json" CopyToOutputDirectory="PreserveNewest" />
-        <InternalsVisibleTo Include="Liquidwarp-BottomlessRack.Tests" />
+        <InternalsVisibleTo Include="Liquidwarp-Lootprint.Tests" />
         <Compile Include="..\Shared\GearProtocol.cs" />
         <Compile Include="..\Shared\GearCategories.cs" />
         <PackageReference Include="SPTushonka.Reflection" Version="$(SPTPackageVersion)" />

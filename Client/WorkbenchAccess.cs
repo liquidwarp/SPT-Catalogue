@@ -2,7 +2,7 @@ using EFT;
 using EFT.UI;
 using HarmonyLib;
 
-namespace Liquidwarp.BottomlessRack.Client;
+namespace Liquidwarp.Lootprint.Client;
 
 [HarmonyPatch(typeof(BonusController), nameof(BonusController.HasBonus))]
 internal static class WeaponModificationBonusPatch

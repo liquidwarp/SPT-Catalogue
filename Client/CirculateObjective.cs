@@ -4,7 +4,7 @@ using EFT.Quests;
 using EFT.UI;
 using HarmonyLib;
 
-namespace Liquidwarp.BottomlessRack.Client;
+namespace Liquidwarp.Lootprint.Client;
 
 [HarmonyPatch(typeof(QuestObjectiveView), nameof(QuestObjectiveView.Show))]
 internal static class CirculateObjective

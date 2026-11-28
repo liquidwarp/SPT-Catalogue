@@ -1,4 +1,4 @@
-# BottomlessRack
+# Lootprint
 
 *A seamlessly integrated gear spawner with unlock-based progression*
 
@@ -40,11 +40,11 @@ Each spawn request needs room in the main stash for the whole batch.
 
 ## Server settings
 
-The server waives trader loyalty spending requirements by default. To use the spending thresholds supplied by SPT and your other mods, set `disableTraderCurrencyRequirements` to `false` in `SPT_Runtime/user/mods/Liquidwarp-BottomlessRack/settings.json` and restart the SPT server. This applies to every PMC on the server, including Fika players. SPT tracks actual turnover in both modes. A trader’s loyalty level can drop after a restart if the reinstated minimum exceeds your turnover. [Default settings file](Server/settings.json)
+The server waives trader loyalty spending requirements by default. To use the spending thresholds supplied by SPT and your other mods, set `disableTraderCurrencyRequirements` to `false` in `SPT_Runtime/user/mods/Liquidwarp-Lootprint/settings.json` and restart the SPT server. This applies to every PMC on the server, including Fika players. SPT tracks actual turnover in both modes. A trader’s loyalty level can drop after a restart if the reinstated minimum exceeds your turnover. [Default settings file](Server/settings.json)
 
 ## F12 settings
 
-Open **F12 → BottomlessRack** on the player client. All five switches start **on**. Each client installation saves its own choices for all profiles played there. The stash button shows or hides immediately. For other switches, reopen the affected view. EFT initializes the bottom-menu **Edit Build** button when it loads your profile, so reload the profile to refresh that shortcut.
+Open **F12 → Lootprint** on the player client. All five switches start **on**. Each client installation saves its own choices for all profiles played there. The stash button shows or hides immediately. For other switches, reopen the affected view. EFT initializes the bottom-menu **Edit Build** button when it loads your profile, so reload the profile to refresh that shortcut.
 
 | Turn this switch off | What changes |
 | --- | --- |

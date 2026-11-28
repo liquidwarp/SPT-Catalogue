@@ -6,7 +6,7 @@ using EFT.UI;
 using EFT.UI.DragAndDrop;
 using HarmonyLib;
 
-namespace Liquidwarp.BottomlessRack.Client;
+namespace Liquidwarp.Lootprint.Client;
 
 [HarmonyPatch(typeof(TraderDealScreen), nameof(TraderDealScreen.Show))]
 internal sealed class TraderPurchases

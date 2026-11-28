@@ -1,4 +1,0 @@
-<Solution>
-  <Project Path="Client/BottomlessRack.Client.csproj" />
-  <Project Path="Server/BottomlessRack.Server.csproj" />
-</Solution>

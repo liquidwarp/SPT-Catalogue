@@ -7,16 +7,16 @@ using WireName = System.Text.Json.Serialization.JsonPropertyNameAttribute;
 using WireName = Newtonsoft.Json.JsonPropertyAttribute;
 #endif
 
-namespace Liquidwarp.BottomlessRack;
+namespace Liquidwarp.Lootprint;
 
 public static class GearProtocol
 {
-    public const string Catalogue = "/bottomlessrack/catalogue";
-    public const string Receipt = "/bottomlessrack/receipt";
-    public const string Action = "BottomlessRackSpawn";
-    public const string Discard = "BottomlessRackDiscard";
-    public const string UnlockAll = "BottomlessRackUnlockAll";
-    public const string ResetCatalogue = "BottomlessRackResetCatalogue";
+    public const string Catalogue = "/lootprint/catalogue";
+    public const string Receipt = "/lootprint/receipt";
+    public const string Action = "LootprintSpawn";
+    public const string Discard = "LootprintDiscard";
+    public const string UnlockAll = "LootprintUnlockAll";
+    public const string ResetCatalogue = "LootprintResetCatalogue";
     public const string CirculateQuestId = "6663149f1d3ec95634095e75";
     public const string CirculateConditionId = "6a820563df4c9e3871cb205a";
     public const int CirculateGoal = 50;

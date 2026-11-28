@@ -3,7 +3,7 @@ using BepInEx.Configuration;
 using EFT;
 using UnityEngine;
 
-namespace Liquidwarp.BottomlessRack.Client;
+namespace Liquidwarp.Lootprint.Client;
 
 internal static class Settings
 {

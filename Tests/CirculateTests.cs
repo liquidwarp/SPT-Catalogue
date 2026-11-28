@@ -1,6 +1,6 @@
 using System.Text.Json;
 using HarmonyLib;
-using Liquidwarp.BottomlessRack.Server;
+using Liquidwarp.Lootprint.Server;
 using NUnit.Framework;
 using SPTarkov.Server.Core.Callbacks;
 using SPTarkov.Server.Core.Controllers;
@@ -19,7 +19,7 @@ using SPTarkov.Server.Core.Services.Commerce;
 using SPTarkov.Server.Core.Services.Locales;
 using Path = System.IO.Path;
 
-namespace Liquidwarp.BottomlessRack.Tests;
+namespace Liquidwarp.Lootprint.Tests;
 
 public sealed class CirculateTests : ServerFixture
 {
@@ -27,7 +27,7 @@ public sealed class CirculateTests : ServerFixture
     private const string QuestId = GearProtocol.CirculateQuestId;
     private const string CounterId = GearProtocol.CirculateConditionId;
     private string[] _models = [];
-    private readonly string _data = Path.Combine(Environment.GetEnvironmentVariable("BOTTOMLESSRACK_TEST_SPT_PATH")!, "SPT_Runtime", "SPT_Data");
+    private readonly string _data = Path.Combine(Environment.GetEnvironmentVariable("LOOTPRINT_TEST_SPT_PATH")!, "SPT_Runtime", "SPT_Data");
 
     [SetUp]
     public async Task LoadQuest()

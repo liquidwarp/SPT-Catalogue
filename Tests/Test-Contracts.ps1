@@ -15,7 +15,7 @@ $registrators = [SPTarkov.Server.Core.Utils.Json.IJsonConverterRegistrator[]]@(
 )
 $serializer = [SPTarkov.Server.Core.Utils.JsonUtil]::new($registrators)
 $profileType = [SPTarkov.Server.Core.Models.Eft.Profile.SptProfile]
-$profileKey = 'net.liquidwarp.bottomlessrack'
+$profileKey = 'net.liquidwarp.lootprint'
 
 $baseline = '{"spt":{"fixture.otherMod":{"enabled":true}}}'
 $profile = $serializer.Deserialize($baseline, $profileType)
@@ -226,7 +226,7 @@ if ($ClientAssembly) {
     $null = [Reflection.Assembly]::LoadFrom($eftPath)
     $null = [Reflection.Assembly]::LoadFrom((Join-Path $installDir 'EscapeFromTarkov_Data/Managed/Comfort.dll'))
     $flags = [Reflection.BindingFlags]'NonPublic, Static'
-    $namespace = 'Liquidwarp.BottomlessRack.Client'
+    $namespace = 'Liquidwarp.Lootprint.Client'
     $null = [Reflection.Assembly]::LoadFrom((Join-Path (Split-Path $client.Location) 'BepInEx.dll'))
     $config = [BepInEx.Configuration.ConfigFile]::new((Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())), $false)
     $config.SaveOnConfigSet = $false
@@ -294,7 +294,7 @@ if ($ClientAssembly) {
     $buildLabel = $client.GetType("$namespace.ModdingPreviewLabelPatch").GetMethod('IsUnlockedBuildPart', $flags)
     $previewRows = $client.GetType("$namespace.PreviewRows")
     $cache = $previewRows.GetField('ByTemplate', $flags).GetValue($null)
-    $harmony = [HarmonyLib.Harmony]::new('bottomlessrack.tests.selectors')
+    $harmony = [HarmonyLib.Harmony]::new('lootprint.tests.selectors')
     try {
         $harmony.PatchAll($client)
         $inspectHooks = [HarmonyLib.Harmony]::GetPatchInfo([EFT.UI.ItemSpecificationPanel].GetMethod('method_1'))
@@ -366,7 +366,7 @@ public static class CatalogueHttpFixture
         if (!$pmc.Examined($pickerItem) -or !$scav.Examined($pickerItem) -or !$pmc.Encyclopedia[[EFT.MongoID]$weapon]) {
             throw 'Catalogue refresh must examine unlocked templates on both profiles and preserve read entries.'
         }
-        if ($requests.Count -ne 2 -or $requests[0].Length -ne 1 -or $requests[0][0] -ne '/bottomlessrack/catalogue' -or
+        if ($requests.Count -ne 2 -or $requests[0].Length -ne 1 -or $requests[0][0] -ne '/lootprint/catalogue' -or
             $requests[1][0] -ne $requests[0][0] -or ($requests[1][1] | ConvertFrom-Json).knownRevision -ne 2) {
             throw 'Expected a bodyless catalogue read followed by a read with the cached revision.'
         }

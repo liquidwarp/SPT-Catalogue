@@ -1,4 +1,4 @@
-# BottomlessRack project instructions
+# Lootprint project instructions
 
 Read the documentation relevant to the change and update it in the same change as the implementation.
 

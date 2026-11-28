@@ -8,7 +8,7 @@ using EFT.InventoryLogic;
 using Newtonsoft.Json;
 using SPT.Common.Http;
 
-namespace Liquidwarp.BottomlessRack.Client;
+namespace Liquidwarp.Lootprint.Client;
 
 internal static class GearClient
 {

@@ -9,7 +9,7 @@ using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.ItemEvent;
 using SPTarkov.Server.Core.Models.Enums;
 
-namespace Liquidwarp.BottomlessRack.Server;
+namespace Liquidwarp.Lootprint.Server;
 
 [Injectable(TypePriority = OnLoadOrder.Preload + 1)]
 public sealed class Mod(GearService service, ISptLogger<Mod> logger) : IOnLoad

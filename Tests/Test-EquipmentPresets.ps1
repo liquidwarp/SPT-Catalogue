@@ -81,9 +81,9 @@ $screenType = [EFT.UI.EquipmentBuildsScreen]
 $screen = [Runtime.CompilerServices.RuntimeHelpers]::GetUninitializedObject($screenType)
 $screenType.GetField('_realInventoryController', $fields).SetValue($screen, $controller)
 $screenType.GetField('_applyToEquipment', $fields).SetValue($screen, $equipment)
-$matcher = $client.GetType('Liquidwarp.BottomlessRack.Client.PresetItems', $true)
+$matcher = $client.GetType('Liquidwarp.Lootprint.Client.PresetItems', $true)
 $assignments = $matcher.GetField('NewBodies', $static)
-$clientGear = $client.GetType('Liquidwarp.BottomlessRack.Client.GearClient', $true)
+$clientGear = $client.GetType('Liquidwarp.Lootprint.Client.GearClient', $true)
 $unlocked = $clientGear.GetField('Unlocked', $static).GetValue($null)
 $clientGear.GetProperty('Inventory', $static).SetValue($null, $controller)
 $clientGear.GetField('_revision', $static).SetValue($null, 1)
@@ -116,7 +116,7 @@ function Apply-Loadout($loadout) {
     if ($stow.Failed) { throw "Could not stow displaced equipment. $($stow.Error)" }
 }
 
-$harmony = [HarmonyLib.Harmony]::new('bottomlessrack.tests.equipmentpresets')
+$harmony = [HarmonyLib.Harmony]::new('lootprint.tests.equipmentpresets')
 try {
     Add-Type @'
 public static class EquipCalls
@@ -127,7 +127,7 @@ public static class EquipCalls
     public static bool CaptureApply() { Applications++; return false; }
 }
 '@
-    $null = $harmony.CreateClassProcessor($client.GetType('Liquidwarp.BottomlessRack.Client.EquipmentPresets')).Patch()
+    $null = $harmony.CreateClassProcessor($client.GetType('Liquidwarp.Lootprint.Client.EquipmentPresets')).Patch()
     $null = $harmony.Patch($screenType.GetMethod('TryApplyBuild'), [HarmonyLib.HarmonyMethod]::new([EquipCalls].GetMethod('CountSimulation')))
     $null = $harmony.Patch($screenType.GetMethod('ApplyBuild'), [HarmonyLib.HarmonyMethod]::new([EquipCalls].GetMethod('CaptureApply')))
     foreach ($patch in $matcher.GetNestedTypes([Reflection.BindingFlags]'NonPublic')) {
@@ -201,7 +201,7 @@ public static class EquipCalls
     $launcher.Chambers[0].Add([Ammo]::new((New-ItemId), $ammo[0]))
     Add-ToGrid $stash.Grid $launcher
     Apply-Loadout $away
-    $previewRows = $client.GetType('Liquidwarp.BottomlessRack.Client.PreviewRows')
+    $previewRows = $client.GetType('Liquidwarp.Lootprint.Client.PreviewRows')
     $previews = $previewRows.GetField('ByTemplate', $static).GetValue($null)
     $include = $previewRows.GetMethod('Include', $static)
     $null = $unlocked.Add($launcher.StringTemplateId)
@@ -313,8 +313,8 @@ public static class EquipCalls
     $manipulation = [Runtime.CompilerServices.RuntimeHelpers]::GetUninitializedObject([EditBuildManipulation])
     $editType.GetField('_useAllManipulation', $fields).SetValue($edit, $manipulation)
     foreach ($tpl in $mountTpl, $opticTpl) { $null = $unlocked.Add([string]$tpl._id) }
-    $null = $harmony.CreateClassProcessor($client.GetType('Liquidwarp.BottomlessRack.Client.MissingBuildItemsPatch')).Patch()
-    $planner = $client.GetType('Liquidwarp.BottomlessRack.Client.BuildAssembly').GetMethod('Missing', $static)
+    $null = $harmony.CreateClassProcessor($client.GetType('Liquidwarp.Lootprint.Client.MissingBuildItemsPatch')).Patch()
+    $planner = $client.GetType('Liquidwarp.Lootprint.Client.BuildAssembly').GetMethod('Missing', $static)
     function Assert-EditBuildOptics([int]$expected) {
         $manipulation._playerItems = @($inventory.GetPlayerItems([EPlayerItems]::Stash) | Where-Object { $edit.IsAcceptableItem($_) })
         $missing = $edit.GetMissingBuildItems([WeaponAssembler]::GetInstalledMods($editBody))

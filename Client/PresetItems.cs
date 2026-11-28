@@ -4,7 +4,7 @@ using Diz.LanguageExtensions;
 using EFT.InventoryLogic;
 using HarmonyLib;
 
-namespace Liquidwarp.BottomlessRack.Client;
+namespace Liquidwarp.Lootprint.Client;
 
 internal static class PresetItems
 {

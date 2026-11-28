@@ -7,7 +7,7 @@ using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Enums;
 using SPTarkov.Server.Core.Models.Spt.Tables;
 
-namespace Liquidwarp.BottomlessRack.Server;
+namespace Liquidwarp.Lootprint.Server;
 
 [Injectable(InjectionType.Singleton, TypePriority = OnLoadOrder.PostLoad)]
 public sealed class CirculateQuest(TemplateTable templates, LocaleTable locales, ISptLogger<CirculateQuest> log) : IOnLoad

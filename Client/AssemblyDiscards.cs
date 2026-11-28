@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 using EFT.InventoryLogic;
 using HarmonyLib;
 
-namespace Liquidwarp.BottomlessRack.Client;
+namespace Liquidwarp.Lootprint.Client;
 
 // EFT passes playerItems from the live Assemble call to its background planner. Carry the
 // planned discards with that call so standalone simulations and overlapping builds stay independent.
