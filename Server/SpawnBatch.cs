@@ -14,12 +14,11 @@ public sealed class SpawnRejected(string message, BackendErrorCodes code = Backe
 
 public sealed record SpawnBatch(SpawnReceipt Receipt, List<Item> Additions)
 {
-    public static SpawnBatch Stage(long sequence, SpawnLine[]? lines, UnlockLedger ledger, GearDefinitions gear,
+    public static SpawnBatch Stage(long sequence, SpawnLine[]? lines, SpawnReceipt previous, GearDefinitions gear,
         InventoryHelper inventory, PmcData pmc, MongoId session)
     {
         if (sequence < 1 || lines is not { Length: > 0 })
             throw new SpawnRejected("Invalid spawn request.");
-        var requests = new SortedDictionary<string, SpawnLine>(StringComparer.Ordinal);
         int total = 0;
         foreach (var line in lines)
         {
@@ -27,20 +26,13 @@ public sealed record SpawnBatch(SpawnReceipt Receipt, List<Item> Additions)
                 line.Quantity > int.MaxValue - total)
                 throw new SpawnRejected("Invalid template or spawn quantity.");
             total += line.Quantity;
-            if (!requests.TryGetValue(line.TemplateId, out var entry))
-                requests.Add(line.TemplateId, entry = new() { TemplateId = line.TemplateId, BareWeapon = line.BareWeapon });
-            if (entry.BareWeapon != line.BareWeapon)
-                throw new SpawnRejected("Conflicting weapon builds in spawn request.");
-            entry.Quantity += line.Quantity;
         }
-        var canonical = requests.Values.ToArray();
-        if (sequence == ledger.Receipt.Sequence && GearProtocol.SameRequest(canonical, ledger.Receipt.Lines))
-            return new(ledger.Receipt, []);
-        if (sequence - 1 != ledger.Receipt.Sequence)
+        if (sequence == previous.Sequence && GearProtocol.SameRequest(lines, previous.Lines))
+            return new(previous, []);
+        if (sequence - 1 != previous.Sequence)
             throw new SpawnRejected("Gear requests are out of sync. Check your stash before trying again.");
-        if (canonical.Any(l => !ledger.Templates.Contains(l.TemplateId) || !gear.CanIssue(l.TemplateId) ||
-            (l.BareWeapon && !gear.IsWeapon(l.TemplateId))))
-            throw new SpawnRejected("This gear is locked, missing, or has no usable standard build.");
+        if (lines.Any(l => !gear.CanIssue(l.TemplateId) || (l.BareWeapon && !gear.IsWeapon(l.TemplateId))))
+            throw new SpawnRejected("This gear has no usable build for the request.");
 
         if (pmc.Inventory?.Items == null || !pmc.Inventory.Stash.HasValue)
             throw new SpawnRejected("This profile has no main stash.");
@@ -52,7 +44,7 @@ public sealed record SpawnBatch(SpawnReceipt Receipt, List<Item> Additions)
         };
         // Grow only for successful placements. The stash grid bounds the number of copies.
         var roots = new List<string>();
-        foreach (var line in canonical)
+        foreach (var line in lines)
             for (int n = 0; n < line.Quantity; n++)
             {
                 var tree = gear.Create(line.TemplateId, line.BareWeapon);
@@ -63,6 +55,6 @@ public sealed record SpawnBatch(SpawnReceipt Receipt, List<Item> Additions)
                     throw new SpawnRejected("Not enough stash space.", BackendErrorCodes.NotEnoughSpace);
                 roots.Add(tree[0].Id.ToString());
             }
-        return new(new() { Sequence = sequence, Lines = canonical, RootIds = roots.ToArray() }, additions);
+        return new(new() { Sequence = sequence, Lines = lines, RootIds = roots.ToArray() }, additions);
     }
 }

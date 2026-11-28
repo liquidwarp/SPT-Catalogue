@@ -105,6 +105,8 @@ internal static class GearClient
         {
             await previous;
             if (!OutOfRaid || !ReferenceEquals(session, _session)) return;
+            // A reset can revoke a visible choice even if its acknowledgement or refresh is lost.
+            if (reset) _revision = -1;
             var done = new TaskCompletionSource<IResult>();
             session.SendOperationRightNow(new { Action = reset ? GearProtocol.ResetCatalogue : GearProtocol.UnlockAll }, done.SetResult);
             var result = await done.Task;
@@ -208,17 +210,17 @@ internal static class GearClient
         try
         {
             await CurrentRead;
-            if (!ReferenceEquals(session, _session) || !OutOfRaid) return null;
+            if (!ReferenceEquals(session, _session) || !Ready) return null;
             async Task<string> Send(long sequence, IReadOnlyList<SpawnLine> request)
             {
-                // Recovering a previous receipt can take us past the earlier raid check.
-                if (!ReferenceEquals(session, _session) || !OutOfRaid)
+                // Receipt recovery can span a session change, raid start, or catalogue reset.
+                if (!ReferenceEquals(session, _session) || !Ready)
                     throw new SpawnNotice("Reopen your stash to request gear.");
                 var done = new TaskCompletionSource<IResult>();
                 session.SendOperationRightNow(new { Action = GearProtocol.Action, sequence, lines = request }, done.SetResult);
                 return (await done.Task).Error;
             }
-            var receipt = await _requests.Issue(lines, Send, async () => (await Fetch(GearProtocol.Receipt)).Receipt);
+            var receipt = await _requests.Issue(lines, Unlocked, Send, async () => (await Fetch(GearProtocol.Receipt)).Receipt);
             if (!ReferenceEquals(session, _session)) return null;
             var found = new Dictionary<string, Item>();
             foreach (var item in inventory.Inventory.GetPlayerItems(EPlayerItems.Stash))

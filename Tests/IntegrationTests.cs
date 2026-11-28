@@ -123,7 +123,7 @@ public sealed class IntegrationTests : ServerFixture
         TradersDb[other] = Offer(other, Rifle, Optic);
         Pmc.TradersInfo[other].LoyaltyLevel = 4;
         Assert.That((await ReadCatalogue(first.Revision)).Revision, Is.EqualTo(first.Revision));
-        Assert.That((await Issue(1, (Rifle, 1))).Warnings, Is.Not.Empty);
+        Assert.That((await ReadCatalogue()).Templates, Is.EqualTo(new[] { Magazine }));
         Items.Add(NewItem(Optic, Inventory.Stash!.Value, "hideout"));
         Assert.That((await ReadCatalogue()).Templates, Is.EquivalentTo(new[] { Magazine, Optic }));
     }
@@ -158,7 +158,7 @@ public sealed class IntegrationTests : ServerFixture
             Assert.That(Items.Count(i => i.Template == Optic), Is.EqualTo(1));
 
             var refused = await Send(stock, new { Action = "DiscardFixture" },
-                new { Action = GearProtocol.Action, sequence = 2, lines = new[] { new { templateId = Rifle, quantity = 1 } } });
+                new { Action = GearProtocol.Action, sequence = 1, lines = new[] { new { templateId = Rifle, quantity = 1 } } });
             Assert.That(refused.Warnings![0].Index, Is.EqualTo(1));
         }
         finally { new Harmony(MyModInfo.MOD_GUID).UnpatchSelf(); }

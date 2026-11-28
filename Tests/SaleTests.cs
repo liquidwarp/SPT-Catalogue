@@ -80,7 +80,6 @@ public sealed class SaleTests : ServerFixture
         Assert.That(cash.Upd.StackObjectsCount, Is.EqualTo(1000));
         offer.Upd!.StackObjectsCount = 5;
         Assert.That((await Service.Read(Session, true, default)).Templates, Is.Empty);
-        Assert.That((await Issue(1, (rig, 1))).Warnings, Is.Not.Empty);
 
         var result = await Send(stock, buy);
         Assert.That(result.Warnings, Is.Empty);

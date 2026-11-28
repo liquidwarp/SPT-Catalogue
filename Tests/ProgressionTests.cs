@@ -57,14 +57,19 @@ public sealed class ProgressionTests : ServerFixture
     }
 
     [Test]
-    public async Task RejectsLockedOrInvalidRequestsWithoutConsumingSequence()
+    public async Task RejectsMalformedRequestsButTrustsTheClientsTemplateSelection()
     {
         Award(Magazine);
-        foreach (var response in new[] { await Issue(1, (Magazine, 1), (Optic, 1)), await Issue(1, (Magazine, 0)),
+        foreach (var response in new[] { await Issue(1, (Magazine, 0)),
             await Issue(1, (Magazine, int.MaxValue), (Magazine, 1)), await Issue(1, ("bad id", 1)), await Issue(0, (Magazine, 1)) })
             Assert.That(response.Warnings, Is.Not.Empty);
         Assert.That(UnlockLedger.Read(Profile).Receipt.Sequence, Is.Zero);
         Assert.That(Items.Count, Is.EqualTo(1));
+        Assert.That(UnlockLedger.Read(Profile).Templates, Does.Not.Contain(Optic));
+        var grant = await Issue(1, (Magazine, 1), (Optic, 1));
+        Assert.That(grant.Warnings, Is.Empty);
+        Assert.That(grant.ProfileChanges[Session].Items!.NewItems!.Select(i => i.Template.ToString()),
+            Is.EqualTo(new[] { Magazine, Optic }));
     }
 
     [TestCase(1)]

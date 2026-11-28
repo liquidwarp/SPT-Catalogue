@@ -297,6 +297,10 @@ if ($ClientAssembly) {
     $harmony = [HarmonyLib.Harmony]::new('lootprint.tests.selectors')
     try {
         $harmony.PatchAll($client)
+        $planner = [HarmonyLib.Harmony]::GetPatchInfo([EFT.InventoryLogic.WeaponAssembler].GetMethod('AssembleAsync'))
+        if ($planner.Transpilers.owner -contains $harmony.Id -or $planner.ILManipulators.owner -contains $harmony.Id) {
+            throw 'Lootprint must let EFT plan assembly moves without rewriting its instructions.'
+        }
         $inspectHooks = [HarmonyLib.Harmony]::GetPatchInfo([EFT.UI.ItemSpecificationPanel].GetMethod('method_1'))
         if ($inspectHooks.Owners -contains $harmony.Id) { throw 'The mod still modifies the inspect description.' }
         foreach ($factory in @([EFT.UI.EquipItemWindow].GetMethod('RefreshItemViews'),
@@ -605,6 +609,9 @@ using System.Threading.Tasks;
 public static class ModdingTransactionFixture
 {
     public static readonly System.Collections.Generic.List<string> Operations = new();
+    public static int NativeSelections, Sounds;
+    public static void CountSelection() { NativeSelections++; }
+    public static bool PlaySound() { Sounds++; return false; }
     public static bool Execute(OperationResult operationResult, ref Task<IResult> __result)
     {
         Operations.Add(operationResult.Value.GetType().Name);
@@ -618,6 +625,12 @@ public static class ModdingTransactionFixture
         $runTransaction = [EFT.InventoryLogic.ItemController].GetMethod('TryRunNetworkTransaction')
         $fixture = [ModdingTransactionFixture].GetMethod('Execute')
         $null = $harmony.Patch($runTransaction, [HarmonyLib.HarmonyMethod]::new($fixture))
+        $nativeSelect = [EFT.InventoryLogic.WeaponModdingManipulation].GetMethod('Select', [Reflection.BindingFlags]'DeclaredOnly,Public,Instance')
+        $null = $harmony.Patch($nativeSelect, [HarmonyLib.HarmonyMethod]::new([ModdingTransactionFixture].GetMethod('CountSelection')))
+        foreach ($sound in 'PlayUseSound', 'PlayInstallationSound') {
+            $null = $harmony.Patch([EFT.InventoryLogic.DropdownManipulation].GetMethod($sound),
+                [HarmonyLib.HarmonyMethod]::new([ModdingTransactionFixture].GetMethod('PlaySound')))
+        }
         try {
             $mountTemplate = [EFT.InventoryLogic.ModTemplate]::new()
             $mountTemplate._id = [EFT.MongoID]'000000000000000000000023'
@@ -627,20 +640,44 @@ public static class ModdingTransactionFixture
             $oldMount = [EFT.InventoryLogic.Mod]::new('000000000000000000000022', $mountTemplate)
             $oldMount.Slots[0].Add($oldSight)
             $slot.Add($oldMount)
+            # A row may survive the operation that detached its item, or refresh midway through removing the occupant.
+            $stale = [EFT.InventoryLogic.Mod]::new('000000000000000000000070', $template)
+            foreach ($occupied in $true, $false) {
+                if (!$occupied) { $null = $slot.RemoveItemWithoutRestrictions() }
+                foreach ($action in 'SelectCheck', 'Select') {
+                    if ($live.$action($stale, $slot, [ref]$reason) -or $null -eq $reason) {
+                        throw 'A row for a detached item must reject hover and click.'
+                    }
+                }
+            }
+            $slot.ContainedItem = $stale
+            foreach ($action in 'SelectCheck', 'Select') {
+                if ($live.$action($fittedItem, $slot, [ref]$reason) -or $null -eq $reason) {
+                    throw 'A slot with a detached occupant must reject replacement.'
+                }
+            }
+            if ([ModdingTransactionFixture]::NativeSelections -or [ModdingTransactionFixture]::Sounds -or
+                [ModdingTransactionFixture]::Operations.Count -or $fittedItem.CurrentAddress.Container -ne $stash.Grid) {
+                throw 'A stale row reached the native move/swap, played audio or changed the inventory.'
+            }
+            $slot.ContainedItem = $null
+            $slot.Add($oldMount)
             $nearbySlot.Add($blocker)
-            if ($live.Select($fittedItem, $slot, $false, [ref]$reason) -or $slot.ContainedItem -ne $oldMount) {
+            if ($live.Select($fittedItem, $slot, [ref]$reason) -or $slot.ContainedItem -ne $oldMount) {
                 throw 'A blocked swap displaced the original mount.'
             }
             $null = $nearbySlot.RemoveItemWithoutRestrictions()
             if (!$live.SelectCheck($fittedItem, $slot, [ref]$reason) -or [ModdingTransactionFixture]::Operations.Count -ne 0) {
                 throw 'Checking a swap submitted an inventory transaction.'
             }
-            if (!$live.Select($fittedItem, $slot, $false, [ref]$reason) -or $slot.ContainedItem -ne $fittedItem -or
+            if (!$live.Select($fittedItem, $slot, [ref]$reason) -or $slot.ContainedItem -ne $fittedItem -or
                 $null -ne $oldMount.CurrentAddress -or $oldMount.Slots[0].ContainedItem -ne $oldSight -or
+                [ModdingTransactionFixture]::NativeSelections -ne 0 -or [ModdingTransactionFixture]::Sounds -ne 1 -or
                 ([ModdingTransactionFixture]::Operations -join ',') -cne 'SwapResult,DiscardResult') {
                 throw 'A successful Modding swap must install the selected copy and discard the old tree.'
             }
-            if (!$live.Select($null, $slot, $false, [ref]$reason) -or $null -ne $slot.ContainedItem -or
+            if (!$live.Select($null, $slot, [ref]$reason) -or $null -ne $slot.ContainedItem -or
+                [ModdingTransactionFixture]::NativeSelections -ne 1 -or [ModdingTransactionFixture]::Sounds -ne 2 -or
                 $fittedItem.CurrentAddress.Container -ne $stash.Grid -or [ModdingTransactionFixture]::Operations[-1] -ne 'MoveResult') {
                 throw 'Explicitly clearing a slot must return the fitted item to storage.'
             }
@@ -690,9 +727,20 @@ public static class ModdingTransactionFixture
             $hook = $client.GetType("$namespace.AssemblyDiscards", $true)
             $arguments = [object[]]@($sources, $null)
             $hook.GetMethod('Prefix', $flags).Invoke($null, $arguments)
+            $blocked = [EFT.InventoryLogic.WeaponAssembler]::AssembleAsync($receiver, $plan, $controller, $arguments[0], $true)
+            if (!$blocked.Failed -or $blocked.Error.ToString() -notmatch 'stash has room' -or
+                $receiver.Slots[0].ContainedItem -ne $oldMount -or $oldMount.Slots[0].ContainedItem -ne $fittedItem -or
+                $donor.Slots[0].ContainedItem -ne $unused -or $oldSight.CurrentAddress.Container -ne $table.Grid) {
+                throw "A full stash must roll back the build and explain the space requirement: $($blocked.Error)"
+            }
+            # Make room for the mount and donor child. All other spare copies should remain in place.
+            foreach ($i in 1..2) {
+                $null = $stash.Grid.Remove($spares[0], $false)
+                $spares.RemoveAt(0)
+            }
             $moves = [EFT.InventoryLogic.WeaponAssembler]::AssembleAsync($receiver, $plan, $controller, $arguments[0], $true)
-            if ($moves.Failed -or $receiver.Slots[0].ContainedItem -ne $oldMount -or $oldMount.Slots[0].ContainedItem -ne $fittedItem) {
-                throw "Assembly planning changed the original weapon or failed: $($moves.Error)"
+            if ($moves.Failed -or ($moves.Value | Measure-Object).Count -ne ($native.Value | Measure-Object).Count) {
+                throw "Lootprint must preserve the complete native plan once there is room: $($moves.Error)"
             }
             foreach ($move in $moves.Value) {
                 $applied = $move.Execute()
@@ -703,8 +751,8 @@ public static class ModdingTransactionFixture
                 $completion = [object[]]@($controller, $arguments[1], [Threading.Tasks.Task]::FromResult($success))
                 $hook.GetMethod('Postfix', $flags).Invoke($null, $completion)
                 if ($completion[2].GetAwaiter().GetResult() -ne $success) { throw 'Assembly result changed.' }
-                if (!$success -and ($oldMount.CurrentAddress.Container -ne $table.Grid -or [ModdingTransactionFixture]::Operations.Count)) {
-                    throw 'Failed assembly discarded a part or reserved stash space for it.'
+                if (!$success -and ($oldMount.CurrentAddress.Container -ne $stash.Grid -or [ModdingTransactionFixture]::Operations.Count)) {
+                    throw 'Failed assembly discarded a stowed part.'
                 }
             }
             if ($null -ne $oldMount.CurrentAddress -or $null -ne $unused.CurrentAddress -or
@@ -785,14 +833,21 @@ public static class ModdingTransactionFixture
                             $hook.GetMethod('Postfix', $flags).Invoke($null, $completion)
                             $null = $completion[2].GetAwaiter().GetResult()
                         } else {
-                            if (!$live.Select($fittedItem, $magSlot, $false, [ref]$reason) -or $magSlot.ContainedItem -ne $fittedItem) {
+                            if (!$live.Select($fittedItem, $magSlot, [ref]$reason) -or $magSlot.ContainedItem -ne $fittedItem) {
                                 throw "Magazine swap failed: $reason"
                             }
                             foreach ($spare in $spares) { $null = $stash.Grid.Remove($spare, $false) }
                             $null = $magSlot.RemoveItemWithoutRestrictions()
                             $null = $stash.Grid.FindLocationForItem($fittedItem).Add($fittedItem, $false)
                         }
-                        if ($loaded) {
+                        if ($loaded -and $cylinder -and $assemble) {
+                            if ($mag.CurrentAddress.Container -ne $stash.Grid -or $mag.Count -ne 0 -or
+                                $round.CurrentAddress.Container -ne $stash.Grid) {
+                                throw 'Assemble must keep both the emptied cylinder and its loose round.'
+                            }
+                            $null = $stash.Grid.Remove($mag, $false)
+                            $null = $stash.Grid.Remove($round, $false)
+                        } elseif ($loaded) {
                             if ($mag.CurrentAddress.Container -ne $stash.Grid -or $mag.Count -ne 1 -or $round.Parent.Container.ParentItem -ne $mag) {
                                 throw "Loaded magazine or its round lost (assemble=$assemble, cylinder=$cylinder)."
                             }
@@ -808,7 +863,7 @@ public static class ModdingTransactionFixture
             }
             $null = $stash.Grid.Remove($magWeapon, $false)
             $discardSwitch.Value = $true
-            Write-Output 'PASS  Modding and Assemble put partially loaded magazines and cylinders in the stash with their round, and discard empty ones.'
+            Write-Output 'PASS  Assembly needs stash space, keeps loaded magazines and stows cylinder rounds loose. Live Modding keeps cylinders loaded.'
         } finally {
             $harmony.Unpatch($runTransaction, $fixture)
         }

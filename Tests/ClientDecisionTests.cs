@@ -18,6 +18,7 @@ public sealed class ClientDecisionTests
     }
 
     private static readonly SpawnLine[] Lines = [new() { TemplateId = "part", Quantity = 1 }];
+    private static readonly HashSet<string> Unlocked = ["part"];
     private static SpawnReceipt Receipt(long sequence) => new() { Sequence = sequence, Lines = Lines, RootIds = ["real-stash-id"] };
 
     [Test]
@@ -53,13 +54,33 @@ public sealed class ClientDecisionTests
             pending.Add(sequence);
             return Task.FromResult("");
         }
-        Assert.ThrowsAsync<IOException>(async () => await session.Issue(Lines, Send, () => throw new IOException()));
+        Assert.ThrowsAsync<IOException>(async () => await session.Issue(Lines, Unlocked, Send, () => throw new IOException()));
         session.Resume(4); // Opening another selector must preserve the pending receipt check.
-        Assert.ThrowsAsync<SpawnNotice>(async () => await session.Issue(Lines, Send, () => Task.FromResult(Receipt(4))));
+        Assert.ThrowsAsync<SpawnNotice>(async () => await session.Issue(Lines, Unlocked, Send, () => Task.FromResult(Receipt(4))));
         Assert.That(pending, Is.EqualTo(new[] { 4L }));
-        var second = await session.Issue(Lines, Send, () => Task.FromResult(Receipt(5)));
+        var second = await session.Issue(Lines, Unlocked, Send, () => Task.FromResult(Receipt(5)));
         Assert.That(second.Sequence, Is.EqualTo(5));
         Assert.That(pending, Is.EqualTo(new[] { 4L, 5L }));
+    }
+
+    [Test]
+    public async Task ResetDuringReceiptRecoveryCancelsTheWholeStaleSelection()
+    {
+        var session = new SpawnSession();
+        HashSet<string> unlocked = ["part", "optic"];
+        SpawnLine[] selected = [new() { TemplateId = "optic", Quantity = 1 }, Lines[0]];
+        Assert.ThrowsAsync<IOException>(async () => await session.Issue(selected, unlocked, (_, _) => throw new IOException(),
+            () => throw new AssertionException("Unexpected receipt read")));
+        var recovery = new TaskCompletionSource<SpawnReceipt>();
+        var click = session.Issue(selected, unlocked, (_, _) => throw new AssertionException("Stale selection was sent"),
+            () => recovery.Task);
+        unlocked.Remove("part");
+        recovery.SetResult(new SpawnReceipt());
+        Assert.ThrowsAsync<SpawnNotice>(async () => await click);
+
+        unlocked.Add("part");
+        var issued = await session.Issue(Lines, unlocked, (_, _) => Task.FromResult(""), () => Task.FromResult(Receipt(1)));
+        Assert.That(issued.Sequence, Is.EqualTo(1));
     }
 
     [Test]
@@ -67,15 +88,15 @@ public sealed class ClientDecisionTests
     {
         var session = new SpawnSession();
         var ack = new TaskCompletionSource<string>();
-        var first = session.Issue(Lines, (_, _) => ack.Task, () => Task.FromResult(Receipt(1)));
-        Assert.ThrowsAsync<SpawnNotice>(async () => await session.Issue(Lines, (_, _) => throw new AssertionException("Duplicate command"),
+        var first = session.Issue(Lines, Unlocked, (_, _) => ack.Task, () => Task.FromResult(Receipt(1)));
+        Assert.ThrowsAsync<SpawnNotice>(async () => await session.Issue(Lines, Unlocked, (_, _) => throw new AssertionException("Duplicate command"),
             () => Task.FromResult(Receipt(1))));
         ack.SetResult("");
         Assert.That((await first).RootIds, Is.EqualTo(new[] { "real-stash-id" }));
         var different = Receipt(2);
         different.Lines = [new() { TemplateId = "other", Quantity = 1 }];
-        Assert.ThrowsAsync<SpawnNotice>(async () => await session.Issue(Lines, (_, _) => Task.FromResult(""), () => Task.FromResult(different)));
+        Assert.ThrowsAsync<SpawnNotice>(async () => await session.Issue(Lines, Unlocked, (_, _) => Task.FromResult(""), () => Task.FromResult(different)));
         var bareReceiver = new SpawnLine[] { new() { TemplateId = "part", Quantity = 1, BareWeapon = true } };
-        Assert.ThrowsAsync<SpawnNotice>(async () => await session.Issue(bareReceiver, (_, _) => Task.FromResult(""), () => Task.FromResult(Receipt(3))));
+        Assert.ThrowsAsync<SpawnNotice>(async () => await session.Issue(bareReceiver, Unlocked, (_, _) => Task.FromResult(""), () => Task.FromResult(Receipt(3))));
     }
 }

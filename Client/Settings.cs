@@ -20,7 +20,7 @@ internal static class Settings
         ShowStashDiscard = config.Bind("Stash", "Show stash discard button", true,
             "Show the Discard unlocked gear button in the PMC’s main stash.");
         DiscardParts = config.Bind("Modding", "Automatically discard replaced parts", true,
-            "Discard unused parts after a successful swap or assembly. Loaded magazines are kept with their rounds.");
+            "Discard unused parts after a successful swap or assembly. Assemble needs stash space for removed parts. Loaded magazines are kept.");
         EarlyWorkbench = config.Bind("Modding", "Allow Modding and Edit Build before constructing the Workbench", true,
             "Open both editors from the stash before building the Workbench.");
         PreventBuying = config.Bind("Trading", "Prevent buying unlocked gear from traders", true,

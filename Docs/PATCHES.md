@@ -53,9 +53,9 @@ Live Modding fits a physical attachment. Edit Build lets the player plan a weapo
 | `ModdingScreenPatch` | `WeaponModdingScreen.Show(Item, InventoryController, CompoundItem[])` | Postfix | Tracks the active weapon screen and starts catalogue refreshes, so later installs can verify their destination. |
 | `EquippedModdingSlotPatch` | `ModdingScreenSlotView.Show` | Postfix | Restores hover and click on an equipped weapon’s vital slots when the slot and any containing equipment slot permit editing. |
 | `ModdingRowsPatch` | `WeaponModdingManipulation.GetItemCollections` | Postfix | Adds compatible unlocked attachment previews when no offered stash part matches. A chambered launcher can satisfy an empty-chamber preview. [Matcher](../Client/PresetItems.cs) |
-| `ReplaceModdingPartPatch` | `WeaponModdingManipulation.Select(Item, Slot, bool, out Error)` | Prefix | Simulates replacement of a fitted part on any gear. On click, swaps a loaded magazine directly into the stash. Other displaced parts are discarded after success when automatic discard is on, or stowed when it is off. |
+| `ReplaceModdingPartPatch` | `DropdownManipulation.SelectCheck(Item, Slot, out Error)` | Prefix | Checks live Modding rows for detached items and simulates replacements before EFT dispatches to its move/swap handler. Loaded magazines need stash space. [Source](../Client/Selectors.cs) |
 | `BuildRowsPatch` | `EditBuildManipulation.GetItemCollections` | Postfix | Adds compatible unlocked templates missing from the build editor’s choices, avoiding duplicates from EFT or other providers. |
-| `InstallPatch` | `DropdownManipulation.Select(Item, Slot, out Error)` | Prefix | Checks a live preview click for fitting conflicts before issuing a part. On success it fits the real copy if the screen, weapon, and slot still match. |
+| `InstallPatch` | `DropdownManipulation.Select(Item, Slot, out Error)` | Prefix | Rejects stale rows, checks catalogue previews before issuing a copy, and submits one swap for an owned replacement. After success it stows loaded magazines and applies the discard setting to other displaced parts. [Source](../Client/Selectors.cs) |
 | `ModdingPreviewLabelPatch` | `DropDownMenu.CreateDropdownModdingItemView` | Postfix | Labels catalogue previews and unlocked Edit Build choices **Unlocked** and hides Trader Modding price tags on those rows. |
 | `ModdingPreviewLabelPatch.FittedPart` | `ModdingScreenSlotView.CreateModdingItemView` | Postfix | Applies the same badge and price-tag handling to the fitted-part view, so unlocks are visible on the build itself. |
 | `BuildScreenPatch` | `EditBuildScreen.Show(Item, Item, InventoryController, IEftSession)` | Postfix | Loads the catalogue for Edit Build and reruns the assembly-availability check when unlocks change. |
@@ -63,7 +63,7 @@ Live Modding fits a physical attachment. Edit Build lets the player plan a weapo
 | `MissingBuildItemsPatch` | `EditBuildScreen.GetMissingBuildItems` | Postfix | Corrects shortage quantities for unlocked parts, accounting for installed parts, loose copies, and children fitted to those copies. Each physical part counts once. |
 | `BuildAssembly` | `EditBuildScreen.TryToAssembleBuild` | Prefix | Uses an owned body when available, can issue the weapon’s standard build, then requests only missing unlocked parts. Hands the result to EFT’s assembler or opens its purchase window for remaining locked shortages. |
 | `AssemblyDiscards` | `WeaponAssembler.Assemble` | Prefix + postfix | Tracks one live assembly and applies the discard setting captured at the start to eligible removed parts after all native moves succeed, rechecking for loaded magazines. [Source](../Client/AssemblyDiscards.cs) |
-| `AssemblyDiscards.Plan` | `WeaponAssembler.AssembleAsync` | Transpiler | Keeps rounds in a removed cylinder and sends loaded magazines through EFT’s stash placement. Detached parts due for discard stay on the sorting table until assembly completes. [Source](../Client/AssemblyDiscards.cs) |
+| `AssemblyDiscards.Plan` | `WeaponAssembler.AssembleAsync` | Postfix | Reads EFT’s completed move list for a live assembly to identify detached parts stowed from the sorting table. Adds a stash-space hint to the generic error EFT returns when placement has no destination. [Source](../Client/AssemblyDiscards.cs) |
 
 ## Client equipment presets
 
@@ -107,6 +107,7 @@ With sale protection enabled, the client checks for issuable unlocks in each off
 ## Test-only hooks
 
 - `ItemController.TryRunNetworkTransaction` executes transactions against an in-memory inventory for the live Modding and Edit Build discard checks. [Contract tests](../Tests/Test-Contracts.ps1)
+- Prefixes on `WeaponModdingManipulation.Select`, `DropdownManipulation.PlayUseSound` and `PlayInstallationSound` count native selections and sound requests. The audio prefixes skip playback in the fixture. [Contract tests](../Tests/Test-Contracts.ps1)
 - `RequestHandler.GetJsonAsync` and `RequestHandler.PostJsonAsync` record catalogue requests and return fixture replies. Prefixes on `Assortment.Purchase` and `AutoExchange.ExchangeCurrency` supply controlled outcomes when the trader guards allow the call. [Contract tests](../Tests/Test-Contracts.ps1)
 - `ClientBackendSession.FlushOperationQueue` holds the mail transfer acknowledgement until the fixture releases it. [Contract tests](../Tests/Test-Contracts.ps1)
 - `EquipmentBuildsScreen.TryApplyBuild` counts simulations. `EquipmentBuildsScreen.ApplyBuild` counts applications and skips the real submission so the fixture can exercise transfers in memory. [Equipment preset tests](../Tests/Test-EquipmentPresets.ps1)

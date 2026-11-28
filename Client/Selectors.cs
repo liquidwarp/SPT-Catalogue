@@ -272,24 +272,32 @@ internal static class ModdingRowsPatch
     }
 }
 
-[HarmonyPatch(typeof(WeaponModdingManipulation), nameof(WeaponModdingManipulation.Select),
-    new[] { typeof(Item), typeof(Slot), typeof(bool), typeof(Error) },
-    new[] { ArgumentType.Normal, ArgumentType.Normal, ArgumentType.Normal, ArgumentType.Out })]
+[HarmonyPatch(typeof(DropdownManipulation), nameof(DropdownManipulation.SelectCheck))]
 internal static class ReplaceModdingPartPatch
 {
-    // UI Fixes also handles occupied slots. Only one prefix should submit the swap.
-    [HarmonyPriority(Priority.First)]
-    private static bool Prefix(WeaponModdingManipulation __instance, Item item, Slot slot, bool simulate,
-        ref Error error, ref bool __result)
+    private static bool Prefix(DropdownManipulation __instance, Item item, Slot slot, ref Error error, ref bool __result) =>
+        __instance is not WeaponModdingManipulation live || UseNativeSelection(live, item, slot, true, ref error, ref __result);
+
+    // Handle our replacements before EFT calls the four-argument Select that UI Fixes also patches.
+    internal static bool UseNativeSelection(WeaponModdingManipulation live, Item item, Slot slot, bool simulate,
+        ref Error error, ref bool result)
     {
         var previous = slot.ContainedItem;
-        if (previous == null || item == null || item == previous || !GearClient.OutOfRaid) return true;
+        if (!GearClient.OutOfRaid) return true;
+        // An open row can still reference an item removed by an inventory update.
+        if ((item != null && item.CurrentAddress == null) || (previous != null && previous.CurrentAddress == null))
+        {
+            error = new StringError("This item is no longer available.");
+            result = false;
+            return false;
+        }
+        if (previous == null || item == null || item == previous) return true;
 
-        var controller = __instance.InventoryController;
+        var controller = live.InventoryController;
         if (ItemManipulator.HasLockedContent(previous, out var locked))
         {
             error = locked;
-            __result = false;
+            result = false;
             return false;
         }
 
@@ -303,8 +311,8 @@ internal static class ReplaceModdingPartPatch
         OperationResult swap = destination == null ? new NoFreeSpaceError(previous)
             : ItemManipulator.Swap(previous, destination, item, slot.CreateItemAddress(), controller, simulate: true);
         error = swap.Error;
-        __result = swap.Succeeded;
-        if (!simulate && __result) GearClient.Run(ApplySwap(controller, swap, previous, destination, keep));
+        result = swap.Succeeded;
+        if (!simulate && result) GearClient.Run(ApplySwap(controller, swap, previous, destination, keep));
         return false;
     }
 
@@ -361,7 +369,13 @@ internal static class InstallPatch
 
     private static bool Prefix(DropdownManipulation __instance, Item item, Slot slot, ref Error error, ref bool __result)
     {
-        if (!(__instance is WeaponModdingManipulation) || !PreviewRows.IsPreview(item)) return true;
+        if (__instance is not WeaponModdingManipulation live) return true;
+        if (!PreviewRows.IsPreview(item))
+        {
+            if (ReplaceModdingPartPatch.UseNativeSelection(live, item, slot, false, ref error, ref __result)) return true;
+            if (__result) DropdownManipulation.PlayInstallationSound(item);
+            return false;
+        }
         if (!GearClient.Ready)
         {
             error = new StringError("This unlocked part cannot be fitted here.");

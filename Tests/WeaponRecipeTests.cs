@@ -63,7 +63,6 @@ public sealed class WeaponRecipeTests : ServerFixture
         await LoadGear();
         // The player can buy this build, but its recipe only enters the catalogue after acquisition.
         Assert.That((await Service.Read(Session, true, default)).WeaponBuilds, Is.Empty);
-        Assert.That((await Issue(1, (receiver, 1))).Warnings, Is.Not.Empty);
         new UnlockLedger { Templates = [receiver.ToString(), bare.ToString(), broken.ToString()] }.Write(Profile);
         vendor.Items.Clear(); // A restock before the player's first full read.
         Assert.That((await Service.Read(Session, false, default)).WeaponBuilds, Is.Empty);

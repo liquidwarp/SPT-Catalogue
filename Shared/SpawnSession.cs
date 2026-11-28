@@ -17,7 +17,7 @@ public sealed class SpawnSession
         if (!_busy && !_uncertain) _lastSequence = Math.Max(_lastSequence, sequence);
     }
 
-    public async Task<SpawnReceipt> Issue(IReadOnlyList<SpawnLine> lines,
+    public async Task<SpawnReceipt> Issue(IReadOnlyList<SpawnLine> lines, ISet<string> unlocked,
         Func<long, IReadOnlyList<SpawnLine>, Task<string>> send, Func<Task<SpawnReceipt>> readReceipt)
     {
         if (_busy) throw new SpawnNotice("A gear request is still pending.");
@@ -32,6 +32,11 @@ public sealed class SpawnSession
                 _uncertain = false;
                 if (landed) throw new SpawnNotice("Your previous request reached the stash. Reopen the profile if the items are missing.");
             }
+
+            // The catalogue may have changed since the player opened the picker.
+            foreach (var line in lines)
+                if (!unlocked.Contains(line.TemplateId))
+                    throw new SpawnNotice("The requested gear is no longer in your catalogue.");
 
             var sequence = checked(_lastSequence + 1);
             _uncertain = true;
