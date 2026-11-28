@@ -1,6 +1,6 @@
 # Harmony patch inventory
 
-Lootprint patches 46 runtime targets, 43 in the EFT client and 3 in the SPT server. Each row names the patch class, the original method, when the hook runs, and the feature it supports. A target with both a prefix and a postfix counts once. The two assemblies register their patches at startup. [Client registration](../Client/Plugin.cs) · [Server registration](../Server/Lifecycle.cs)
+Lootprint patches 48 runtime targets, 45 in the EFT client and 3 in the SPT server. Each row names the patch class, the original method, when the hook runs, and the feature it supports. A target with both a prefix and a postfix counts once. The two assemblies register their patches at startup. [Client registration](../Client/Plugin.cs) · [Server registration](../Server/Lifecycle.cs)
 
 ## Server ownership scans and quest progression
 
@@ -25,6 +25,7 @@ The main menu loads the PMC’s catalogue for inventory tiles in and out of raid
 | Patch | Target | Hook | Feature |
 | --- | --- | --- | --- |
 | `MenuCataloguePatch` | `MainMenuShowOperation.InventoryController` setter | Postfix | Loads the PMC’s catalogue as soon as EFT supplies the menu inventory, including when the player goes straight into a raid. |
+| `StashPatch.Mail` | `TransferItemsScreen.Show(TransferItemsScreenController)` | Postfix | Watches the destination inventory for mail claims that could earn gear. Flushes queued moves before refreshing the catalogue so visible **NU** tabs update after individual claims and **Receive All**. [Source](../Client/Selectors.cs) · [Catalogue refresh](../Client/GearClient.cs) |
 | `ItemUnlockTabPatch` | `GridItemView.UpdateInfo` | Postfix | Shows the gold **NU** tab when the item or a fitted part has an eligible template missing from the PMC’s spawnable catalogue. [Source](../Client/ItemUnlockTab.cs) |
 | `ItemUnlockTabPatch.Mastery` | `SlotItemView.ValidateMastering` | Postfix | Repositions the tab after layout when the equipment slot shows or hides its weapon mastery bar. [Source](../Client/ItemUnlockTab.cs) |
 | `WeaponModificationBonusPatch` | `BonusController.HasBonus` | Postfix | With early access enabled, grants the weapon-modification bonus for the stash context menu, making Modding and Edit Build available before Workbench construction. |
@@ -37,8 +38,8 @@ The picker displays a catalogue entry as a preview. Selecting it requests a real
 
 | Patch | Target | Hook | Feature |
 | --- | --- | --- | --- |
-| `StashPatch` | `InventoryScreen.Show(InventoryScreenController)` | Postfix | Binds the inventory controller and refreshes the catalogue on entry and after a batch of inventory additions that could earn gear. Binds **Discard unlocked gear** to the accessible out-of-raid PMC stash and updates its visibility when the F12 setting changes. [Stash hook](../Client/Selectors.cs) · [Button](../Client/StashDiscardButton.cs) |
-| `EquipRowsPatch` | `EquipItemWindow.GetAvailableItems` | Postfix | Adds a compatible unlocked preview when no offered stash item matches. An owned round in an unspecified chamber satisfies the match. Weapons use their standard build. [Matcher](../Client/PresetItems.cs) |
+| `StashPatch` | `InventoryScreen.Show(InventoryScreenController)` | Postfix | Binds the inventory controller and refreshes the catalogue on entry and after a batch of inventory additions that could earn gear. Places the **Discard unlocked gear** trash-can tab directly below Lock in the accessible out-of-raid PMC stash and updates its visibility when the F12 setting changes. [Stash hook](../Client/Selectors.cs) · [Discard tab](../Client/StashDiscardButton.cs) |
+| `EquipRowsPatch` | `EquipItemWindow.GetAvailableItems` | Postfix | Adds a compatible unlocked preview unless the item already in the selected slot or an offered stash item matches its tree. An owned round in an unspecified chamber satisfies the match. Weapons use their standard build. [Row filter](../Client/Selectors.cs) · [Matcher](../Client/PresetItems.cs) |
 | `EquipPreviewTagPatch` | `EquipItemWindow.RefreshItemViews` | Postfix | Tags preview rows **Unlocked** after EFT binds their views and hides the empty-list message when previews are available. |
 | `EquipAvailabilityPatch` | `EquipItemWindow` implementation of `SelectableItemContext.ISelectionContext.IsActive` | Prefix | Enables preview selection when the catalogue is ready and shows **Spawn to stash and equip** on hover. |
 | `EquipSelectionPatch` | `EquipItemWindow.ItemSelectedHandler` | Prefix | Requests one copy, then passes it to EFT’s equip action if the window, slot, and previous item still match. An issued copy stays in the stash if equip fails. |
@@ -76,7 +77,7 @@ These hooks serve stash-backed loadouts. Preview and Equip share the same search
 | `PresetItems.Transfer` | `ItemManipulator.TransferItemsFromPreset` | Prefix | Moves a complete matching item intact, preserving condition, fitted parts, and contents across preset switches. |
 | `EquipmentPresets` | `EquipmentBuildsScreen.EquipBuild` | Prefix | Simulates the loadout, offers to buy locked shortages, and batches missing unlocked supplies, including bare weapon bodies. **Equip available** issues supplies only for entries it can complete. |
 
-## Client trader purchases
+## Client trader and flea purchases
 
 With buy protection enabled, the Buy tab uses the unlock status of the item the trader gives the player. Unlocked gear can still serve as barter payment. Fence uses ordinary purchase prices. [Trader purchase patches](../Client/TraderPurchases.cs)
 
@@ -89,6 +90,7 @@ With buy protection enabled, the Buy tab uses the unlock status of the item the 
 | `TraderPurchases.Validate` | `TraderDealScreen.IsValidDeal` | Prefix | Disables Deal and automatic exchange while the relevant catalogue read is pending, the selection is empty, or the selected offer is unlocked. |
 | `TraderPurchases.Exchange` | `AutoExchange.ExchangeCurrency` | Prefix | Refuses conversion on the active non-Fence Buy tab if the catalogue read is pending or the selected offer is empty or unlocked. |
 | `TraderPurchases.Purchase` | `Assortment.Purchase` | Prefix + postfix | Applies the same check to the active Buy assortment before submission. Captures whether the selected offer contains covered gear, including inside a bundle, and refreshes the catalogue after a successful gear purchase. |
+| `FleaPurchasePatch` | `RagfairScreen.PerformPurchaseCallback` | Postfix | Requests one catalogue refresh when a successful flea purchase includes gear that could unlock. Visible offer tiles update when the reply arrives. [Source](../Client/TraderPurchases.cs) |
 
 ## Client PMC trader sales and flea listings
 
@@ -106,4 +108,5 @@ With sale protection enabled, the client checks for issuable unlocks in each off
 
 - `ItemController.TryRunNetworkTransaction` executes transactions against an in-memory inventory for the live Modding and Edit Build discard checks. [Contract tests](../Tests/Test-Contracts.ps1)
 - `RequestHandler.GetJsonAsync` and `RequestHandler.PostJsonAsync` record catalogue requests and return fixture replies. Prefixes on `Assortment.Purchase` and `AutoExchange.ExchangeCurrency` supply controlled outcomes when the trader guards allow the call. [Contract tests](../Tests/Test-Contracts.ps1)
+- `ClientBackendSession.FlushOperationQueue` holds the mail transfer acknowledgement until the fixture releases it. [Contract tests](../Tests/Test-Contracts.ps1)
 - `EquipmentBuildsScreen.TryApplyBuild` counts simulations. `EquipmentBuildsScreen.ApplyBuild` counts applications and skips the real submission so the fixture can exercise transfers in memory. [Equipment preset tests](../Tests/Test-EquipmentPresets.ps1)

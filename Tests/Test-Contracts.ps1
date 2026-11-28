@@ -370,7 +370,7 @@ public static class CatalogueHttpFixture
             $requests[1][0] -ne $requests[0][0] -or ($requests[1][1] | ConvertFrom-Json).knownRevision -ne 2) {
             throw 'Expected a bodyless catalogue read followed by a read with the cached revision.'
         }
-        Add-Type -ReferencedAssemblies ([Comfort.Common.IResult].Assembly.Location) -TypeDefinition @'
+        Add-Type -ReferencedAssemblies ([Comfort.Common.IResult].Assembly.Location), System.Threading -TypeDefinition @'
 public static class PurchaseFixture
 {
     public static System.Threading.Tasks.Task<Comfort.Common.IResult> Reply;
@@ -383,6 +383,18 @@ public static class PurchaseFixture
     {
         if (__runOriginal) __result = System.Threading.Tasks.Task.FromResult(true);
         return false;
+    }
+}
+
+public sealed class TransferFrame : System.Threading.SynchronizationContext
+{
+    private System.Action posted;
+    public override void Post(System.Threading.SendOrPostCallback work, object state) => posted += () => work(state);
+    public void Advance()
+    {
+        var work = posted;
+        posted = null;
+        work?.Invoke();
     }
 }
 '@
@@ -433,6 +445,73 @@ public static class PurchaseFixture
         $null = $gear.GetProperty('CurrentRead', $flags).GetValue($null).GetAwaiter().GetResult()
         if ($counters[$questCondition.id].Value -ne 12) { throw 'Opening Circulate missed the retroactive quest progress.' }
         Write-Output 'PASS  A newly accepted Circulate objective receives its unlock count at the same catalogue revision.'
+
+        $flush = [EFT.ClientBackendSession].GetMethod('FlushOperationQueue')
+        $null = $harmony.Patch($flush, $stub)
+        $mail = [EFT.UI.TransferItemsScreen+TransferItemsScreenController]::new($null, $null, $menuController, $null, $backend._session)
+        $mailUI = [EFT.UI.UIParent]::new()
+        $frame = [TransferFrame]::new()
+        $beforeFrame = [Threading.SynchronizationContext]::Current
+        try {
+            $mailShow = [EFT.UI.TransferItemsScreen].GetMethod('Show', [type[]]@($mail.GetType()))
+            $hook = [HarmonyLib.Harmony]::GetPatchInfo($mailShow).Postfixes | Where-Object owner -eq $harmony.Id
+            $hook.PatchMethod.Invoke($null, @($mail, $mailUI))
+            $beforeClaim = $requests.Count
+            $mailed = [EFT.InventoryLogic.Item]::new('000000000000000000000060',
+                (New-SaleTemplate '000000000000000000000059' $magazine.Parent))
+            $queue = [Threading.Tasks.TaskCompletionSource[Comfort.Common.IResult]]::new()
+            [PurchaseFixture]::Reply = $queue.Task
+            [Threading.SynchronizationContext]::SetSynchronizationContext($frame)
+            $menuController.SafeAddItemEventInvoke([EFT.InventoryLogic.AddItemEventArgs]::new($mailed, $null, 'Failed', $menuController))
+            $frame.Advance()
+            if (!$gear.GetProperty('CurrentRead', $flags).GetValue($null).IsCompleted -or $requests.Count -ne $beforeClaim) {
+                throw 'A failed local mail move started a catalogue refresh.'
+            }
+            $added = [EFT.InventoryLogic.AddItemEventArgs]::new($mailed, $null, 'Succeed', $menuController)
+            $menuController.SafeAddItemEventInvoke($added)
+            $menuController.SafeAddItemEventInvoke($added)
+            $frame.Advance()
+            if ($gear.GetProperty('CurrentRead', $flags).GetValue($null).IsCompleted -or $requests.Count -ne $beforeClaim -or
+                !$needsUnlock.Invoke($null, @($mailed))) { throw 'Mail read the catalogue before the queued moves reached the server.' }
+            $full.revision = 4
+            $full.templates += $mailed.StringTemplateId
+            [CatalogueHttpFixture]::Reply = @{ data = $full } | ConvertTo-Json -Depth 8 -Compress
+            $queue.SetResult([Comfort.Common.SuccessfulResult]::New)
+            $frame.Advance()
+            if ($requests.Count -ne $beforeClaim + 1 -or $needsUnlock.Invoke($null, @($mailed)) -or
+                !$needsUnlock.Invoke($null, @($noRecipe))) { throw 'The mail claim did not refresh NU in place from one confirmed catalogue read.' }
+        } finally {
+            [Threading.SynchronizationContext]::SetSynchronizationContext($beforeFrame)
+            $mailUI.Dispose()
+            $harmony.Unpatch($flush, $stub.method)
+        }
+        Write-Output 'PASS  Successful mail additions clear NU after the inventory queue is acknowledged.'
+
+        $fleaCallback = [EFT.UI.Ragfair.RagfairScreen].GetMethod('PerformPurchaseCallback')
+        $fleaHook = [HarmonyLib.Harmony]::GetPatchInfo($fleaCallback).Postfixes | Where-Object owner -eq $harmony.Id
+        $fleaBatch = [EFT.CommoditiesToPurchase]::new()
+        $fleaItem = [EFT.InventoryLogic.Item]::new('000000000000000000000062',
+            (New-SaleTemplate '000000000000000000000061' $magazine.Parent))
+        $otherOfferItem = [EFT.InventoryLogic.Item]::new('000000000000000000000063', $fleaItem.Template)
+        foreach ($item in $purchase, $fleaItem) {
+            $offer = [EFT.UI.Ragfair.Offer]::new()
+            $offer.Id = $item.Id
+            $offer.Item = $item
+            $fleaBatch.Add([EFT.CommodityToPurchase]::new($offer, 1, $null))
+        }
+        $beforeFlea = $requests.Count
+        if (!$needsUnlock.Invoke($null, @($otherOfferItem))) { throw 'The other flea offer should start marked NU.' }
+        $full.revision++
+        $full.templates += $fleaItem.StringTemplateId
+        [CatalogueHttpFixture]::Reply = @{ data = $full } | ConvertTo-Json -Depth 8 -Compress
+        $fleaHook.PatchMethod.Invoke($null, (, $fleaBatch))
+        $null = $gear.GetProperty('CurrentRead', $flags).GetValue($null).GetAwaiter().GetResult()
+        if ($requests.Count -ne $beforeFlea + 1 -or $needsUnlock.Invoke($null, @($otherOfferItem)) -or
+            !$needsUnlock.Invoke($null, @($noRecipe))) { throw 'A flea purchase must clear NU on matching offers after one catalogue read.' }
+        $fleaHook.PatchMethod.Invoke($null, (, $fleaBatch))
+        if ($requests.Count -ne $beforeFlea + 1) { throw 'Buying the same unlocked flea gear requested another catalogue read.' }
+        Write-Output 'PASS  A confirmed flea purchase updates NU on other offers of the newly unlocked item.'
+
         $backend._session = $null
         $menu.InventoryController = $menuController
         $revision.SetValue($null, 1)
@@ -760,10 +839,19 @@ public static class ModdingTransactionFixture
         $otherMount = [EFT.InventoryLogic.Mod]::new('000000000000000000000072', $mountTemplate)
         $bareMount = [EFT.InventoryLogic.Mod]::new('000000000000000000000073', $mountTemplate)
         $otherMount.Slots[0].Add($oldSight)
+        $include = $previewRows.GetMethod('Include', $flags)
+        foreach ($equipped in $bareMount, $otherMount) {
+            $pickerSlot.Add($equipped)
+            $rows = @($include.Invoke($null, [object[]]@([EFT.InventoryLogic.Item[]]@(), $pickerSlot, $stash, $false, $true)))
+            if ($equipped -eq $bareMount -and $rows.Count -ne 0) { throw 'The equipment picker offered a duplicate of the equipped mount.' }
+            if ($equipped -eq $otherMount -and ($rows.Count -ne 1 -or $rows[0] -ne $emptyMount)) {
+                throw 'The equipment picker hid the bare mount while the equipped mount had an optic.'
+            }
+            $null = $pickerSlot.RemoveItemWithoutRestrictions()
+        }
         $null = $stash.Grid.FindLocationForItem($otherMount).Add($otherMount, $false)
         $null = $table.Grid.FindLocationForItem($bareMount).Add($bareMount, $false)
         $available = [EFT.InventoryLogic.Item[]]@($otherMount, $bareMount)
-        $include = $previewRows.GetMethod('Include', $flags)
         foreach ($inStash in $false, $true) {
             if ($inStash) {
                 $null = $table.Grid.Remove($bareMount, $false)
@@ -806,6 +894,7 @@ public static class ModdingTransactionFixture
     Write-Output 'PASS  The first menu entry loads the catalogue. Reentry sends its revision and preserves its templates and weapon recipe.'
     Write-Output 'PASS  Only the exact preview click in live Modding requires a ready catalogue.'
     Write-Output 'PASS  A conflicting attachment blocks preview hover and click with the stash error, and removing it permits a move or swap.'
+    Write-Output 'PASS  The equipment picker hides a duplicate of the equipped mount and offers the bare mount when an optic is fitted.'
     Write-Output 'PASS  Equipment and live Modding hide the preview for a matching stash build. Edit Build adds only missing templates.'
 
     # Exercise the actual trader hooks with managed EFT objects, without constructing Unity views.

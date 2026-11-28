@@ -83,7 +83,8 @@ internal static class PreviewRows
             if (shown.Contains(id)) continue;
             var item = Get(id);
             if (item == null || !slot.CanAccept(item)) continue;
-            if (!equipment && slot.ContainedItem?.TemplateId == item.TemplateId) continue;
+            var equipped = slot.ContainedItem;
+            if (equipped?.TemplateId == item.TemplateId && (!equipment || PresetItems.SameBuild(item, equipped))) continue;
             if (equipment && item is Weapon weapon)
             {
                 using var missing = weapon.MissingVitalParts.GetEnumerator();
@@ -121,24 +122,36 @@ internal static class StashPatch
         var inventory = controller.InventoryController;
         if (!controller.InRaid && !controller.IsInventoryBlocked && inventory != null)
         {
-            GearClient.Enter(inventory);
-            // One read after a batch of successful adds, including a bag delivered with gear inside.
-            bool queued = false;
-            async void Added(AddItemEventArgs change)
-            {
-                if (queued || change.Status != CommandStatus.Succeed || !GearClient.AcquisitionMayUnlock(change.Item)) return;
-                queued = true;
-                await Task.Yield();
-                await GearClient.CurrentRead;
-                queued = false;
-                if (ReferenceEquals(GearClient.Inventory, inventory) && GearClient.OutOfRaid)
-                    await GearClient.RefreshAfterAcquisition();
-            }
-            inventory.AddItemEvent += Added;
-            ___UI.AddDisposable(() => inventory.AddItemEvent -= Added);
+            WatchAcquisitions(inventory, ___UI, flushInventory: false);
             if (controller.LootItem is Stash stash && ReferenceEquals(stash, controller.Session?.Profile?.Inventory?.Stash))
                 StashDiscardButton.Bind(__instance, controller, ___UI);
         }
+    }
+
+    [HarmonyPatch(typeof(TransferItemsScreen), nameof(TransferItemsScreen.Show), typeof(TransferItemsScreen.TransferItemsScreenController))]
+    private static class Mail
+    {
+        private static void Postfix(TransferItemsScreen.TransferItemsScreenController controller, UIParent ___UI) =>
+            WatchAcquisitions(controller.InventoryController, ___UI, flushInventory: true);
+    }
+
+    private static void WatchAcquisitions(InventoryController inventory, UIParent ui, bool flushInventory)
+    {
+        GearClient.Enter(inventory);
+        bool queued = false;
+        async void Added(AddItemEventArgs change)
+        {
+            if (queued || change.Status != CommandStatus.Succeed || !GearClient.AcquisitionMayUnlock(change.Item)) return;
+            queued = true;
+            // EFT appends queued moves after raising the successful add event.
+            await Task.Yield();
+            await GearClient.CurrentRead;
+            queued = false;
+            if (ReferenceEquals(GearClient.Inventory, inventory) && GearClient.OutOfRaid)
+                await GearClient.RefreshAfterAcquisition(flushInventory);
+        }
+        inventory.AddItemEvent += Added;
+        ui.AddDisposable(() => inventory.AddItemEvent -= Added);
     }
 }
 

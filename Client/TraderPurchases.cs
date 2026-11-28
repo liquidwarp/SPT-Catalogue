@@ -1,12 +1,28 @@
 using System.Threading.Tasks;
 using Comfort.Common;
+using EFT;
 using EFT.InventoryLogic;
 using EFT.Trading;
 using EFT.UI;
 using EFT.UI.DragAndDrop;
+using EFT.UI.Ragfair;
 using HarmonyLib;
 
 namespace Liquidwarp.Lootprint.Client;
+
+[HarmonyPatch(typeof(RagfairScreen), nameof(RagfairScreen.PerformPurchaseCallback))]
+internal static class FleaPurchasePatch
+{
+    private static void Postfix(CommoditiesToPurchase newPurchases)
+    {
+        foreach (var purchase in newPurchases)
+        {
+            if (!GearClient.AcquisitionMayUnlock(purchase.Exchangeable.Item)) continue;
+            _ = GearClient.RefreshAfterAcquisition();
+            return;
+        }
+    }
+}
 
 [HarmonyPatch(typeof(TraderDealScreen), nameof(TraderDealScreen.Show))]
 internal sealed class TraderPurchases

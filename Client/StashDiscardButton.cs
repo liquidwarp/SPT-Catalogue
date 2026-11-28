@@ -1,26 +1,29 @@
 using System;
 using System.Threading.Tasks;
 using EFT.UI;
-using TMPro;
+using EFT.Utilities;
 using UnityEngine;
+using UnityEngine.UI;
 using Object = UnityEngine.Object;
 
 namespace Liquidwarp.Lootprint.Client;
 
-internal sealed class StashDiscardButton : ITextPreprocessor
+internal sealed class StashDiscardButton
 {
     private const string Title = "Discard unlocked gear";
     private const string Confirmation = "This will discard all gear that you have unlocked and can spawn again for free on the equipment, modding and preset views. Are you sure?";
     private static StashDiscardButton _current;
     private static bool _sending;
-    private readonly DefaultUIButton _button;
+    private readonly ToggleButton _button;
     private readonly InventoryScreen.InventoryScreenController _controller;
     private DialogWindowContext _dialog;
 
     internal static void Bind(InventoryScreen screen, InventoryScreen.InventoryScreenController controller, UIParent lifetime)
     {
         _current?.Close();
-        var action = new StashDiscardButton(screen, controller);
+        var lockTab = screen._simpleStashPanel._lockModeButton;
+        if (lockTab == null) return;
+        var action = new StashDiscardButton(lockTab, controller);
         _current = action;
         GearClient.Updated += action.Refresh;
         Settings.ShowStashDiscard.SettingChanged += action.VisibilityChanged;
@@ -28,27 +31,20 @@ internal sealed class StashDiscardButton : ITextPreprocessor
         action.Refresh();
     }
 
-    private StashDiscardButton(InventoryScreen screen, InventoryScreen.InventoryScreenController controller)
+    private StashDiscardButton(ToggleButton lockTab, InventoryScreen.InventoryScreenController controller)
     {
         _controller = controller;
-        var panel = screen._simpleStashPanel;
-        var title = panel._simpleGridName;
-        var anchor = title != null ? title.transform : panel._header.transform;
-        _button = Object.Instantiate(screen._backButton, anchor, false);
+        _button = Object.Instantiate(lockTab, lockTab.transform.parent, false);
         _button.name = Title;
-        _button.OnClick.RemoveAllListeners();
-        _button.SetIcon(null, null);
-        // DefaultUIButton uppercases the label each time its tab becomes visible.
-        _button._headerLabel.textPreprocessor = this;
-        _button.SetText(Title, 16, true);
-        var rect = (RectTransform)_button.transform;
-        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0, 0.5f);
-        rect.sizeDelta = new Vector2(190, 30);
-        rect.anchoredPosition = new Vector2(title != null ? title.preferredWidth + 12 : 80, 0);
-        _button.OnClick.AddListener(Ask);
+        _button.transform.SetSiblingIndex(lockTab.transform.GetSiblingIndex() + 1);
+        // Use the tab's normal face as a momentary button.
+        _button.SetValueSilently(false);
+        _button.enabled = false;
+        _button._image.sprite = ResourcesCache.Pop<Sprite>("Icons/icon_trash");
+        _button._image.raycastTarget = false;
+        _button._labelOn.GetComponent<Button>().onClick.AddListener(Ask);
+        _button.GetComponent<HoverTooltipArea>().SetMessageText(Title, true);
     }
-
-    string ITextPreprocessor.PreprocessText(string text) => Title;
 
     private bool Current() => _current == this && _button != null && _button.transform.parent.gameObject.activeInHierarchy &&
         !_controller.InRaid && !_controller.IsInventoryBlocked && GearClient.ReadyFor(_controller.InventoryController) &&

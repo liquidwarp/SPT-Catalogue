@@ -89,8 +89,9 @@ internal static class GearClient
         _loading = RefreshAsync(_session);
     }
 
-    // A poll already in flight may have read the profile before the purchase was delivered.
-    internal static Task RefreshAfterAcquisition() => _loading = ReadAfterAcquisition(_session, CurrentRead);
+    // A poll already in flight may have read the profile before delivery.
+    internal static Task RefreshAfterAcquisition(bool flushInventory = false) =>
+        _loading = ReadAfterAcquisition(_session, CurrentRead, flushInventory);
 
     internal static void ChangeCatalogue(IEftSession session, bool reset)
     {
@@ -119,11 +120,11 @@ internal static class GearClient
         }
     }
 
-    private static async Task ReadAfterAcquisition(IEftSession session, Task previous)
+    private static async Task ReadAfterAcquisition(IEftSession session, Task previous, bool flushInventory)
     {
         await previous;
         if (session != null && ReferenceEquals(session, _session) && OutOfRaid)
-            await RefreshAsync(session);
+            await RefreshAsync(session, flushInventory);
     }
 
     internal static async Task<bool> EnsureCatalogue(InventoryController inventory)
@@ -135,9 +136,17 @@ internal static class GearClient
     }
 
     // A known revision omits the template lists. Receipts and quest progress are still current.
-    private static async Task RefreshAsync(IEftSession session)
+    private static async Task RefreshAsync(IEftSession session, bool flushInventory = false)
     {
-        try { await ReadAndApply(session); }
+        try
+        {
+            if (flushInventory)
+            {
+                var result = await session.FlushOperationQueue();
+                if (result.Failed || !ReferenceEquals(session, _session) || !OutOfRaid) return;
+            }
+            await ReadAndApply(session);
+        }
         catch (Exception ex)
         {
             Plugin.Log.LogWarning($"Could not refresh unlocked gear: {ex.Message}");

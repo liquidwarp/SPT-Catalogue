@@ -4,12 +4,14 @@
 
 Buy eligible gear, bring it back to your PMC, or claim it from mail to unlock it permanently. Each unlock automatically examines the item for your PMC and Scav, including standard weapon parts earned with a receiver. Automatic examination grants no XP or Intellect points. You can make free copies even after you lose the original.
 
+Claim mail gear individually or with **Receive All**. Its **NU** tag clears in place once the catalogue confirms the item and its eligible fitted parts are unlocked.
+
 Use EFT’s equipment picker, modding, builds and presets views to create free copies of unlocked equipment. The table describes the default settings.
 
 | In EFT | What you can do |
 | --- | --- |
 | Inventory and loot tiles | A gold **NU** tab midway down the left edge marks gear you can still unlock, including in PMC and Scav raids. Hover it for **This item or one of its attachments is not yet unlocked!** Fitted parts count, including nested optics and removable armor plates. Gear packed inside a backpack or rig has its own tile. |
-| Main stash | **Discard unlocked gear** asks for confirmation, then removes gear you can spawn again. It also checks gear stored inside cases, rigs and backpacks. A chambered round goes with a discarded weapon. A loaded magazine, locked attachment or other non-replaceable content keeps its parent. |
+| Main stash | Click the trash-can tab directly below Lock on the lower-left edge of the stash grid to **Discard unlocked gear**. It asks for confirmation, then removes gear you can spawn again. It also checks gear stored inside cases, rigs and backpacks. A chambered round goes with a discarded weapon. A loaded magazine, locked attachment or other non-replaceable content keeps its parent. |
 | Equipment slot | Select a row tagged **Unlocked** to create and equip a compatible item. Weapons use their standard build. |
 | Modding | Fit an owned part or choose **Unlocked** to create a copy. On weapons, armor, and other gear, swapping parts sends a loaded magazine to the stash with its rounds. Other replaced parts, including empty magazines, are discarded with their contents. Remove a part first to keep it. Hover over a blocked part to see the conflict. |
 | Edit Build | Assemble a weapon preset using owned parts and free copies of missing unlocked parts. Assemble stows removed magazines that still contain ammo. Other unused parts it strips off are discarded with their contents after a successful assembly. Remove a part yourself before assembling if you want to keep it. An unlocked weapon body can also be supplied. EFT offers to buy any remaining locked parts. |
@@ -22,7 +24,9 @@ Use EFT’s equipment picker, modding, builds and presets views to create free c
 
 Stash cleanup respects EFT item locks. If a rig holds a loaded magazine, an empty unlocked magazine and an unlocked pistol, the rig and loaded magazine stay. The empty magazine and pistol are discarded. The notification reads **Discarded 2 items, skipped 2**. A whole build discarded together counts as one item. Equipped gear and the sorting table are outside the search.
 
-In the equipment window and live Modding, the **Unlocked** option is hidden when the picker offers a stash copy with matching parts and contents. An empty chamber in the catalogue or an equipment preset accepts a chambered round in the owned weapon. Equip preserves that round. A round specified by the preset must match. Magazine loads, revolver cylinder contents and fitted attachments still distinguish builds. Durability and Found in Raid status do not affect the match.
+The equipment picker hides the **Unlocked** option when the item already in that slot matches the catalogue build. An equipped headset hides its duplicate. A helmet with a fitted face shield still leaves the bare helmet available unless the picker offers a matching stash copy. In both the equipment picker and live Modding, an offered stash copy with matching parts and contents also hides the **Unlocked** option.
+
+An empty chamber in the catalogue or an equipment preset accepts a chambered round in the owned weapon. Equip preserves that round. A round specified by the preset must match. Magazine loads, revolver cylinder contents and fitted attachments still distinguish builds. Durability and Found in Raid status do not affect the match.
 
 The PMC sale restriction applies equally to looted, purchased and spawned copies of an unlocked, issuable model. Offers already on the flea can finish normally.
 
@@ -34,7 +38,7 @@ In Edit Build, **Unlocked** marks parts that Assemble can supply for free. Choo�
 
 Modding and Edit Build are available from the stash before you construct the Workbench, including the Edit Build button on the bottom menu.
 
-The catalogue picks up gear in your PMC’s equipment and stash, including Scav loot you transfer, collected crafts, and purchases from Fence or the flea. A customized weapon unlocks its standard factory parts alongside the parts you recovered.
+The catalogue picks up gear in your PMC’s equipment and stash, including Scav loot you transfer, collected crafts, and purchases from Fence or the flea. After a flea purchase, **NU** clears from matching offers as soon as the catalogue confirms the item and its eligible fitted parts are unlocked. You can stay on the flea screen. A customized weapon unlocks its standard factory parts alongside the parts you recovered.
 
 Each spawn request needs room in the main stash for the whole batch.
 
