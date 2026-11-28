@@ -43,6 +43,46 @@ Both actions feed Ragman’s **Circulate** through its existing catalogue counte
 - Use two clients with opposite sale settings. Check a nested free copy, newly acquired gear, an unissuable receiver, a mixed sale and Scav **Sell All**. Toggle with a sale staged and check that a direct server submission follows ordinary SPT rules. Switch profiles on one installation and verify the switch follows the client while the unlocks follow the PMC.
 - Unlock all, then reset a PMC with nested gear and a rack weapon. Check the resulting catalogue, Circulate counter, handbook and last spawn receipt after reload. Test a late poll and a catalogue count returning to its previous value. Run the existing build and test suite, then exercise the F12 buttons in the player client. [Automated test suite](#automated-test-suite)
 
+## Trader loyalty progression
+
+By default, every trader loyalty level has a minimum trade turnover of zero. BottomlessRack limits repeat gear purchases and PMC sales, both of which normally build turnover. A PMC can reach Prapor LL2 at level 15 and 0.20 standing with ₽0 traded. Trader access quests, PMC level and standing still govern progression. Offers at a newly earned tier carry their own price, barter, quest and purchase-limit rules. Buying eligible gear earns the usual catalogue unlock.
+
+### Server and client behavior
+
+The server reads `disableTraderCurrencyRequirements` from `settings.json` beside the mod’s server DLL at startup. A missing file or omitted key uses the shipped default of `true`. Setting it to `false` skips the edit. If the file is malformed or unreadable, the server logs a warning and uses the loaded trader requirements for that run. [Server settings loader](../Server/ServerSettings.cs) · [Default settings](../Server/settings.json)
+
+The `IOnLoad` callback runs at `TypePriority = int.MaxValue`, after ordinary trader registration and post-load edits. It visits every trader in `TradersTable` and sets `MinSalesSum` to zero on each existing `Base.LoyaltyLevels` row. This covers custom IDs, currencies and tier counts. A mod that replaces a trader’s base after this pass supplies new thresholds. [SPT startup order](https://github.com/SP-Tushonka/server-csharp/blob/4.1.6/Libraries/SPTushonka.Server.Core/DI/OnLoadOrder.cs) · [Startup callback execution](https://github.com/SP-Tushonka/server-csharp/blob/4.1.6/Libraries/SPTushonka.Server.Core/Services/Hosted/SPTStartupHostedService.cs#L40-L58) · [Loyalty row fields](https://github.com/SP-Tushonka/server-csharp/blob/4.1.6/Libraries/SPTushonka.Server.Core/Models/Eft/Common/Tables/Trader.cs#L180-L209)
+
+SPT’s trader-settings request reads these same bases and calls `TraderHelper.LevelUp` for each trader. A returning PMC who already qualifies can therefore advance on the next login, before making a deal. SPT keeps recording actual turnover in `TradersInfo[traderId].SalesSum`. After removing the feature and restarting, SPT uses the thresholds supplied by the remaining mods. A reinstated minimum can lower the tier on recalculation if actual turnover falls short. The design needs no profile migration. [Trader settings and recalculation](https://github.com/SP-Tushonka/server-csharp/blob/4.1.6/Libraries/SPTushonka.Server.Core/Helpers/Traders/TraderHelper.cs#L92-L109) · [Level calculation](https://github.com/SP-Tushonka/server-csharp/blob/4.1.6/Libraries/SPTushonka.Server.Core/Helpers/Traders/TraderHelper.cs#L331-L359) · [Payment accounting](https://github.com/SP-Tushonka/server-csharp/blob/4.1.6/Libraries/SPTushonka.Server.Core/Services/Commerce/PaymentService.cs)
+
+The installed 4.1.6 EFT client compares the received threshold in `TraderLoyaltyLevel.MeetsRequirements`. For the next tier, `TradingPlayerPanel.UpdateStats` clears the money target when it is zero, and `TraderTooltip.Show` can display zero as satisfied. The server supplies the rule to every Fika player through the existing trader-settings response. The implementation fits entirely in the SPT server component.
+
+### Server Value Modifier compatibility
+
+The installed SVM 2.2.3 `main` preset has its Traders section and **Disable trader currency requirement** (`TradersCurrency`) enabled. Its separate level and standing switches are off. SVM iterates the whole `TradersTable` available at that moment and sets `MinSalesSum = 0` on each loyalty row. The player’s recorded turnover plays no part in that edit. [SVM setting](https://github.com/GhostFenixx/svm-csharp/blob/2.2.3/Greed/UserControls/Traders.xaml#L70-L75) · [SVM loyalty loop](https://github.com/GhostFenixx/svm-csharp/blob/2.2.3/ServerValueModifier/Sections/Traders.cs#L138-L158)
+
+SVM 2.2.3 runs that loop once at `OnLoadOrder.Preload + 5`. The reviewed development revision uses the same loop at `Preload + 10`. Scorpion registers later at `OnLoadOrder.TraderRegistration`, so its ₽500,000 LL2 threshold misses either pass. Keep BottomlessRack’s end-of-startup pass independent of SVM. Writing zero again has the same result for Prapor, while the later pass also reaches Scorpion and other newly registered traders. [SVM 2.2.3 startup](https://github.com/GhostFenixx/svm-csharp/blob/2.2.3/ServerValueModifier/MainClass.cs#L38-L78) · [Development revision](https://github.com/GhostFenixx/svm-csharp/blob/10957bc849dc6be7b4a3de60f63331e954401fbf/ServerValueModifier/MainClass.cs#L19-L20) · [Scorpion registration](https://github.com/acidphantasm/scorpion-csharp/blob/7d1bed766f859f227680377acc1e20c8f97b09bf/Server/Scorpion.cs#L19-L20)
+
+### Installed trader examples
+
+These are the shipped definitions under `SPT_Runtime/user/mods` in the 4.1.6 Fika installation. Use them as test cases. The implementation reads each mod’s effective in-memory definition.
+
+| Installed trader | Expected behavior |
+| --- | --- |
+| Scorpion 1.1.1 (`acidphantasm-scorpion/data/base.json`) | LL2 requires PMC level 15 and 0.30 standing. Waive its ₽500,000 turnover and the ₽1.5m and ₽3m thresholds at LL3 and LL4. Scorpion’s separate `RemoveLoyaltyRestriction` option sets offer tiers to LL1 and is off in the installation. Preserve its chosen offer tiers. [Scorpion’s offer settings](https://github.com/acidphantasm/scorpion-csharp/blob/7d1bed766f859f227680377acc1e20c8f97b09bf/Server/Scorpion.cs#L136-L142) |
+| Badger, Epic’s All In One 5.0.4 (`EpicRangeTime-Epic's All In One/db/TraderBadger/Base.json`) | Mechanic’s **Stranded** quest still unlocks Badger. After that, a level 28 PMC at 0.13 standing qualifies for LL2 with $0 traded. The original LL2–LL4 thresholds are $2,500, $7,500 and $22,500. |
+| Hideout Harry 3.1.2 (`acidphantasm-harryhideout/data/base.json`) | His only tier already requires ₽0. He keeps one tier. Stock Fence provides a second zero-turnover case with a real promotion at 6.00 standing. |
+
+### Loyalty verification
+
+The packaged server callback was checked against in-memory copies of all 15 installed trader definitions on SPT 4.1.6, including Scorpion, Badger and Harry. With the setting on, all 46 tiers required zero turnover and every other trader field matched its input. With the setting off, all 15 definitions matched their inputs. SPT’s loyalty calculation promoted Prapor, Scorpion and Badger from LL1 to LL2 at zero turnover. Each stayed at LL1 when the PMC fell one level or 0.01 standing short.
+
+The regression suite covers the startup setting, absent and empty tier lists, custom trader IDs, and SPT’s trader-settings and assortment checks at the level and standing boundaries. The Scorpion and Badger cases use their installed definitions when available. [Trader loyalty tests](../Tests/TraderLoyaltyTests.cs)
+
+- Load the stock and installed example definitions into a test table. Add a trader under a fresh ID during post-load and include an empty tier list. Compare the result with the originals. Every `MinSalesSum` must be zero, every other field must match, and a second pass must give the same result.
+- Exercise SPT’s trader-settings and assort requests with fresh and existing PMCs. For Prapor and Scorpion, test zero turnover exactly at the level and standing boundaries, then one level or 0.01 standing below. Check that an ordinary LL2 offer appears only for qualifying PMCs and that a quest-locked offer still needs its quest. Repeat with Badger before and after his unlock and Fence on either side of 6.00 standing. [SPT assort filtering](https://github.com/SP-Tushonka/server-csharp/blob/4.1.6/Libraries/SPTushonka.Server.Core/Helpers/Traders/TraderAssortHelper.cs#L42-L104)
+- In the player client, compare the dealer panel and tooltip with the returned tier on first login. Start with recorded turnover below the old minimum, make an allowed trade and check its normal price and turnover credit. Reconnect and verify the total, acquired gear and catalogue unlocks.
+- With SVM’s currency switch alone, check that Prapor’s LL2 turnover target is ₽0 and Scorpion’s is ₽500,000. BottomlessRack alone or together with SVM should give both traders a ₽0 target. Restart with both features disabled and verify their shipped targets of ₽750,000 and ₽500,000 against the same recorded turnover.
 
 ## What earns an unlock
 

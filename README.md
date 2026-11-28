@@ -14,6 +14,7 @@ Use EFT’s equipment picker, modding, builds and presets views to create free c
 | Edit Build | Assemble a weapon preset using owned parts and free copies of missing unlocked parts. Assemble stows removed magazines that still contain ammo. Other unused parts it strips off are discarded with their contents after a successful assembly. Remove a part yourself before assembling if you want to keep it. An unlocked weapon body can also be supplied. EFT offers to buy any remaining locked parts. |
 | Weapon context menu | Right-click an owned weapon and choose **Spawn spare magazines** to add empty copies of its fitted magazine to your main stash. A 1×1 magazine gives **3** spares, a 1×2 or 1×3 gives **2**, and every other shape gives **1**. A notification confirms how many arrived. |
 | Equipment presets | Equip reuses matching builds, down to the attachments, plates, and packed contents. Other builds stay intact. Missing unlocked gear is supplied automatically, and EFT offers to buy the remaining shortages. |
+| Trader loyalty | Reach higher loyalty levels with stock and modded traders by meeting their PMC level and standing requirements, even with zero money traded. Trader access quests and offer prices still apply. |
 | Trader Buy tab (except Fence) | Pay the usual price or barter cost for gear you haven’t unlocked. Once you can make a free copy, the offer shows **Unlocked** and the trader disables the deal. You can still use unlocked gear as payment for other items. |
 | PMC trader sales and flea listings | The client blocks selling gear you can spawn, including gear fitted to or packed inside another item. This applies to Fence and flea listings as well. Ammo, medicine and barter goods follow the usual sale rules. |
 | Post-raid Scav Sell All | Sell your remaining Scav loadout to Fence at the normal price. Gear you transfer to your PMC follows the PMC sale rules. |
@@ -33,6 +34,10 @@ Modding and Edit Build are available from the stash before you construct the Wor
 The catalogue picks up gear in your PMC’s equipment and stash, including Scav loot you transfer, collected crafts, and purchases from Fence or the flea. A customized weapon unlocks its standard factory parts alongside the parts you recovered.
 
 Each spawn request needs room in the main stash for the whole batch.
+
+## Server settings
+
+The server waives trader loyalty spending requirements by default. To use the spending thresholds supplied by SPT and your other mods, set `disableTraderCurrencyRequirements` to `false` in `SPT_Runtime/user/mods/Liquidwarp-BottomlessRack/settings.json` and restart the SPT server. This applies to every PMC on the server, including Fika players. SPT tracks actual turnover in both modes. A trader’s loyalty level can drop after a restart if the reinstated minimum exceeds your turnover. [Default settings file](Server/settings.json)
 
 ## F12 settings
 
