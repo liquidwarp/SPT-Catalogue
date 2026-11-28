@@ -39,6 +39,30 @@ internal static class GearClient
     internal static bool ReadyFor(InventoryController inventory) => Ready && ReferenceEquals(Inventory, inventory);
     internal static bool IsUnlocked(Item item) => item != null && Unlocked.Contains(item.StringTemplateId);
 
+    // The menu snapshot also belongs to this PMC during Scav raids. An empty snapshot is valid.
+    internal static bool NeedsUnlock(Item item)
+    {
+        if (_revision < 0 || item == null) return false;
+        if (MissingFromCatalogue(item)) return true;
+        if (item is CompoundItem compound && compound.Slots != null)
+            foreach (var slot in compound.Slots)
+                if (slot.ContainedItem != null && NeedsUnlock(slot.ContainedItem)) return true;
+        return false;
+    }
+
+    private static bool MissingFromCatalogue(Item item) => !IsUnlocked(item) && GearSales.CoversTemplate(item.Template);
+
+    internal static bool AcquisitionMayUnlock(Item item)
+    {
+        if (item == null) return false;
+        if (MissingFromCatalogue(item)) return true;
+        // Discovery credits the contents of a delivered bag too, even though its tile ignores them.
+        if (item is ContainerCollection collection)
+            foreach (var child in collection.GetAllItemsFromCollection())
+                if (MissingFromCatalogue(child)) return true;
+        return false;
+    }
+
     internal static void Enter(InventoryController inventory)
     {
         if (!OutOfRaid || !Singleton<ClientApplication<IEftSession>>.Instantiated) return;
@@ -53,6 +77,7 @@ internal static class GearClient
             WeaponBuilds.Clear();
             PreviewRows.Reset();
             _loading = null;
+            ItemUnlockTab.RefreshVisible();
         }
         Inventory = inventory;
         Refresh();
@@ -65,7 +90,7 @@ internal static class GearClient
     }
 
     // A poll already in flight may have read the profile before the purchase was delivered.
-    internal static Task RefreshAfterPurchase() => _loading = ReadAfterPurchase(_session, CurrentRead);
+    internal static Task RefreshAfterAcquisition() => _loading = ReadAfterAcquisition(_session, CurrentRead);
 
     internal static void ChangeCatalogue(IEftSession session, bool reset)
     {
@@ -94,7 +119,7 @@ internal static class GearClient
         }
     }
 
-    private static async Task ReadAfterPurchase(IEftSession session, Task previous)
+    private static async Task ReadAfterAcquisition(IEftSession session, Task previous)
     {
         await previous;
         if (session != null && ReferenceEquals(session, _session) && OutOfRaid)

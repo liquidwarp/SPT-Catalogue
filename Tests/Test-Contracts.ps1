@@ -181,13 +181,11 @@ try {
         throw 'Preset selection no longer sets equip availability and the icon before drawing missing items.'
     }
 
-    $panelMethods = $module.GetType('EFT.UI.ItemSpecificationPanel').Methods
-    $draw = $panelMethods | Where-Object Name -ceq 'method_1'
-    if ($draw.Body.Instructions.Operand.Name -cnotcontains 'SetDescriptionText') { throw 'The inspect panel description hook moved.' }
-    foreach ($method in $panelMethods | Where-Object Name -cin 'Show', 'OnItemExaminedEvent') {
-        if ($method.Body.Instructions.Operand.FullName -cnotcontains $draw.FullName) {
-            throw "Inspect descriptions no longer refresh through $($method.Name)."
-        }
+    $gridMethods = $module.GetType('EFT.UI.DragAndDrop.GridItemView').Methods
+    $checkSlot = $gridMethods | Where-Object Name -ceq 'CheckSlot'
+    if ($checkSlot.Body.Instructions.Operand.Name -cnotcontains 'UpdateInfo') { throw 'A changed attachment no longer repaints the parent tile.' }
+    foreach ($method in $gridMethods | Where-Object Name -cin 'OnItemAdded', 'OnItemRemoved') {
+        if ($method.Body.Instructions.Operand.FullName -cnotcontains $checkSlot.FullName) { throw "Check slot refresh in $($method.Name)." }
     }
 
     $modification = $module.GetType('EFT.EBonusType').Fields | Where-Object Name -CEQ 'UnlockWeaponModification'
@@ -299,6 +297,8 @@ if ($ClientAssembly) {
     $harmony = [HarmonyLib.Harmony]::new('bottomlessrack.tests.selectors')
     try {
         $harmony.PatchAll($client)
+        $inspectHooks = [HarmonyLib.Harmony]::GetPatchInfo([EFT.UI.ItemSpecificationPanel].GetMethod('method_1'))
+        if ($inspectHooks.Owners -contains $harmony.Id) { throw 'The mod still modifies the inspect description.' }
         foreach ($factory in @([EFT.UI.EquipItemWindow].GetMethod('RefreshItemViews'),
                                [EFT.UI.WeaponModding.DropDownMenu].GetMethod('CreateDropdownModdingItemView'),
                                [EFT.UI.WeaponModding.ModdingScreenSlotView].GetMethod('CreateModdingItemView'))) {
@@ -348,12 +348,16 @@ public static class CatalogueHttpFixture
         [EFT.ClientBackendSession].GetField('_profile', $instanceFields).SetValue($backend._session, $pmc)
         [EFT.ClientBackendSession].GetField('_allProfiles', $instanceFields).SetValue($backend._session, [EFT.Profile[]]@($pmc, $scav))
         $recipe = @(@{ templateId = $weapon; parentIndex = -1 }, @{ templateId = $optic; parentIndex = 0; slotId = 'mod_scope' })
-        $full = @{ revision = 2; templates = @($weapon, $optic); examined = @($weapon, $optic); weaponBuilds = @{ $weapon = $recipe }; receipt = @{ sequence = 0 } }
+        $noRecipe = [EFT.InventoryLogic.Item]::new('000000000000000000000058',
+            (New-SaleTemplate '000000000000000000000057' (New-SaleTemplate '5422acb9af1c889c16000029' $null)))
+        $needsUnlock = $gear.GetMethod('NeedsUnlock', $flags)
+        $full = @{ revision = 2; templates = @($weapon, $optic); examined = @($weapon, $optic, $noRecipe.StringTemplateId); weaponBuilds = @{ $weapon = $recipe }; receipt = @{ sequence = 0 } }
         foreach ($data in $full, @{ revision = 2; receipt = @{ sequence = 1 } }) {
             [CatalogueHttpFixture]::Reply = @{ data = $data } | ConvertTo-Json -Depth 8 -Compress
             $menu.InventoryController = $menuController
             $null = $gear.GetProperty('CurrentRead', $flags).GetValue($null).GetAwaiter().GetResult()
             $parts = $gear.GetProperty('WeaponBuilds', $flags).GetValue($null)[$weapon]
+            if (!$needsUnlock.Invoke($null, @($noRecipe))) { throw 'An eligible receiver absent from the spawnable catalogue must show NU, even if examined.' }
             if (![object]::ReferenceEquals($gear.GetProperty('Inventory', $flags).GetValue($null), $menuController) -or
                 !$unlocks.SetEquals([string[]]@($weapon, $optic)) -or $parts.Count -ne 2 -or $parts[1].TemplateId -ne $optic) {
                 throw 'Both menu reads must leave the current inventory with its earned templates and weapon recipe.'
@@ -412,6 +416,7 @@ public static class PurchaseFixture
         }
         $poll.SetResult($true)
         $null = $afterBuy.GetAwaiter().GetResult()
+        if ($needsUnlock.Invoke($null, @($purchase))) { throw 'The newly spawnable purchase still showed NU.' }
         if ($requests.Count -ne 3 -or ($requests[2][1] | ConvertFrom-Json).knownRevision -ne 2 -or !$unlocks.Contains($purchase.StringTemplateId)) {
             throw 'The first purchase did not refresh the catalogue after the earlier poll.'
         }
@@ -1000,39 +1005,56 @@ public static class ModdingTransactionFixture
     }
     Write-Output 'PASS  PMC quotes and flea offers check live contents and template exclusions. Fence permits purchases and restores Scav quotes on close.'
 
-    $inspect = $client.GetType("$namespace.InspectDescription").GetMethod('Postfix', $flags)
-    $updated = $gear.GetField('Updated', $flags)
-    $panel = [Runtime.CompilerServices.RuntimeHelpers]::GetUninitializedObject([EFT.UI.ItemSpecificationPanel])
-    $labels = [Runtime.CompilerServices.RuntimeHelpers]::GetUninitializedObject([EFT.UI.ItemInfoWindowLabels])
-    $description = [Runtime.CompilerServices.RuntimeHelpers]::GetUninitializedObject([CustomTextMeshProUGUI])
-    [EFT.UI.ItemInfoWindowLabels].GetField('_description').SetValue($labels, $description)
-    [EFT.UI.ItemSpecificationPanel].GetField('_itemLabels').SetValue($panel, $labels)
-    $ui = [EFT.UI.UIParent]::new()
-    $original = "Total: 1 ₽`n<color=green>Valeur</color>`n`n説明"
+    $tabType = $client.GetType("$namespace.ItemUnlockTab")
+    $inset = $tabType.GetMethod('InsetBesideMastery', $flags)
+    $tile = [UnityEngine.Rect]::new(-32, -32, 64, 64)
+    if ($inset.Invoke($null, @($tile, [UnityEngine.Rect]::new(-32, -28, 10, 56))) -ne 12 -or
+        $inset.Invoke($null, @($tile, [UnityEngine.Rect]::new(-32, -28, 10, 10))) -ne 2) {
+        throw 'The tab must clear the mastery bar only when it crosses the tab at mid-left.'
+    }
+    if ($tabType.GetField('Hint', $flags).GetRawConstantValue() -cne 'This item or one of its attachments is not yet unlocked!') {
+        throw 'Unexpected NU tooltip.'
+    }
+    $rigTemplate = [EFT.InventoryLogic.CompoundItemTemplate]::new()
+    $rigTemplate._id = [EFT.MongoID]'000000000000000000000068'
+    $rigTemplate._type = [EFT.InventoryLogic.NodeType]::Item
+    $rigTemplate.Parent = New-SaleTemplate '5448e5284bdc2dcb718b4567' $null
+    $rigTemplate.Width = $rigTemplate.Height = 1
+    $rigTemplate.Slots = @([EFT.InventoryLogic.Slot]::new('front_plate', $filters, $false, 'Merge'))
+    $rigTemplate.Grids = @([EFT.InventoryLogic.Grid]::new('main', 2, 2, $false, $filters, $null))
+    $rig = [EFT.InventoryLogic.CompoundItem]::new('000000000000000000000069', $rigTemplate)
+    $copy = [EFT.InventoryLogic.CompoundItem]::new('000000000000000000000070', $rigTemplate)
+    $nested = [EFT.InventoryLogic.CompoundItem]::new('000000000000000000000071', $rigTemplate)
     try {
-        $description.text = $original
-        $inspect.Invoke($null, @($panel, $round, $ui))
-        if ($null -ne $updated.GetValue($null)) { throw 'Inspecting ammunition requested catalogue updates.' }
-        $inspect.Invoke($null, @($panel, $part, $ui))
-        if ($description.text -cne $original) { throw 'A locked item received an inspect marker.' }
-        $null = $unlocks.Add($part.StringTemplateId)
-        $updated.GetValue($null).Invoke()
-        $updated.GetValue($null).Invoke()
-        if ($description.text -cne "UNLOCKED`n`n$original") { throw 'An unlock update duplicated the marker or changed the description.' }
-        $ui.Dispose()
-        if ($null -ne $updated.GetValue($null)) { throw 'A closed inspect window still receives updates.' }
+        $revision.SetValue($null, -1)
+        if ($needsUnlock.Invoke($null, @($part))) { throw 'An unknown catalogue showed NU.' }
+        $revision.SetValue($null, 0)
+        if (!$needsUnlock.Invoke($null, @($rig)) -or !$needsUnlock.Invoke($null, @($part)) -or
+            $needsUnlock.Invoke($null, @($round)) -or $needsUnlock.Invoke($null, @($questPart))) {
+            throw 'A known empty catalogue did not follow template eligibility.'
+        }
 
+        $null = $unlocks.Add($rig.StringTemplateId)
+        $rig.Slots[0].ContainedItem = $nested
+        $nested.Slots[0].ContainedItem = $part
         [Comfort.Common.Singleton[EFT.AbstractGame]]::Instance = [Runtime.CompilerServices.RuntimeHelpers]::GetUninitializedObject([EFT.LocalGame])
-        $copy = [EFT.InventoryLogic.Item]::new('000000000000000000000067', $partTemplate)
-        $description.text = $original
-        $inspect.Invoke($null, @($panel, $copy, $ui))
-        if ($description.text -cne "UNLOCKED`n`n$original") { throw 'A different copy of unlocked loot lost its marker in raid.' }
-    } finally {
-        $ui.Dispose()
+        if (!$needsUnlock.Invoke($null, @($rig)) -or $needsUnlock.Invoke($null, @($copy))) { throw 'The fitted grandchild must mark only its own parent in raid.' }
+        $null = $unlocks.Add($part.StringTemplateId)
+        if ($needsUnlock.Invoke($null, @($rig))) { throw 'The last earned attachment did not clear the parent.' }
         $null = $unlocks.Remove($part.StringTemplateId)
+        $nested.Slots[0].ContainedItem = $null
+        $null = $rig.Grids[0].FindLocationForItem($part).Add($part, $false)
+        if ($needsUnlock.Invoke($null, @($rig)) -or !$needsUnlock.Invoke($null, @($part)) -or
+            !$gear.GetMethod('AcquisitionMayUnlock', $flags).Invoke($null, @($rig))) {
+            throw 'Packed gear must qualify for discovery and its own tab, while leaving the rig unmarked.'
+        }
+    } finally {
+        $null = $unlocks.Remove($rig.StringTemplateId)
+        $null = $unlocks.Remove($part.StringTemplateId)
+        $revision.SetValue($null, $originalRevision)
         [Comfort.Common.Singleton[EFT.AbstractGame]]::Instance = $null
     }
-    Write-Output 'PASS  Inspect descriptions preserve localized text across unlock updates, window reuse, and in-raid inspection.'
+    Write-Output 'PASS  NU uses the cached PMC catalogue in raid, counts fitted parts recursively, and ignores packed contents.'
 
     $spares = $client.GetType("$namespace.SpareMagazines", $true)
     $binding = $spares.GetCustomAttributes([HarmonyLib.HarmonyPatch], $false)[0].info

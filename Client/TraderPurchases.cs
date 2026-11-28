@@ -99,7 +99,7 @@ internal sealed class TraderPurchases
             var result = await purchase;
             if (result.Succeed)
             {
-                var read = GearClient.RefreshAfterPurchase();
+                var read = GearClient.RefreshAfterAcquisition();
                 if (_current?._catalogueRead != null) _current.WatchRead(read);
             }
             return result;

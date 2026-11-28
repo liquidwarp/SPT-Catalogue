@@ -8,7 +8,7 @@ Use EFT’s equipment picker, modding, builds and presets views to create free c
 
 | In EFT | What you can do |
 | --- | --- |
-| Inspect window | An unlocked item’s description starts with **UNLOCKED**, including when you inspect loot in a raid. |
+| Inventory and loot tiles | A gold **NU** tab midway down the left edge marks gear you can still unlock, including in PMC and Scav raids. Hover it for **This item or one of its attachments is not yet unlocked!** Fitted parts count, including nested optics and removable armor plates. Gear packed inside a backpack or rig has its own tile. |
 | Main stash | **Discard unlocked gear** asks for confirmation, then removes gear you can spawn again. It also checks gear stored inside cases, rigs and backpacks. A chambered round goes with a discarded weapon. A loaded magazine, locked attachment or other non-replaceable content keeps its parent. |
 | Equipment slot | Select a row tagged **Unlocked** to create and equip a compatible item. Weapons use their standard build. |
 | Modding | Fit an owned part or choose **Unlocked** to create a copy. On weapons, armor, and other gear, swapping parts sends a loaded magazine to the stash with its rounds. Other replaced parts, including empty magazines, are discarded with their contents. Remove a part first to keep it. Hover over a blocked part to see the conflict. |
@@ -28,7 +28,7 @@ The PMC sale restriction applies equally to looted, purchased and spawned copies
 
 For Ragman’s **Circulate** quest, unlock **50 different backpack or tactical rig models** from his list. Backpacks and rigs count toward one total. Models you unlocked before accepting count, even if you lost the last copy. Duplicates and free copies add no progress. At 50, the quest screen offers turn-in with Ragman. SPT handles completion and awards the usual rewards. If you already started the sale objective, your catalogue supplies your progress. A quest already ready to turn in stays ready.
 
-Weapons use their published default build when one is available and usable. Otherwise the mod chooses the complete trader offer with the fewest fitted parts, then the lowest loyalty level. A weapon with no complete offer can be issued bare if it already has every vital part. Earning a weapon also earns its standard parts, including on existing profiles.
+Weapons use their published default build when one is available and usable. Otherwise the mod chooses the complete offer from a trader other than Fence with the fewest fitted parts, then the lowest loyalty level. A weapon with no complete offer can be issued bare if it already has every vital part. Earning a weapon also earns its standard parts, including on existing profiles. A receiver the catalogue cannot issue keeps its **NU** tab even after you earn it.
 
 In Edit Build, **Unlocked** marks parts that Assemble can supply for free. Choo² Trader Modding’s **Quick Buy Items** makes a paid trader purchase. With WeaponBuilderSearch, newly earned parts appear the next time the slot list opens after a catalogue refresh.
 

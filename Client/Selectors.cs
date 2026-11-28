@@ -118,9 +118,24 @@ internal static class StashPatch
 {
     private static void Postfix(InventoryScreen __instance, InventoryScreen.InventoryScreenController controller, UIParent ___UI)
     {
-        if (!controller.InRaid && !controller.IsInventoryBlocked)
+        var inventory = controller.InventoryController;
+        if (!controller.InRaid && !controller.IsInventoryBlocked && inventory != null)
         {
-            GearClient.Enter(controller.InventoryController);
+            GearClient.Enter(inventory);
+            // One read after a batch of successful adds, including a bag delivered with gear inside.
+            bool queued = false;
+            async void Added(AddItemEventArgs change)
+            {
+                if (queued || change.Status != CommandStatus.Succeed || !GearClient.AcquisitionMayUnlock(change.Item)) return;
+                queued = true;
+                await Task.Yield();
+                await GearClient.CurrentRead;
+                queued = false;
+                if (ReferenceEquals(GearClient.Inventory, inventory) && GearClient.OutOfRaid)
+                    await GearClient.RefreshAfterAcquisition();
+            }
+            inventory.AddItemEvent += Added;
+            ___UI.AddDisposable(() => inventory.AddItemEvent -= Added);
             if (controller.LootItem is Stash stash && ReferenceEquals(stash, controller.Session?.Profile?.Inventory?.Stash))
                 StashDiscardButton.Bind(__instance, controller, ___UI);
         }

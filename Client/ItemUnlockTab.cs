@@ -1,0 +1,199 @@
+using System.Collections.Generic;
+using System.Threading;
+using EFT;
+using EFT.InventoryLogic;
+using EFT.UI;
+using EFT.UI.DragAndDrop;
+using HarmonyLib;
+using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+namespace Liquidwarp.BottomlessRack.Client;
+
+[HarmonyPatch(typeof(MainMenuShowOperation), nameof(MainMenuShowOperation.InventoryController), MethodType.Setter)]
+internal static class MenuCataloguePatch
+{
+    // Load this profile's catalogue even if the player goes straight into a raid.
+    private static void Postfix(OfflineInventoryController __0) => GearClient.Enter(__0);
+}
+
+[HarmonyPatch(typeof(GridItemView), nameof(GridItemView.UpdateInfo))]
+internal static class ItemUnlockTabPatch
+{
+    private static void Postfix(GridItemView __instance, ItemUiContext ___ItemUiContext)
+    {
+        var panel = __instance._infoPanel;
+        if (panel == null || __instance.Caption == null) return;
+        if (!panel.TryGetComponent(out ItemUnlockTab tab))
+        {
+            var item = __instance.Item;
+            if (!__instance.IsSearched || item == null || ___ItemUiContext == null ||
+                (!GearSales.CoversTemplate(item.Template) && !(item is CompoundItem { Slots.Length: > 0 }))) return;
+            tab = panel.gameObject.AddComponent<ItemUnlockTab>();
+        }
+        tab.Bind(__instance, ___ItemUiContext);
+    }
+
+    [HarmonyPatch(typeof(SlotItemView), nameof(SlotItemView.ValidateMastering))]
+    private static class Mastery
+    {
+        private static void Postfix(SlotItemView __instance)
+        {
+            if (__instance._infoPanel != null && __instance._infoPanel.TryGetComponent(out ItemUnlockTab tab))
+                tab.SchedulePlacement();
+        }
+    }
+}
+
+// The panel and its tab share the tile's pool lifetime. Only visible panels receive catalogue updates.
+public sealed class ItemUnlockTab : MonoBehaviour
+{
+    internal const string Hint = "This item or one of its attachments is not yet unlocked!";
+    private const float Inset = 2f;
+    private static readonly Vector2 Size = new(19, 13);
+    private static readonly HashSet<ItemUnlockTab> Visible = new();
+    private GridItemView _view;
+    private ItemUiContext _context;
+    private RectTransform _tab;
+    private bool _placementPending;
+    private PointerEventData _hover;
+    private CancellationToken _tooltip;
+
+    static ItemUnlockTab() => GearClient.Updated += RefreshVisible;
+
+    internal static void RefreshVisible()
+    {
+        foreach (var tab in Visible) tab.Refresh();
+    }
+
+    private void OnEnable()
+    {
+        Visible.Add(this);
+        Refresh();
+    }
+
+    private void OnDisable()
+    {
+        Visible.Remove(this);
+        if (_placementPending) Canvas.willRenderCanvases -= Place;
+        _placementPending = false;
+        EndHover();
+    }
+
+    internal void Bind(GridItemView view, ItemUiContext context)
+    {
+        _view = view;
+        _context = context;
+        if (isActiveAndEnabled) Refresh();
+    }
+
+    private void Refresh()
+    {
+        if (_view == null || _context == null || !_view.IsSearched || !GearClient.NeedsUnlock(_view.Item))
+        {
+            if (_tab != null && _tab.gameObject.activeSelf)
+            {
+                EndHover();
+                _tab.gameObject.SetActive(false);
+            }
+            return;
+        }
+        if (_tab == null) CreateTab();
+        _tab.gameObject.SetActive(true);
+        SchedulePlacement();
+    }
+
+    private void CreateTab()
+    {
+        var box = new GameObject("BottomlessRack NU", typeof(RectTransform), typeof(Image), typeof(HoverTrigger));
+        var image = box.GetComponent<Image>();
+        image.color = new Color32(29, 24, 15, 230);
+        _tab = image.rectTransform;
+        _tab.SetParent(transform, false);
+        _tab.anchorMin = _tab.anchorMax = _tab.pivot = new Vector2(0, 0.5f);
+        _tab.sizeDelta = Size;
+        _tab.anchoredPosition = Vector2.right * Inset;
+
+        var label = new GameObject("NU", typeof(RectTransform), typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
+        var rect = label.rectTransform;
+        rect.SetParent(_tab, false);
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        rect.offsetMin = rect.offsetMax = Vector2.zero;
+        label.font = _view.Caption.font;
+        label.fontSize = 10;
+        label.color = new Color32(255, 210, 110, 255);
+        label.alignment = TextAlignmentOptions.Center;
+        label.enableWordWrapping = false;
+        label.raycastTarget = false;
+        label.text = "NU";
+        box.GetComponent<HoverTrigger>().Init(Enter, Exit);
+    }
+
+    private void OnRectTransformDimensionsChange() => SchedulePlacement();
+
+    internal void SchedulePlacement()
+    {
+        if (_placementPending || _tab == null || !_tab.gameObject.activeInHierarchy || !(_view is SlotItemView)) return;
+        _placementPending = true;
+        Canvas.willRenderCanvases += Place;
+    }
+
+    private void Place()
+    {
+        Canvas.willRenderCanvases -= Place;
+        _placementPending = false;
+        float x = Inset;
+        var slider = ((SlotItemView)_view)._masteringSlider;
+        if (slider != null && slider.gameObject.activeInHierarchy)
+        {
+            var bar = (RectTransform)slider.transform;
+            var panel = (RectTransform)transform;
+            var min = panel.InverseTransformPoint(bar.TransformPoint(bar.rect.min));
+            var max = panel.InverseTransformPoint(bar.TransformPoint(bar.rect.max));
+            x = InsetBesideMastery(panel.rect, Rect.MinMaxRect(min.x, min.y, max.x, max.y));
+        }
+        _tab.anchoredPosition = Vector2.right * x;
+    }
+
+    internal static float InsetBesideMastery(Rect panel, Rect bar)
+    {
+        var corner = new Vector2(panel.xMin + Inset, panel.center.y - Size.y / 2);
+        return new Rect(corner, Size).Overlaps(bar) ? bar.xMax - panel.xMin + Inset : Inset;
+    }
+
+    private void Enter(PointerEventData pointer)
+    {
+        // Unity can enter the child before the parent opens its own tooltip in the same dispatch.
+        EndHover();
+        _hover = pointer;
+        Canvas.willRenderCanvases += ShowHint;
+    }
+
+    private void ShowHint()
+    {
+        Canvas.willRenderCanvases -= ShowHint;
+        if (_hover == null || _hover.dragging || _context == null) return;
+        _view.HideTooltip();
+        _tooltip = _context.Tooltip.Show(Hint);
+    }
+
+    private void Exit(PointerEventData pointer)
+    {
+        EndHover();
+        var target = pointer.pointerCurrentRaycast.gameObject;
+        if (!pointer.dragging && target != null && target.transform.IsChildOf(_view.transform))
+            _view.ShowTooltip();
+    }
+
+    private void EndHover()
+    {
+        if (_hover == null) return;
+        Canvas.willRenderCanvases -= ShowHint;
+        _hover = null;
+        if (_context != null && _tooltip.CanBeCanceled && !_tooltip.IsCancellationRequested) _context.Tooltip.Close();
+        _tooltip = default;
+    }
+}

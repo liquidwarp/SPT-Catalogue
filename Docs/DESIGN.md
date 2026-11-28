@@ -125,6 +125,40 @@ For these comparisons, treat an empty chamber in the catalogue preview or saved 
 
 **Verification.** With a standard rifle whose only difference from the catalogue is its chambered round, expect the equipment picker to show the owned rifle once and suppress the free row. Repeat in live Modding with a chambered launcher. Equip an otherwise identical empty-chamber preset twice and verify the same rifle and round IDs survive both times without a grant. Save a preset with a specific round and test a matching round, an empty chamber and a different round. Only the matching round satisfies that chamber. Repeat with an extra round in a magazine or cylinder to verify it still prevents a complete match. [Equipment preset fixtures](../Tests/Test-EquipmentPresets.ps1)
 
+## Inventory tabs for gear still to unlock
+
+A small gold **NU** tab midway down an inventory tile’s left edge means an eligible item or one of its eligible fitted attachments is missing from the PMC’s spawnable catalogue. This applies to loot in PMC and Scav raids regardless of Found in Raid status. The **Unlocked** labels in equipment pickers, Modding, Edit Build and trader offers describe what the PMC can obtain for free. [Unlock rules](#what-earns-an-unlock)
+
+| Item on the tile | Show NU? |
+| --- | --- |
+| Eligible loose item or bare receiver | Yes until the template appears in the PMC’s spawnable catalogue. |
+| Unlocked rifle with an unlocked mount and a still-locked optic fitted to the mount | Yes. Removing the optic clears the rifle’s badge if every other fitted part is earned. A fitted magazine counts, including when empty. |
+| Armor or armored rig with a still-locked removable plate | Yes. An integral soft-armor insert or a spare plate carried in the rig’s grid cannot trigger it. |
+| Unlocked backpack or rig holding a still-locked scope | The bag or rig stays unmarked. The scope gets its own badge when its tile is visible. |
+| Build whose eligible templates are all spawnable, loose ammunition or quest-only item | No. |
+
+### Placement and hover
+
+Center the tab vertically on the left edge of the tile’s info panel, two UI units inside the tile. Use gold **NU** lettering on a compact dark backing, about the size of EFT’s Found in Raid checkmark. Keep the lettering upright when the item rotates. This leaves the corners available for names, hotkeys, wishlist and Found in Raid indicators, and the perimeter for EFT’s insurance, wishlist and trader selection borders.
+
+The SPT 4.1.6 equipment-slot prefab includes a weapon mastery bar (`slot_layout`, `MasteringContainer/MasteringSlider`). If the visible bar overlaps the tab, place the tab two UI units to the right of the bar at the same height. Use the bar’s bounds after layout and restore the usual inset when it clears. Reserve the same space for the tab’s hover target as for its backing.
+
+Hovering the tab shows exactly **This item or one of its attachments is not yet unlocked!** Moving back onto the item restores its usual tooltip. Clicks, context menus and drags started on the tab go to the item as usual.
+
+### Implementation
+
+- Test the displayed instance, starting at its own template and recursively following occupied attachment slots. Stop at the first eligible template missing from `GearClient.Unlocked`. Visit fitted parts even on an earned parent. Skip grids, cartridge stacks and chambered rounds. Use the actual build the player sees, including nested mounts and plates. [Client eligibility](../Client/GearSales.cs) · [Gear categories](../Shared/GearCategories.cs) · [EFT slot and grid handling](../Client/PresetItems.cs)
+- The tab waits for the first catalogue snapshot, including a valid empty one. The server lists only issuable unlocks in `Templates`, so an earned receiver with no usable build still shows **NU**. The client uses `Examined` for handbook synchronization. [Response filter](../Server/GearService.cs) · [Client cache](../Client/GearClient.cs)
+- `GridItemView.UpdateInfo` binds the indicator to the native info panel. EFT calls it from `CheckSlot` after fitted parts change. Visible panels refresh on catalogue changes and drop their subscription when pooled or hidden. The main menu preloads the PMC snapshot for raids. Outside raids, opening inventory and receiving gear can refresh it. Tile draws and hovers use only cached data. [Unlock tab and preload](../Client/ItemUnlockTab.cs) · [Inventory refresh](../Client/Selectors.cs)
+
+### Acceptance checks
+
+- Exercise the table above, then fit and remove the last missing part while the parent tile is visible. Compare two rifles of the same model with different optics. Check an earned, unissuable receiver, an eligible modded part, and a loaded magazine whose rounds are the only unearned contents.
+- Go straight from the menu into both a PMC and a Scav raid. Check hidden loot before searching, search it, then transfer or extract the item and confirm the badge clears on the next catalogue update. Rebind a pooled tile, switch PMCs, and test a delayed first reply. An unknown catalogue must never mark the whole inventory.
+- Check a 1×1 attachment with its mod-type and Found in Raid icons. Toggle wishlist and insurance and verify the gold **NU** tab stays at mid-left while each native indicator remains legible. Rotate a rifle, then compare its stash tile with its equipment slot while the mastery bar is visible. The tab should stay upright and move inward only where the bar overlaps. Check a selected trader offer and an out-of-stock offer at supported UI scales.
+- Hover the tab, move to the item art, then hover the Found in Raid checkmark. Verify each shows its own tooltip, including the exact unlock message on the tab. Drag and right-click from the tab and check that both act on the item.
+- Inspect locked and earned items with localized descriptions and Item Valuation active. EFT and Item Valuation supply the description text. [Contract tests](../Tests/Test-Contracts.ps1) · [Patch inventory](PATCHES.md)
+
 ## What earns an unlock
 
 Unlocks use EFT template IDs. The first version covers weapons, attachments, magazines, armor, removable plates, and wearable equipment such as rigs, backpacks, helmets, headsets, face covers, eyewear, and armbands. Use the loaded template hierarchy so modded gear in these families participates. Ammo, grenades, consumables, currency, loose barter goods, and quest-only objects follow ordinary acquisition rules.
@@ -147,7 +181,7 @@ Each newly earned template that requires examination gets an unread entry in the
 
 | Where | Player interaction |
 | --- | --- |
-| Inspect window | If the examined item’s template is in the PMC’s catalogue, its description begins with **UNLOCKED** followed by a blank line. This also applies to loot inspected during a PMC or Scav raid. |
+| Inventory and loot tiles | A gold **NU** tab marks an eligible missing unlock on the item or its fitted parts. [Visibility and examples](#inventory-tabs-for-gear-still-to-unlock) |
 | Equipment slot | Keep the existing choices for owned items. Show an **Unlocked** row for a compatible catalogue build when the picker offers no exact stash match. Selecting it creates and equips the item. Weapons use their standard build. |
 | Modding | Choose an owned part or select **Unlocked** to create a copy. Replacing a loaded magazine returns it to the main stash with its rounds. Other replaced parts are discarded with their contents. Removing the part on its own returns it to storage. A blocked row shows EFT’s conflict on hover. Clicking it creates nothing. |
 | Edit Build | Editing, previewing, and saving a weapon preset only change the plan. Assemble uses the selected weapon and available parts first. It can issue the standard build of an unlocked weapon when a body is missing, then creates missing unlocked parts and runs the native assembler. Assemble returns removed loaded magazines to the stash and discards other unused, discardable parts after success. Only remaining locked shortages reach its purchase window. |
@@ -178,9 +212,8 @@ Preview and Equip use the same item search. When supplies are missing, Equip gro
 
 ### Inspect descriptions
 
-The client loads the PMC’s catalogue when EFT initializes the main menu inventory, so a player can go straight into a raid. Inspecting loot uses the cached unlocks. Out of raid, inspecting eligible gear missing from the cache checks the catalogue revision. If the template becomes available during a refresh, the open window gains the marker.
+Inspect displays EFT’s localized description and additions from other mods. The catalogue indicator lives on the inventory tile. [Unlock tab](../Client/ItemUnlockTab.cs)
 
-On SPT 4.1.6, EFT’s `ItemSpecificationPanel.method_1` fills the description when the window opens and again when examination finishes. The client prepends `UNLOCKED\n\n` to the displayed text, preserving its language, formatting, and additions from mods such as Item Valuation. Closing the window releases its catalogue subscription.
 
 ### Spawn spare magazines
 
@@ -371,7 +404,7 @@ The NUnit suite under `Tests/` drives the stock inventory queue, placement, trad
 | Circulate | Drive SPT’s quest acceptance and completion handlers with prior unlocks, duplicate models and a final qualifying model. Check the 32,000 XP reward, direct completion below the goal, old partial sales and previously earned completion. Exercise the EFT counter at an unchanged catalogue revision. [Quest tests](../Tests/CirculateTests.cs) · [Client checks](../Tests/Test-Contracts.ps1) |
 | Placement and retries | A locked part, a full stash, or a later failure in a multi-item batch leaves inventory intact. Replaying the same request after reloading the profile creates zero additional copies. A deliberate second request creates a distinct copy. |
 | Equipment preset switches | Run EFT’s loadout planner with the client patches. Alternate the stock and Magpul Mossbergs three times and verify both receivers and their fitted part IDs. Check reversed plates, backpack grid positions and rotations, and mixed magazines, including equivalent runs split into separate stacks. An incomplete rig receives zero parts. Providing loose ammunition allows a second rig to be assembled and reused. |
-| Inspect descriptions | Check locked and unlocked templates, including a second copy inspected in raid. A catalogue update adds the prefix once above localized rich text. Closing the window releases the update callback. |
+| Inventory unlock tabs | Check spawnable templates, fitted grandchildren, packed gear, an examined receiver missing from the catalogue, conditional replies, an unknown catalogue, and a cached raid snapshot. Verify the mod leaves the inspect description hook free. |
 | Spare magazines | Try equipped and stashed weapons with loaded, unlocked magazines. For each footprint, verify the empty copies in the main stash, the count in the success notification, and the original rounds in the fitted magazine. With room in worn gear but too little stash space, verify that only the stash-space warning appears. Check dismissal, a model swap before clicking, and eligibility with a fixed, missing, or locked magazine. |
 | Equipment, Modding, and Edit Build | Catalogue equipment uses the top location tag in both picker layouts. Attachment dropdowns mark catalogue parts **Unlocked**. Check vital-slot hover on equipped weapons and weapons in the stash. Check access to both editing menus with the Workbench bonus active and inactive, including raid and Hideout contexts. Previewing, saving, cancelling, and clicking a conflicting attachment send zero spawn requests. A build needing two identical parts with one already owned requests exactly one. After acknowledgement, equip uses the returned ID. Closing the screen after a valid request leaves the issued item in the stash. |
 

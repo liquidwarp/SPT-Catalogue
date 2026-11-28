@@ -1,6 +1,6 @@
 # Harmony patch inventory
 
-BottomlessRack patches 45 runtime targets, 42 in the EFT client and 3 in the SPT server. Each row names the patch class, the original method, when the hook runs, and the feature it supports. A target with both a prefix and a postfix counts once. The two assemblies register their patches at startup. [Client registration](../Client/Plugin.cs) · [Server registration](../Server/Lifecycle.cs)
+BottomlessRack patches 46 runtime targets, 43 in the EFT client and 3 in the SPT server. Each row names the patch class, the original method, when the hook runs, and the feature it supports. A target with both a prefix and a postfix counts once. The two assemblies register their patches at startup. [Client registration](../Client/Plugin.cs) · [Server registration](../Server/Lifecycle.cs)
 
 ## Server ownership scans and quest progression
 
@@ -18,14 +18,15 @@ Gear earns unlocks when a scan finds it in the PMC’s equipment, stash, sorting
 | --- | --- | --- | --- |
 | `CirculateObjective` | `QuestObjectiveView.Show` | Postfix | Refreshes the catalogue when EFT displays the replacement objective. The reply updates the native PMC quest counter even at the same catalogue revision. [Quest objective](../Client/CirculateObjective.cs) · [Catalogue refresh](../Client/GearClient.cs) |
 
-## Client inspection, Workbench access, and spare magazines
+## Client inventory unlock tabs, Workbench access, and spare magazines
 
-The main menu loads the catalogue early enough to mark loot inspected during a raid. The Workbench and magazine actions apply out of raid. [Inspect descriptions](../Client/InspectDescription.cs) · [Workbench access](../Client/WorkbenchAccess.cs) · [Spare magazines](../Client/SpareMagazines.cs)
+The main menu loads the PMC’s catalogue for inventory tiles in and out of raid. The Workbench and magazine actions apply out of raid. [Unlock tabs](../Client/ItemUnlockTab.cs) · [Workbench access](../Client/WorkbenchAccess.cs) · [Spare magazines](../Client/SpareMagazines.cs)
 
 | Patch | Target | Hook | Feature |
 | --- | --- | --- | --- |
 | `MenuCataloguePatch` | `MainMenuShowOperation.InventoryController` setter | Postfix | Loads the PMC’s catalogue as soon as EFT supplies the menu inventory, including when the player goes straight into a raid. |
-| `InspectDescription` | `ItemSpecificationPanel.method_1` | Postfix | Prepends **UNLOCKED** to the localized description when the panel opens or examination finishes. Uses cached unlocks in raid and updates an open panel when a catalogue read brings in the item. |
+| `ItemUnlockTabPatch` | `GridItemView.UpdateInfo` | Postfix | Shows the gold **NU** tab when the item or a fitted part has an eligible template missing from the PMC’s spawnable catalogue. [Source](../Client/ItemUnlockTab.cs) |
+| `ItemUnlockTabPatch.Mastery` | `SlotItemView.ValidateMastering` | Postfix | Repositions the tab after layout when the equipment slot shows or hides its weapon mastery bar. [Source](../Client/ItemUnlockTab.cs) |
 | `WeaponModificationBonusPatch` | `BonusController.HasBonus` | Postfix | With early access enabled, grants the weapon-modification bonus for the stash context menu, making Modding and Edit Build available before Workbench construction. |
 | `EditBuildTaskBarPatch` | `MenuTaskBar.BonusChangedHandler` | Prefix | Supplies the same active bonus to the taskbar’s separate event handler so the bottom-menu Edit Build button is available. |
 | `SpareMagazines` | `InventoryItemContextInteractions(ItemContext, ItemUiContext, CompoundItem[], Action)` constructor | Postfix | Adds **Spawn spare magazines** to an owned weapon with an unlocked detachable magazine fitted. Rechecks the fitted model on click and issues empty copies to the main stash. A 1×1 gives three, a 1×2 or 1×3 gives two in either orientation, and other shapes give one. |
@@ -36,7 +37,7 @@ The picker displays a catalogue entry as a preview. Selecting it requests a real
 
 | Patch | Target | Hook | Feature |
 | --- | --- | --- | --- |
-| `StashPatch` | `InventoryScreen.Show(InventoryScreenController)` | Postfix | Binds the inventory controller and refreshes the catalogue. Binds **Discard unlocked gear** to the accessible out-of-raid PMC stash and updates its visibility when the F12 setting changes. [Stash hook](../Client/Selectors.cs) · [Button](../Client/StashDiscardButton.cs) |
+| `StashPatch` | `InventoryScreen.Show(InventoryScreenController)` | Postfix | Binds the inventory controller and refreshes the catalogue on entry and after a batch of inventory additions that could earn gear. Binds **Discard unlocked gear** to the accessible out-of-raid PMC stash and updates its visibility when the F12 setting changes. [Stash hook](../Client/Selectors.cs) · [Button](../Client/StashDiscardButton.cs) |
 | `EquipRowsPatch` | `EquipItemWindow.GetAvailableItems` | Postfix | Adds a compatible unlocked preview when no offered stash item matches. An owned round in an unspecified chamber satisfies the match. Weapons use their standard build. [Matcher](../Client/PresetItems.cs) |
 | `EquipPreviewTagPatch` | `EquipItemWindow.RefreshItemViews` | Postfix | Tags preview rows **Unlocked** after EFT binds their views and hides the empty-list message when previews are available. |
 | `EquipAvailabilityPatch` | `EquipItemWindow` implementation of `SelectableItemContext.ISelectionContext.IsActive` | Prefix | Enables preview selection when the catalogue is ready and shows **Spawn to stash and equip** on hover. |
