@@ -40,7 +40,7 @@ internal sealed class StashDiscardButton
         // Use the tab's normal face as a momentary button.
         _button.SetValueSilently(false);
         _button.enabled = false;
-        _button._image.sprite = ResourcesCache.Pop<Sprite>("Icons/icon_trash");
+        _button._image.sprite = ResourcesCache.Pop<Sprite>("modding screen icons/icon_trash");
         _button._image.raycastTarget = false;
         _button._labelOn.GetComponent<Button>().onClick.AddListener(Ask);
         _button.GetComponent<HoverTooltipArea>().SetMessageText(Title, true);
