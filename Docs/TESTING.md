@@ -14,7 +14,9 @@ At the start of each test session, the runner builds the current checkout and in
 
 ## Stock menu checks
 
-For UI-02, use a fresh PMC that has never owned Tactical glasses. Set `$run` to the runner’s printed session folder. Send the glasses from a second PowerShell window while the test server is running. The helper queues one unclaimed system delivery.
+For UI-02, use a fresh Standard USEC with default buy protection. On vanilla SPT 4.1.6, Mechanic LL1 offers a suppressed HK MP5 for one Cyclon, one Magnet and one NIXXOR. The starter PMC has unlocked the MP5, magazine, cocking handle and rear sight. The four fitted parts still to unlock are the MP5SD upper receiver, polymer handguard, A3 old model stock and sound suppressor. Inspecting the offer requires no barter items.
+
+For the mail check, send Tactical glasses to that same PMC from a second PowerShell window while the test server is running. Set `$run` to the runner’s printed session folder. The helper queues one unclaimed system delivery.
 
 ```powershell
 ./Skills/spt-ui-session/scripts/Send-UiTestGear.ps1 -RunDirectory $run -TemplateId '557ff21e4bdc2d89578b4586'
@@ -23,7 +25,7 @@ For UI-02, use a fresh PMC that has never owned Tactical glasses. Set `$run` to 
 | ID | Action | Pass when |
 | --- | --- | --- |
 | UI-01 · Trader selection | On Ragman’s **Buy** tab with buy protection on, select the starter Coyote USEC cap, then the affordable Tactical glasses. Leave without buying. | The cap reads **Unlckd** and selecting it disables **Deal**. The glasses show their price and selecting them enables **Deal**. |
-| UI-02 · Mail badge | Open the glasses delivery. Hover the gold **U**, move onto the glasses’ artwork, then use **Receive All** once. Stay on the transfer screen. | The badge shows just **Not yet unlocked**. The artwork restores the normal item tooltip. One pair arrives in the stash and its tile loses **U** in place. |
+| UI-02 · Trader and mail badges | On Mechanic’s **Buy** tab, hover the gold **U** on the MP5SD barter described above. Leave without buying. Open the glasses delivery, hover its **U**, move onto the artwork, then use **Receive All** once. Stay on the transfer screen. | The MP5SD offer shows its barter requirement. Its tooltip reads **Unlocked** on the first line and **4 attachments not yet unlocked** on the second. The glasses badge shows only **Not yet unlocked**. The artwork restores the normal item tooltip. One pair arrives in the stash and its tile loses **U** in place. |
 | UI-03 · Equipment picker | In **Character → Gear**, discard the claimed pair using its item menu. With the eyes slot empty, filter its picker to the glasses in grid view, switch to list and select the result once. Reopen the same picker and restore the starting layout. | Before selection, each layout shows one **Unlckd** result. After selection, one pair is equipped, none are in the stash and the wallet is unchanged. The reopened picker has no **Unlckd** row for those glasses. |
 | UI-04 · Magazine swap in live Modding | Open **Modding** on the M4A1 in the starter stash with a loaded Colt STANAG fitted and all matching spares loaded. Open its magazine dropdown once. For smoke, inspect the choices and dismiss. For regression or a standalone UI-04, select the empty **Unlckd** Colt STANAG once. | The loaded choices show their round counts alongside exactly one empty **Unlckd** Colt STANAG. After selection, the rifle shows the replacement fitted at **0/30**. Exactly one new magazine was issued and the original is loose in the main stash with its rounds intact. |
 | UI-05 · Spawn spare magazines | In the stash, right-click a starter M9A3 with its **17/17** magazine fitted. Choose **Spawn spare magazines** once with three free stash cells. | The notification reads **Spawned 3 spare magazines in your stash.** The main stash gains exactly three empty M9A3 magazines and the pistol keeps its original **17/17** magazine. |
