@@ -6,7 +6,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
 
-namespace Liquidwarp.Lootprint.Client;
+namespace Liquidwarp.Imprint.Client;
 
 internal sealed class StashDiscardButton
 {

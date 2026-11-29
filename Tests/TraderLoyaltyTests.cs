@@ -1,5 +1,5 @@
 using System.Reflection;
-using Liquidwarp.Lootprint.Server;
+using Liquidwarp.Imprint.Server;
 using NUnit.Framework;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.DI;
@@ -9,7 +9,7 @@ using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Enums;
 using Path = System.IO.Path;
 
-namespace Liquidwarp.Lootprint.Tests;
+namespace Liquidwarp.Imprint.Tests;
 
 public sealed class TraderLoyaltyTests : ServerFixture
 {
@@ -30,7 +30,7 @@ public sealed class TraderLoyaltyTests : ServerFixture
         var path = Path.Combine(Environment.CurrentDirectory, Session + ".json");
         if (json != null) File.WriteAllText(path, json);
         var settings = new ServerSettings(TradersDb, new(null!, Json), TestLog.For<ServerSettings>());
-        // Content mods can register new IDs after Lootprint's services are constructed.
+        // Content mods can register new IDs after Imprint's services are constructed.
         var customId = new MongoId();
         TradersDb[customId] = Offer(customId, Magazine);
         var rows = TradersDb[customId].Base.LoyaltyLevels!;
@@ -56,7 +56,7 @@ public sealed class TraderLoyaltyTests : ServerFixture
     [TestCase("user/mods/EpicRangeTime-Epic's All In One/db/TraderBadger/Base.json")]
     public async Task ShippedSettingsAllowPromotionAtZeroTurnover(string definition)
     {
-        var install = Environment.GetEnvironmentVariable("LOOTPRINT_TEST_SPT_PATH")!;
+        var install = Environment.GetEnvironmentVariable("IMPRINT_TEST_SPT_PATH")!;
         var path = Path.Combine(install, "SPT_Runtime", definition);
         if (definition.StartsWith("user/") && !File.Exists(path)) Assert.Ignore($"Optional fixture missing: {definition}");
         var trader = Json.DeserializeFromFile<TraderBase>(path)!;

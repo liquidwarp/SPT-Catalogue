@@ -9,7 +9,7 @@ using EFT.UI;
 using EFT.UI.Ragfair;
 using HarmonyLib;
 
-namespace Liquidwarp.Lootprint.Client;
+namespace Liquidwarp.Imprint.Client;
 
 [HarmonyPatch(typeof(RagfairScreen), nameof(RagfairScreen.Show))]
 internal static class FleaPurchases

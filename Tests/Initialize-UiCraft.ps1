@@ -40,7 +40,7 @@ if ($recipe.endProduct -ne $armor -or $recipe.count -ne 1 -or $recipe.areaType -
 }
 
 $lavatory = $pmc.Hideout.Areas | Where-Object type -eq $recipe.areaType
-$earned = $profile.spt.'net.liquidwarp.lootprint'.unlockedTemplates
+$earned = $profile.spt.'net.liquidwarp.imprint'.unlockedTemplates
 if ($null -eq $lavatory -or $lavatory.level -ne 0 -or $lavatory.constructing -or
     $pmc.Hideout.Production.Contains($recipeId) -or $pmc.Inventory.items._tpl -contains $armor -or $earned -contains $armor) {
     throw 'Use a fresh prepared PMC with Lavatory 0 and no Module-3M owned or earned.'

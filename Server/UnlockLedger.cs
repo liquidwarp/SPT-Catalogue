@@ -4,7 +4,7 @@ using SPTarkov.Common.Extensions;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Profile;
 
-namespace Liquidwarp.Lootprint.Server;
+namespace Liquidwarp.Imprint.Server;
 
 public sealed record UnlockLedger
 {

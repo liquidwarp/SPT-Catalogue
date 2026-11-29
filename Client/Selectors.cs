@@ -14,7 +14,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace Liquidwarp.Lootprint.Client;
+namespace Liquidwarp.Imprint.Client;
 
 internal static class PreviewRows
 {

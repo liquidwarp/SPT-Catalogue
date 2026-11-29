@@ -3,7 +3,7 @@ using HarmonyLib;
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace Liquidwarp.Lootprint.Client;
+namespace Liquidwarp.Imprint.Client;
 
 [HarmonyPatch(typeof(TextOnlySelectableSlotItemView), nameof(TextOnlySelectableSlotItemView.NewTextOnlySelectableSlotItemView))]
 internal static class TextOnlyPickerRowPatch
@@ -18,7 +18,7 @@ internal static class TextOnlyPickerRowPatch
         // Item-view hooks can access MainImage during binding, even on a text-only row.
         if (_placeholder == null)
         {
-            var child = new GameObject("Lootprint text row image", typeof(RectTransform));
+            var child = new GameObject("Imprint text row image", typeof(RectTransform));
             child.SetActive(false);
             child.transform.SetParent(__instance.transform, false);
             _placeholder = child.AddComponent<Image>();

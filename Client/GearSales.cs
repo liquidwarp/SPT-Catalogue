@@ -6,7 +6,7 @@ using EFT.UI;
 using EFT.UI.Ragfair;
 using HarmonyLib;
 
-namespace Liquidwarp.Lootprint.Client;
+namespace Liquidwarp.Imprint.Client;
 
 internal static class GearSales
 {

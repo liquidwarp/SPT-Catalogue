@@ -7,16 +7,16 @@ using WireName = System.Text.Json.Serialization.JsonPropertyNameAttribute;
 using WireName = Newtonsoft.Json.JsonPropertyAttribute;
 #endif
 
-namespace Liquidwarp.Lootprint;
+namespace Liquidwarp.Imprint;
 
 public static class GearProtocol
 {
-    public const string Catalogue = "/lootprint/catalogue";
-    public const string Receipt = "/lootprint/receipt";
-    public const string Action = "LootprintSpawn";
-    public const string Discard = "LootprintDiscard";
-    public const string UnlockAll = "LootprintUnlockAll";
-    public const string ResetCatalogue = "LootprintResetCatalogue";
+    public const string Catalogue = "/imprint/catalogue";
+    public const string Receipt = "/imprint/receipt";
+    public const string Action = "ImprintSpawn";
+    public const string Discard = "ImprintDiscard";
+    public const string UnlockAll = "ImprintUnlockAll";
+    public const string ResetCatalogue = "ImprintResetCatalogue";
 
     // Both sides use one line per template, sorted by template ID.
     public static bool SameRequest(IReadOnlyList<SpawnLine> requested, SpawnLine[] recorded)

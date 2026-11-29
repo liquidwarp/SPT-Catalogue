@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using HarmonyLib;
-using Liquidwarp.Lootprint.Server;
+using Liquidwarp.Imprint.Server;
 using NUnit.Framework;
 using SPTarkov.Common.Extensions;
 using SPTarkov.Server.Core.DI.Routing;
@@ -10,7 +10,7 @@ using SPTarkov.Server.Core.Models.Eft.Common.Request;
 using SPTarkov.Server.Core.Models.Eft.Profile;
 using SPTarkov.Server.Core.Models.Enums;
 
-namespace Liquidwarp.Lootprint.Tests;
+namespace Liquidwarp.Imprint.Tests;
 
 public sealed class IntegrationTests : ServerFixture
 {
@@ -24,7 +24,7 @@ public sealed class IntegrationTests : ServerFixture
     }
 
     [Test]
-    public async Task HistoricalUnlockSurvivesAStockSaveWithoutLootprint()
+    public async Task HistoricalUnlockSurvivesAStockSaveWithoutImprint()
     {
         Profile.CharacterData!.ScavData = new() { Info = new() };
         var optic = NewItem(Optic, Inventory.Stash!.Value, "hideout");

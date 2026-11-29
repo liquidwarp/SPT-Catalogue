@@ -9,7 +9,7 @@ using SPTarkov.Server.Core.Models.Eft.Profile;
 using SPTarkov.Server.Core.Servers;
 using SPTarkov.Server.Core.Utils;
 
-namespace Liquidwarp.Lootprint.Server;
+namespace Liquidwarp.Imprint.Server;
 
 [Injectable(InjectionType.Singleton)]
 public sealed class GearService(ProfileHelper profiles, GearDefinitions gear, InventoryHelper inventory, SaveServer saves,

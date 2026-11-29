@@ -6,7 +6,7 @@ using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Request;
 using SPTarkov.Server.Core.Utils;
 
-namespace Liquidwarp.Lootprint.Server;
+namespace Liquidwarp.Imprint.Server;
 
 public record SpawnRequest : BaseInteractionRequestData
 {

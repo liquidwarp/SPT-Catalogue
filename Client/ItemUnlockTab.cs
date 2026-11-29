@@ -10,7 +10,7 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
-namespace Liquidwarp.Lootprint.Client;
+namespace Liquidwarp.Imprint.Client;
 
 [HarmonyPatch(typeof(MainMenuShowOperation), nameof(MainMenuShowOperation.InventoryController), MethodType.Setter)]
 internal static class MenuCataloguePatch
@@ -108,7 +108,7 @@ public sealed class ItemUnlockTab : MonoBehaviour
 
     private void CreateTab()
     {
-        var box = new GameObject("Lootprint U", typeof(RectTransform), typeof(Image), typeof(HoverTrigger));
+        var box = new GameObject("Imprint U", typeof(RectTransform), typeof(Image), typeof(HoverTrigger));
         var image = box.GetComponent<Image>();
         image.color = new Color32(29, 24, 15, 230);
         _tab = image.rectTransform;

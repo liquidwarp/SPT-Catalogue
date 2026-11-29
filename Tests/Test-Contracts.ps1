@@ -15,7 +15,7 @@ $registrators = [SPTarkov.Server.Core.Utils.Json.IJsonConverterRegistrator[]]@(
 )
 $serializer = [SPTarkov.Server.Core.Utils.JsonUtil]::new($registrators)
 $profileType = [SPTarkov.Server.Core.Models.Eft.Profile.SptProfile]
-$profileKey = 'net.liquidwarp.lootprint'
+$profileKey = 'net.liquidwarp.imprint'
 
 $baseline = '{"spt":{"fixture.otherMod":{"enabled":true}}}'
 $profile = $serializer.Deserialize($baseline, $profileType)
@@ -264,7 +264,7 @@ if ($ClientAssembly) {
     $null = [Reflection.Assembly]::LoadFrom($eftPath)
     $null = [Reflection.Assembly]::LoadFrom((Join-Path $installDir 'EscapeFromTarkov_Data/Managed/Comfort.dll'))
     $flags = [Reflection.BindingFlags]'NonPublic, Static'
-    $namespace = 'Liquidwarp.Lootprint.Client'
+    $namespace = 'Liquidwarp.Imprint.Client'
     $null = [Reflection.Assembly]::LoadFrom((Join-Path (Split-Path $client.Location) 'BepInEx.dll'))
     $config = [BepInEx.Configuration.ConfigFile]::new((Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())), $false)
     $config.SaveOnConfigSet = $false
@@ -348,18 +348,18 @@ if ($ClientAssembly) {
     $dropdown = $client.GetType("$namespace.ModdingDropdown")
     $previewRows = $client.GetType("$namespace.PreviewRows")
     $cache = $previewRows.GetField('ByTemplate', $flags).GetValue($null)
-    $harmony = [HarmonyLib.Harmony]::new('lootprint.tests.selectors')
+    $harmony = [HarmonyLib.Harmony]::new('imprint.tests.selectors')
     try {
         $harmony.PatchAll($client)
         foreach ($method in 'Assemble', 'AssembleAsync') {
             $hooks = [HarmonyLib.Harmony]::GetPatchInfo([EFT.InventoryLogic.WeaponAssembler].GetMethod($method))
-            if ($hooks.Owners -contains $harmony.Id) { throw "Lootprint must leave WeaponAssembler.$method to EFT." }
+            if ($hooks.Owners -contains $harmony.Id) { throw "Imprint must leave WeaponAssembler.$method to EFT." }
         }
         $inspectHooks = [HarmonyLib.Harmony]::GetPatchInfo([EFT.UI.ItemSpecificationPanel].GetMethod('method_1'))
         if ($inspectHooks.Owners -contains $harmony.Id) { throw 'The mod still modifies the inspect description.' }
         foreach ($native in @([EFT.Trading.Assortment].GetMethod('SelectItem'), [EFT.UI.EditBuildScreen].GetMethod('CheckForVitalParts'))) {
             if ([HarmonyLib.Harmony]::GetPatchInfo($native).Owners -contains $harmony.Id) {
-                throw "Lootprint should leave $native to EFT."
+                throw "Imprint should leave $native to EFT."
             }
         }
         $traderHover = [EFT.UI.DragAndDrop.TradingItemView].GetMethod('ShowTooltip')
@@ -381,7 +381,7 @@ if ($ClientAssembly) {
         foreach ($screenType in [EFT.UI.WeaponModding.WeaponModdingScreen], [EFT.UI.EditBuildScreen], [EFT.UI.EquipmentBuildsScreen]) {
             foreach ($show in $screenType.GetMethods() | Where-Object Name -ceq 'Show') {
                 if ([HarmonyLib.Harmony]::GetPatchInfo($show).Owners -contains $harmony.Id) {
-                    throw "Lootprint still patches $screenType.Show."
+                    throw "Imprint still patches $screenType.Show."
                 }
             }
         }
@@ -452,7 +452,7 @@ public static class CatalogueHttpFixture
         if (!$pmc.Examined($pickerItem) -or !$scav.Examined($pickerItem) -or !$pmc.Encyclopedia[[EFT.MongoID]$weapon]) {
             throw 'Catalogue refresh must examine unlocked templates on both profiles and preserve read entries.'
         }
-        if ($requests.Count -ne 2 -or $requests[0].Length -ne 1 -or $requests[0][0] -ne '/lootprint/catalogue' -or
+        if ($requests.Count -ne 2 -or $requests[0].Length -ne 1 -or $requests[0][0] -ne '/imprint/catalogue' -or
             $requests[1][0] -ne $requests[0][0] -or ($requests[1][1] | ConvertFrom-Json).knownRevision -ne 2) {
             throw 'Expected a bodyless catalogue read followed by a read with the cached revision.'
         }

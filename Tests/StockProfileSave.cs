@@ -10,7 +10,7 @@ using SPTarkov.Server.Core.Utils;
 using SPTarkov.Server.Core.Utils.Json;
 using Path = System.IO.Path;
 
-namespace Liquidwarp.Lootprint.Tests;
+namespace Liquidwarp.Imprint.Tests;
 
 internal static class StockProfileSave
 {
@@ -20,7 +20,7 @@ internal static class StockProfileSave
         if (args is not ["--stock-save", var profileId, var stackId])
             throw new ArgumentException("Run the persistence test with build.ps1 -Test.");
 
-        var data = Path.Combine(Environment.GetEnvironmentVariable("LOOTPRINT_TEST_SPT_PATH")!, "SPT_Runtime", "SPT_Data");
+        var data = Path.Combine(Environment.GetEnvironmentVariable("IMPRINT_TEST_SPT_PATH")!, "SPT_Runtime", "SPT_Data");
         var json = new JsonUtil([new SptJsonConverterRegistrator()]);
         var config = json.DeserializeFromFile<CoreConfig>(Path.Combine(data, "configs/core.json"))!;
         var validator = new ProfileValidatorHelper(LoadTemplates(json, data), new(), config, TestLog.For<ProfileValidatorHelper>(), null!);
@@ -35,8 +35,8 @@ internal static class StockProfileSave
         var ammoId = new MongoId(stackId);
         items.Single(item => item.Id == ammoId).Upd!.StackObjectsCount -= 1;
         await saves.SaveProfileAsync(session);
-        if (AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetName().Name == "Liquidwarp-Lootprint.Server"))
-            throw new InvalidOperationException("The stock save process loaded the Lootprint server assembly.");
+        if (AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetName().Name == "Liquidwarp-Imprint.Server"))
+            throw new InvalidOperationException("The stock save process loaded the Imprint server assembly.");
     }
 
     internal static TemplateTable LoadTemplates(JsonUtil json, string data)

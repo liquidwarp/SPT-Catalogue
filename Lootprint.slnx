@@ -1,4 +1,0 @@
-<Solution>
-  <Project Path="Client/Lootprint.Client.csproj" />
-  <Project Path="Server/Lootprint.Server.csproj" />
-</Solution>

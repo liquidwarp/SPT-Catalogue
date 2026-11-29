@@ -1,6 +1,6 @@
 using NUnit.Framework;
 
-namespace Liquidwarp.Lootprint.Tests;
+namespace Liquidwarp.Imprint.Tests;
 
 public sealed class ClientDecisionTests
 {

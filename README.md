@@ -1,4 +1,4 @@
-# Lootprint
+# Imprint
 
 *A seamlessly integrated gear spawner with unlock-based progression*
 
@@ -31,7 +31,7 @@ If an inventory update removes an item while its Modding dropdown is open, the o
 
 An empty chamber in the catalogue or an equipment preset accepts a chambered round in the owned weapon. Equip preserves that round. A round specified by the preset must match. Magazine loads, revolver cylinder contents and fitted attachments still distinguish builds. Durability and Found in Raid status do not affect the match.
 
-Trader sales and flea listings have separate switches under **F12 → Lootprint → Trading**. Both apply equally to looted, purchased and spawned copies of a model you can spawn. Offers already on the flea can finish normally. Mods that submit trades directly to SPT follow SPT’s own rules.
+Trader sales and flea listings have separate switches under **F12 → Imprint → Trading**. Both apply equally to looted, purchased and spawned copies of a model you can spawn. Offers already on the flea can finish normally. Mods that submit trades directly to SPT follow SPT’s own rules.
 
 Ragman’s **Circulate** requires selling backpacks and tactical rigs. You can turn off trader sale protection to complete those sales while keeping flea listings protected. To skip Circulate, use [Skipper for SPT](https://sp-mod.com/mod/1343/skipper).
 
@@ -47,11 +47,11 @@ Each spawn request needs room in the main stash for the whole batch.
 
 ## Server settings
 
-The server waives trader loyalty spending requirements by default. To use the spending thresholds supplied by SPT and your other mods, set `disableTraderCurrencyRequirements` to `false` in `SPT_Runtime/user/mods/Liquidwarp-Lootprint/settings.json` and restart the SPT server. This applies to every PMC on the server, including Fika players. SPT tracks actual turnover in both modes. A trader’s loyalty level can drop after a restart if the reinstated minimum exceeds your turnover. [Default settings file](Server/settings.json)
+The server waives trader loyalty spending requirements by default. To use the spending thresholds supplied by SPT and your other mods, set `disableTraderCurrencyRequirements` to `false` in `SPT_Runtime/user/mods/Liquidwarp-Imprint/settings.json` and restart the SPT server. This applies to every PMC on the server, including Fika players. SPT tracks actual turnover in both modes. A trader’s loyalty level can drop after a restart if the reinstated minimum exceeds your turnover. [Default settings file](Server/settings.json)
 
 ## F12 settings
 
-Open **F12 → Lootprint** on the player client. All seven switches start **on**. Each client installation saves its own choices for all profiles played there. The stash button and flea purchase controls update immediately. For other switches, reopen the affected view. EFT initializes the bottom-menu **Edit Build** button when it loads your profile, so reload the profile to refresh that shortcut.
+Open **F12 → Imprint** on the player client. All seven switches start **on**. Each client installation saves its own choices for all profiles played there. The stash button and flea purchase controls update immediately. For other switches, reopen the affected view. EFT initializes the bottom-menu **Edit Build** button when it loads your profile, so reload the profile to refresh that shortcut.
 
 | Turn this switch off | What changes |
 | --- | --- |

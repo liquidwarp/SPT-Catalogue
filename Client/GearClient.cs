@@ -11,7 +11,7 @@ using EFT.UI.WeaponModding;
 using Newtonsoft.Json;
 using SPT.Common.Http;
 
-namespace Liquidwarp.Lootprint.Client;
+namespace Liquidwarp.Imprint.Client;
 
 internal static class GearClient
 {

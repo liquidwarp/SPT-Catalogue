@@ -22,9 +22,9 @@ using SPTarkov.Server.Core.Services.Locales;
 using SPTarkov.Server.Core.Utils;
 using SPTarkov.Server.Core.Utils.Cloners;
 using SPTarkov.Server.Core.Utils.Json;
-using Liquidwarp.Lootprint.Server;
+using Liquidwarp.Imprint.Server;
 
-namespace Liquidwarp.Lootprint.Tests;
+namespace Liquidwarp.Imprint.Tests;
 
 public class TestLog : DispatchProxy
 {
@@ -74,10 +74,10 @@ public abstract class ServerFixture
     [OneTimeSetUp]
     public void OpenDatabase()
     {
-        var install = Environment.GetEnvironmentVariable("LOOTPRINT_TEST_SPT_PATH")
+        var install = Environment.GetEnvironmentVariable("IMPRINT_TEST_SPT_PATH")
             ?? throw new InvalidOperationException("Run the suite with build.ps1 -Test.");
         var data = Path.Combine(install, "SPT_Runtime", "SPT_Data");
-        _testDirectory = Directory.CreateTempSubdirectory("LootprintTests-").FullName;
+        _testDirectory = Directory.CreateTempSubdirectory("ImprintTests-").FullName;
         Directory.CreateDirectory(Path.Combine(_testDirectory, "user", "profiles"));
         var locales = Directory.CreateDirectory(Path.Combine(_testDirectory, "SPT_Data/database/locales/server"));
         File.Copy(Path.Combine(data, "database/locales/server/en.json"), Path.Combine(locales.FullName, "en.json"));
