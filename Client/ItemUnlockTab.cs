@@ -16,7 +16,7 @@ namespace Liquidwarp.Lootprint.Client;
 internal static class MenuCataloguePatch
 {
     // Load this profile's catalogue even if the player goes straight into a raid.
-    private static void Postfix(OfflineInventoryController __0) => GearClient.Enter(__0);
+    private static void Postfix(OfflineInventoryController __0) => GearClient.Enter(__0, bindMenuInventory: true);
 }
 
 [HarmonyPatch(typeof(GridItemView), nameof(GridItemView.UpdateInfo))]

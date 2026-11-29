@@ -7,6 +7,7 @@ using EFT;
 using EFT.InventoryLogic;
 using EFT.UI;
 using EFT.UI.DragAndDrop;
+using EFT.UI.Screens;
 using EFT.UI.WeaponModding;
 using HarmonyLib;
 using TMPro;
@@ -66,18 +67,37 @@ internal static class PreviewRows
         return items[0];
     }
 
-    internal static IEnumerable<Item> Include(IEnumerable<Item> owned, Slot slot,
-        Stash stash = null, bool editBuild = false, bool equipment = false)
+    internal static IEnumerable<Item> Equipment(IEnumerable<Item> owned, Slot slot, Stash stash)
     {
         var shown = new HashSet<string>();
         foreach (var item in owned)
         {
-            var id = item.StringTemplateId;
-            if (editBuild || (!shown.Contains(id) && GearClient.Unlocked.Contains(id) &&
-                item.IsChildOf(stash) && PresetItems.SameBuild(Get(id), item)))
-                shown.Add(id);
+            RememberStashCopy(shown, item, stash);
             yield return item;
         }
+        foreach (var item in Missing(slot, shown, equipment: true)) yield return item;
+    }
+
+    internal static IEnumerable<Item> MissingMods(IEnumerable<Item> offered, Slot slot, Stash stash, bool editBuild)
+    {
+        var shown = new HashSet<string>();
+        foreach (var item in offered)
+        {
+            if (editBuild) shown.Add(item.StringTemplateId);
+            else RememberStashCopy(shown, item, stash);
+        }
+        return Missing(slot, shown, equipment: false);
+    }
+
+    private static void RememberStashCopy(HashSet<string> shown, Item item, Stash stash)
+    {
+        var id = item.StringTemplateId;
+        if (!shown.Contains(id) && GearClient.Unlocked.Contains(id) && item.IsChildOf(stash) &&
+            PresetItems.SameBuild(Get(id), item)) shown.Add(id);
+    }
+
+    private static IEnumerable<Item> Missing(Slot slot, HashSet<string> shown, bool equipment)
+    {
         foreach (var id in CandidateTemplates(slot))
         {
             if (shown.Contains(id)) continue;
@@ -122,36 +142,10 @@ internal static class StashPatch
         var inventory = controller.InventoryController;
         if (!controller.InRaid && !controller.IsInventoryBlocked && inventory != null)
         {
-            WatchAcquisitions(inventory, ___UI, flushInventory: false);
+            GearClient.Enter(inventory);
             if (controller.LootItem is Stash stash && ReferenceEquals(stash, controller.Session?.Profile?.Inventory?.Stash))
                 StashDiscardButton.Bind(__instance, controller, ___UI);
         }
-    }
-
-    [HarmonyPatch(typeof(TransferItemsScreen), nameof(TransferItemsScreen.Show), typeof(TransferItemsScreen.TransferItemsScreenController))]
-    private static class Mail
-    {
-        private static void Postfix(TransferItemsScreen.TransferItemsScreenController controller, UIParent ___UI) =>
-            WatchAcquisitions(controller.InventoryController, ___UI, flushInventory: true);
-    }
-
-    private static void WatchAcquisitions(InventoryController inventory, UIParent ui, bool flushInventory)
-    {
-        GearClient.Enter(inventory);
-        bool queued = false;
-        async void Added(AddItemEventArgs change)
-        {
-            if (queued || change.Status != CommandStatus.Succeed || !GearClient.AcquisitionMayUnlock(change.Item)) return;
-            queued = true;
-            // EFT appends queued moves after raising the successful add event.
-            await Task.Yield();
-            await GearClient.CurrentRead;
-            queued = false;
-            if (ReferenceEquals(GearClient.Inventory, inventory) && GearClient.OutOfRaid)
-                await GearClient.RefreshAfterAcquisition(flushInventory);
-        }
-        inventory.AddItemEvent += Added;
-        ui.AddDisposable(() => inventory.AddItemEvent -= Added);
     }
 }
 
@@ -160,12 +154,19 @@ internal static class EquipRowsPatch
 {
     [HarmonyPriority(Priority.Last)]
     private static void Postfix(EquipItemWindow __instance, Slot ____slot, InventoryController ____inventoryController,
-        ref IEnumerable<Item> __result)
+        UIParent ___UI, ref IEnumerable<Item> __result)
     {
         if (!GearClient.OutOfRaid) return;
-        SelectorRefresh.Watch(__instance.gameObject, __instance.RefreshItemViews);
+        var watcher = __instance.GetComponent<SelectorRefresh>();
+        if (__instance.WindowContext != null && (watcher == null || !watcher.enabled))
+        {
+            // The first row query belongs to this opening. Switching layout and redrawing reuse the binding.
+            GearClient.Enter(____inventoryController);
+            watcher = SelectorRefresh.Watch(__instance.gameObject, __instance.RefreshItemViews);
+            ___UI.AddDisposable(watcher.StopWatching);
+        }
         if (!GearClient.Ready) return;
-        __result = PreviewRows.Include(__result, ____slot, ____inventoryController.Inventory.Stash, equipment: true);
+        __result = PreviewRows.Equipment(__result, ____slot, ____inventoryController.Inventory.Stash);
     }
 }
 
@@ -187,7 +188,7 @@ internal static class EquipPreviewTagPatch
             // clear the tag the next time it lends this view to an owned item.
             if (view._tagColor == null && !label.transform.parent.TryGetComponent(out view._tagColor)) continue;
 
-            label.text = "Unlocked";
+            label.text = GearClient.UnlockedLabel;
             label.gameObject.SetActive(true);
             var rect = view._tagColor.rectTransform;
             rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, Mathf.Max(60f, label.preferredWidth + 12f));
@@ -234,41 +235,24 @@ internal static class EquipSelectionPatch
     }
 }
 
-[HarmonyPatch(typeof(WeaponModdingScreen), nameof(WeaponModdingScreen.Show), typeof(Item), typeof(InventoryController), typeof(CompoundItem[]))]
-internal static class ModdingScreenPatch
-{
-    internal static WeaponModdingScreen Current;
-    internal static readonly AccessTools.FieldRef<WeaponModdingScreen, Item> ShownItem =
-        AccessTools.FieldRefAccess<WeaponModdingScreen, Item>("Item");
-    private static void Postfix(WeaponModdingScreen __instance, InventoryController inventoryController)
-    {
-        if (!GearClient.OutOfRaid) return;
-        Current = __instance;
-        SelectorRefresh.Watch(__instance.gameObject);
-        GearClient.Enter(inventoryController);
-    }
-}
-
 [HarmonyPatch(typeof(ModdingScreenSlotView), nameof(ModdingScreenSlotView.Show))]
 internal static class EquippedModdingSlotPatch
 {
-    private static void Postfix(ModdingScreenSlotView __instance, IItemObserverScreen moddingScreen,
-        CompoundItem item, Slot slot, bool ____locked)
+    private static void Postfix(ModdingScreenSlotView __instance, ModdingSelectableItemContext itemContext,
+        IItemObserverScreen moddingScreen, CompoundItem item, Slot slot, bool ____locked)
     {
         // Show disables pointer input on every equipped vital slot, even when the
         // inventory context menu allowed this weapon to be opened for modding.
         if (____locked && moddingScreen is WeaponModdingScreen && item is Weapon && !slot.Locked &&
             !(item.CurrentAddress is SlotItemAddress address && address.Slot.Locked) && GearClient.OutOfRaid)
             __instance.SetLockedStatus(false);
-    }
-}
 
-[HarmonyPatch(typeof(WeaponModdingManipulation), nameof(WeaponModdingManipulation.GetItemCollections))]
-internal static class ModdingRowsPatch
-{
-    private static void Postfix(WeaponModdingManipulation __instance, Slot slot, ref IEnumerable<Item> __result)
-    {
-        if (GearClient.Ready) __result = PreviewRows.Include(__result, slot, __instance.InventoryController.Inventory.Stash);
+        // EFT and Trader Modding have finished binding the fitted view by the end of Show.
+        var container = __instance._moddingItemContainer;
+        if (slot.ContainedItem is { } fitted && container.childCount > 0 &&
+            container.GetChild(container.childCount - 1).TryGetComponent(out ModdingSelectableItemView view) &&
+            ReferenceEquals(view.Item, fitted))
+            ModdingDropdown.Mark(itemContext, view);
     }
 }
 
@@ -328,7 +312,7 @@ internal static class ReplaceModdingPartPatch
         if (!keep) await DiscardAt(controller, previous, destination);
     }
 
-    internal static async Task DiscardAt(InventoryController controller, Item part, ItemAddress expected)
+    private static async Task DiscardAt(InventoryController controller, Item part, ItemAddress expected)
     {
         // A delayed callback must never discard a part the player has since moved or reinstalled.
         if (!expected.Equals(part.CurrentAddress)) return;
@@ -350,20 +334,12 @@ internal static class ReplaceModdingPartPatch
     }
 }
 
-[HarmonyPatch(typeof(EditBuildManipulation), nameof(EditBuildManipulation.GetItemCollections))]
-internal static class BuildRowsPatch
-{
-    [HarmonyPriority(Priority.Last)]
-    private static void Postfix(Slot slot, ref IEnumerable<Item> __result)
-    {
-        if (GearClient.Ready) __result = PreviewRows.Include(__result, slot, editBuild: true);
-    }
-}
-
 [HarmonyPatch(typeof(DropdownManipulation), nameof(DropdownManipulation.Select),
     new[] { typeof(Item), typeof(Slot), typeof(Error) }, new[] { ArgumentType.Normal, ArgumentType.Normal, ArgumentType.Out })]
 internal static class InstallPatch
 {
+    private static readonly AccessTools.FieldRef<WeaponModdingScreen, Item> ShownItem =
+        AccessTools.FieldRefAccess<WeaponModdingScreen, Item>("Item");
     private static readonly AccessTools.FieldRef<WeaponModdingScreen, DropdownManipulation> Manipulation =
         AccessTools.FieldRefAccess<WeaponModdingScreen, DropdownManipulation>("_manipulation");
 
@@ -389,15 +365,18 @@ internal static class InstallPatch
 
     private static async Task Install(DropdownManipulation selector, Slot slot, string template)
     {
-        var screen = ModdingScreenPatch.Current;
-        bool Current() => screen != null && screen.isActiveAndEnabled && ReferenceEquals(Manipulation(screen), selector);
+        var screens = EftScreenManager.Instance;
+        if (screens.CurrentScreenController is not WeaponModdingScreen.WeaponModdingScreenController controller) return;
+        var screen = controller.Screen;
+        bool Current() => ReferenceEquals(screens.CurrentScreenController, controller) && !controller.Closed &&
+            screen != null && screen.isActiveAndEnabled && ReferenceEquals(Manipulation(screen), selector);
         if (!Current()) return;
         var previous = slot.ContainedItem;
-        var target = ModdingScreenPatch.ShownItem(screen);
+        var target = ShownItem(screen);
         var outcome = await StashSelection.IssueAndUse(template, GearClient.One, item =>
         {
             var parent = slot.ParentItem;
-            if (!GearClient.Ready || !Current() || ModdingScreenPatch.ShownItem(screen) != target ||
+            if (!GearClient.Ready || !Current() || ShownItem(screen) != target ||
                 slot.ContainedItem != previous || parent == null || (parent != target && !parent.IsChildOf(target)) ||
                 !selector.Select(item, slot, out _)) return false;
             screen.WeaponUpdate();
@@ -407,29 +386,52 @@ internal static class InstallPatch
     }
 }
 
-[HarmonyPatch(typeof(DropDownMenu), nameof(DropDownMenu.CreateDropdownModdingItemView))]
-internal static class ModdingPreviewLabelPatch
+internal static class ModdingDropdown
 {
     private const string BadgeName = "Unlocked gear badge";
+    private static readonly AccessTools.FieldRef<ModdingScreenSlotView, DropDownMenu> SlotMenu =
+        AccessTools.FieldRefAccess<ModdingScreenSlotView, DropDownMenu>("_menu");
+    private static readonly AccessTools.FieldRef<ModdingScreenSlotView, InventoryController> SlotInventory =
+        AccessTools.FieldRefAccess<ModdingScreenSlotView, InventoryController>("_inventoryController");
 
-    // Trader Modding adds price tags after EFT parents each dropdown or fitted-part view.
-    [HarmonyPriority(Priority.Last)]
-    private static void Postfix(SelectableItemContext sourceContext, Item item, RectTransform container) =>
-        Mark(sourceContext, item, container);
-
-    [HarmonyPatch(typeof(ModdingScreenSlotView), nameof(ModdingScreenSlotView.CreateModdingItemView))]
-    private static class FittedPart
+    internal static void Bind(DropDownMenu menu)
     {
-        [HarmonyPriority(Priority.Last)]
-        private static void Postfix(SelectableItemContext itemContext, Item item, Transform container) =>
-            Mark(itemContext, item, container);
+        menu.OnMenuOpen -= Opened;
+        menu.OnMenuOpen += Opened;
     }
 
-    private static void Mark(SelectableItemContext context, Item item, Transform container)
+    private static void Opened(ModdingScreenSlotView slotView)
     {
-        if ((!IsUnlockedBuildPart(context, item) && !PreviewRows.IsPreview(item)) || container.childCount == 0) return;
-        if (!container.GetChild(container.childCount - 1).TryGetComponent(out ModdingSelectableItemView view) ||
-            !ReferenceEquals(view.Item, item) || view.Caption == null) return;
+        if (!GearClient.Ready) return;
+        var menu = SlotMenu(slotView);
+        var context = menu.ItemContext;
+        var inventory = SlotInventory(slotView);
+        var editBuild = context.ModdingSelectionContext is EditBuildScreen;
+        if (!editBuild && context.ModdingSelectionContext is not WeaponModdingScreen) return;
+
+        var container = menu._itemsContainer;
+        // EFT has bound the offered rows. Read their actual items before appending any previews.
+        IEnumerable<Item> Offered()
+        {
+            for (int i = 0; i < container.childCount; i++)
+            {
+                if (!container.GetChild(i).TryGetComponent(out ItemView row) || row.Item == null) continue;
+                if (row is ModdingSelectableItemView moddingRow) Mark(context, moddingRow);
+                yield return row.Item;
+            }
+        }
+        foreach (var preview in PreviewRows.MissingMods(Offered(), context.Slot, inventory.Inventory.Stash, editBuild))
+        {
+            menu.CreateDropdownModdingItemView(context, preview, inventory, container);
+            if (container.childCount > 0 && container.GetChild(container.childCount - 1).TryGetComponent(out ModdingSelectableItemView row) &&
+                ReferenceEquals(row.Item, preview)) Mark(context, row);
+        }
+    }
+
+    internal static void Mark(SelectableItemContext context, ModdingSelectableItemView view)
+    {
+        var item = view.Item;
+        if ((!IsUnlockedBuildPart(context, item) && !PreviewRows.IsPreview(item)) || view.Caption == null) return;
 
         // Choo² owns these objects and their cleanup. Same-frame pool reuse can leave
         // both the previous price (pending destruction) and the current one under this icon.
@@ -485,7 +487,7 @@ internal static class ModdingPreviewLabelPatch
         label.rectTransform.anchorMax = Vector2.one;
         label.rectTransform.offsetMin = new Vector2(1, 0);
         label.rectTransform.offsetMax = new Vector2(-1, 0);
-        label.text = "Unlocked";
+        label.text = GearClient.UnlockedLabel;
         label.enableAutoSizing = true;
         label.enableWordWrapping = false;
         label.alignment = TextAlignmentOptions.Center;
@@ -502,7 +504,7 @@ internal static class ModdingPreviewLabelPatch
 public sealed class SelectorRefresh : MonoBehaviour
 {
     private Action _refresh;
-    internal static SelectorRefresh Watch(GameObject owner, Action refresh = null)
+    internal static SelectorRefresh Watch(GameObject owner, Action refresh)
     {
         var watcher = owner.GetComponent<SelectorRefresh>();
         if (watcher == null) watcher = owner.AddComponent<SelectorRefresh>();
@@ -515,16 +517,7 @@ public sealed class SelectorRefresh : MonoBehaviour
         enabled = false;
         _refresh = null;
     }
-    private void OnEnable()
-    {
-        GearClient.Updated += OnChanged;
-        InvokeRepeating(nameof(Poll), 3f, 5f);
-    }
-    private void OnDisable()
-    {
-        CancelInvoke(nameof(Poll));
-        GearClient.Updated -= OnChanged;
-    }
+    private void OnEnable() => GearClient.Updated += OnChanged;
+    private void OnDisable() => GearClient.Updated -= OnChanged;
     private void OnChanged() => _refresh?.Invoke();
-    private void Poll() => GearClient.Refresh();
 }

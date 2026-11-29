@@ -1,6 +1,7 @@
 using System.Text.Json;
 using HarmonyLib;
 using Liquidwarp.Lootprint.Server;
+using Microsoft.AspNetCore.Http;
 using NUnit.Framework;
 using SPTarkov.Server.Core.Callbacks;
 using SPTarkov.Server.Core.Controllers;
@@ -10,10 +11,15 @@ using SPTarkov.Server.Core.Helpers.Quest;
 using SPTarkov.Server.Core.Helpers.Server;
 using SPTarkov.Server.Core.Helpers.Traders;
 using SPTarkov.Server.Core.Models.Common;
+using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
+using SPTarkov.Server.Core.Models.Eft.HttpResponse;
 using SPTarkov.Server.Core.Models.Enums;
 using SPTarkov.Server.Core.Models.Spt.Config;
+using SPTarkov.Server.Core.Models.Spt.Servers;
+using SPTarkov.Server.Core.Routers;
 using SPTarkov.Server.Core.Routers.ItemEvents;
+using SPTarkov.Server.Core.Routers.Static;
 using SPTarkov.Server.Core.Servers.Ws;
 using SPTarkov.Server.Core.Services.Commerce;
 using SPTarkov.Server.Core.Services.Locales;
@@ -117,10 +123,47 @@ public sealed class CirculateTests : ServerFixture
     {
         Pmc.Quests!.Add(new() { QId = QuestId, Status = status, StartTime = 0, StatusTimers = [] });
         Pmc.TaskConditionCounters![OldId] = new() { Id = OldId, SourceId = QuestId, Type = "SellItemToTrader", Value = sales };
-        Award(_models[0], Magazine);
-        Service.Observe(Session, refreshQuest: true);
-        Assert.That(Pmc.TaskConditionCounters.GetValueOrDefault(CounterId)?.Value, Is.EqualTo(expectedCounter));
+        Award(_models[0]);
+        Items.Add(NewItem(Magazine, Inventory.Stash!.Value, "hideout"));
+        var returned = await ReadProfileList();
+        Assert.That(returned.TaskConditionCounters!.GetValueOrDefault(CounterId)?.Value, Is.EqualTo(expectedCounter));
+        Assert.That(returned.Quests!.Single().Status, Is.EqualTo(status));
+        Assert.That(UnlockLedger.Read(Profile).Templates, Does.Contain(Magazine));
         Assert.That((await Service.Read(Session, true, default)).CirculateProgress, Is.EqualTo(expectedCounter ?? 50));
-        Assert.That(Pmc.Quests.Single().Status, Is.EqualTo(status));
+    }
+
+    private async Task<PmcData> ReadProfileList(Action? beforeStockAction = null)
+    {
+        var controller = new ProfileController(TestLog.For<ProfileController>(), Saves, null!, null!, null!, Profiles);
+        var callbacks = new ProfileCallbacks(Http, new(), controller, Profiles);
+        var stock = new ProfileStaticRouter(callbacks, Json);
+        if (beforeStockAction != null) stock.OnBeforeAction += (_, _) => beforeStockAction();
+        // A later Lootprint route returning a string would erase SPT's streamed response.
+        var router = new HttpRouter([stock, new CatalogueRouter(Json, Http, Service)], []);
+        var request = new DefaultHttpContext().Request;
+        request.Path = "/client/game/profile/list";
+        var response = await router.GetResponseObjectAsync(request, Session, null);
+        Assert.That(response, Is.TypeOf<StreamedJsonBody>());
+        var body = (GetBodyResponseData<List<PmcData>>)((StreamedJsonBody)response!).Payload!;
+        return body.Data![0];
+    }
+
+    [Test]
+    public async Task ProfileListWaitsForInventoryAndStillLoadsAfterDiscoveryFails()
+    {
+        new UnlockLedger { SchemaVersion = 99 }.Write(Profile);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gate = Service.Gate(Session);
+        await gate.WaitAsync();
+        Task<PmcData> pending;
+        try
+        {
+            pending = Task.Run(() => ReadProfileList(entered.SetResult));
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.That(pending.Wait(TimeSpan.FromMilliseconds(100)), Is.False);
+        }
+        finally { gate.Release(); }
+        Assert.That((await pending.WaitAsync(TimeSpan.FromSeconds(5))).Id, Is.EqualTo(Session));
+        Assert.That(gate.CurrentCount, Is.EqualTo(1));
     }
 }

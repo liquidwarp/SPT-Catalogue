@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using HarmonyLib;
 using Liquidwarp.Lootprint.Server;
@@ -23,6 +24,53 @@ public sealed class IntegrationTests : ServerFixture
     }
 
     [Test]
+    public async Task HistoricalUnlockSurvivesAStockSaveWithoutLootprint()
+    {
+        Profile.CharacterData!.ScavData = new() { Info = new() };
+        var optic = NewItem(Optic, Inventory.Stash!.Value, "hideout");
+        var ammo = NewItem(Ammo, Inventory.Stash.Value, "hideout") with { Upd = new() { StackObjectsCount = 20 } };
+        Items.AddRange([optic, ammo]);
+        var earned = await ReadCatalogue();
+        Assert.That(earned.Templates, Is.EqualTo(new[] { Optic }));
+        var grant = await Issue(1, (Optic, 1));
+        Assert.That(grant.Warnings, Is.Empty);
+        var issuedId = grant.ProfileChanges[Session].Items!.NewItems!.Single().Id.ToString();
+        var cleanup = new { Action = GearProtocol.Discard, sequence = 1, requestId = Guid.NewGuid().ToString("N") };
+        Assert.That((await Send(Callbacks(new SpawnRouter(Service)), cleanup)).Warnings, Is.Empty);
+        Assert.That(Items.Any(i => i.Template == Optic), Is.False);
+
+        var start = new ProcessStartInfo("dotnet")
+        {
+            WorkingDirectory = Environment.CurrentDirectory, UseShellExecute = false, RedirectStandardError = true,
+            ArgumentList = { typeof(StockProfileSave).Assembly.Location, "--stock-save", Session.ToString(), ammo.Id.ToString() }
+        };
+        using var stock = Process.Start(start)!;
+        var errors = await stock.StandardError.ReadToEndAsync();
+        await stock.WaitForExitAsync();
+        Assert.That(stock.ExitCode, Is.Zero, errors);
+
+        Profile = Json.DeserializeFromFile<SptProfile>($"user/profiles/{Session}.json")!;
+        Saves.DeleteProfileById(Session);
+        Saves.AddProfile(Profile);
+        await LoadGear();
+        Assert.That(Items.Single(i => i.Id == ammo.Id).Upd!.StackObjectsCount, Is.EqualTo(19));
+        Assert.That(Items.Any(i => i.Template == Optic), Is.False);
+        var restored = await ReadCatalogue();
+        Assert.That(restored.Templates, Is.EqualTo(earned.Templates));
+        Assert.That(restored.Revision, Is.EqualTo(earned.Revision));
+        Assert.That(restored.Receipt.RootIds, Is.EqualTo(new[] { issuedId }));
+        var discard = (await Service.Read(Session, false, default)).Discard!;
+        Assert.That(discard.Sequence, Is.EqualTo(cleanup.sequence));
+        Assert.That(discard.RequestId, Is.EqualTo(cleanup.requestId));
+        Assert.That(discard.RootIds, Is.EquivalentTo(new[] { optic.Id.ToString(), issuedId }));
+        var replay = await Issue(1, (Optic, 1));
+        Assert.That(replay.Warnings, Is.Empty);
+        Assert.That(replay.ProfileChanges[Session].Items!.NewItems, Is.Empty);
+        Assert.That((await Issue(2, (Optic, 1))).Warnings, Is.Empty);
+        Assert.That(Items.Count(i => i.Template == Optic), Is.EqualTo(1));
+    }
+
+    [Test]
     public async Task ConditionalCatalogueDiscoversNewGearAndOmitsTemplateListsForAKnownRevision()
     {
         Award(Magazine);
@@ -38,6 +86,15 @@ public sealed class IntegrationTests : ServerFixture
 
         var rifle = NewItem(Rifle, Inventory.Stash!.Value, "hideout");
         Items.AddRange([rifle, NewItem(Optic, rifle.Id, "mod_scope")]);
+        var router = new CatalogueRouter(Json, Http, Service);
+        var response = await router.HandleStaticAsync(GearProtocol.Receipt, null, Session, "");
+        using var receiptReply = JsonDocument.Parse((string)response);
+        var receipts = receiptReply.RootElement.GetProperty("data").Deserialize<Catalogue>()!;
+        Assert.That(receipts.Revision, Is.EqualTo(first.Revision));
+        Assert.That(receipts.Receipt.RootIds, Is.EqualTo(same.Receipt.RootIds));
+        Assert.That(receipts.Discard, Is.Not.Null);
+        Assert.That(UnlockLedger.Read(Profile).Templates, Does.Not.Contain(Rifle));
+
         var changed = await ReadCatalogue(first.Revision);
         Assert.That(changed.Revision, Is.EqualTo(first.Revision + 1));
         Assert.That(changed.Templates, Does.Contain(Optic));

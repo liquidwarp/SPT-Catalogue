@@ -123,8 +123,17 @@ public static class EquipCalls
 {
     public static int Simulations;
     public static int Applications;
+    public static int ShortageChecks;
+    public static int WeaponAssemblies;
     public static void CountSimulation() { Simulations++; }
     public static bool CaptureApply() { Applications++; return false; }
+    public static void CountShortages() { ShortageChecks++; }
+    public static bool CaptureAssembly(ref System.Threading.Tasks.Task __result)
+    {
+        WeaponAssemblies++;
+        __result = System.Threading.Tasks.Task.CompletedTask;
+        return false;
+    }
 }
 '@
     $null = $harmony.CreateClassProcessor($client.GetType('Liquidwarp.Lootprint.Client.EquipmentPresets')).Patch()
@@ -203,7 +212,8 @@ public static class EquipCalls
     Apply-Loadout $away
     $previewRows = $client.GetType('Liquidwarp.Lootprint.Client.PreviewRows')
     $previews = $previewRows.GetField('ByTemplate', $static).GetValue($null)
-    $include = $previewRows.GetMethod('Include', $static)
+    $equipmentRows = $previewRows.GetMethod('Equipment', $static)
+    $missingMods = $previewRows.GetMethod('MissingMods', $static)
     $null = $unlocked.Add($launcher.StringTemplateId)
     $previews[$launcher.StringTemplateId] = [Launcher]::new((New-ItemId), $launcherTpl)
     $previews[$copy.StringTemplateId] = $target
@@ -211,8 +221,13 @@ public static class EquipCalls
         $filter = [ItemFilter]::new()
         $filter.Filter = [EFT.MongoID[]]@($item.TemplateId)
         $pickerSlot = [Slot]::new('fixture', [ItemFilter[]]@($filter), $false, 'Merge')
-        $rows = @($include.Invoke($null, [object[]]@([Item[]]@($item), $pickerSlot, $stash, $false, ($item -eq $copy))))
-        if ($rows.Count -ne 1 -or $rows[0] -ne $item) { throw 'A chambered stash copy should cover the catalogue choice.' }
+        $offered = [Item[]]@($item)
+        if ($item -eq $copy) {
+            $rows = @($equipmentRows.Invoke($null, [object[]]@($offered, $pickerSlot, $stash)))
+            if ($rows.Count -ne 1 -or $rows[0] -ne $copy) { throw 'The chambered rifle should cover the equipment picker choice.' }
+        } elseif (@($missingMods.Invoke($null, [object[]]@($offered, $pickerSlot, $stash, $false))).Count) {
+            throw 'The chambered launcher should cover the live Modding choice.'
+        }
     }
     Write-Output 'PASS  Equipment and live Modding recognize a chambered rifle and launcher as their empty-chamber catalogue builds.'
     function New-PackedRig($runs) {
@@ -309,12 +324,16 @@ public static class EquipCalls
     $edit = [Runtime.CompilerServices.RuntimeHelpers]::GetUninitializedObject($editType)
     $edit.InventoryController = $controller
     $editType.BaseType.GetField('Item', $fields).SetValue($edit, $editPlan)
+    $assemble = $client.GetType('Liquidwarp.Lootprint.Client.BuildAssembly')
+    if (!$assemble.GetMethod('Prefix', $static).Invoke($null, [object[]]@($edit, $null))) {
+        throw 'An unlocked plan without a selected weapon body must reach the native body picker.'
+    }
     $editType.GetField('_itemBody', $fields).SetValue($edit, $editBody)
     $manipulation = [Runtime.CompilerServices.RuntimeHelpers]::GetUninitializedObject([EditBuildManipulation])
     $editType.GetField('_useAllManipulation', $fields).SetValue($edit, $manipulation)
     foreach ($tpl in $mountTpl, $opticTpl) { $null = $unlocked.Add([string]$tpl._id) }
     $null = $harmony.CreateClassProcessor($client.GetType('Liquidwarp.Lootprint.Client.MissingBuildItemsPatch')).Patch()
-    $planner = $client.GetType('Liquidwarp.Lootprint.Client.BuildAssembly').GetMethod('Missing', $static)
+    $planner = $assemble.GetMethod('Missing', $static)
     function Assert-EditBuildOptics([int]$expected) {
         $manipulation._playerItems = @($inventory.GetPlayerItems([EPlayerItems]::Stash) | Where-Object { $edit.IsAcceptableItem($_) })
         $missing = $edit.GetMissingBuildItems([WeaponAssembler]::GetInstalledMods($editBody))
@@ -329,6 +348,13 @@ public static class EquipCalls
         if ($requested -ne $expected) { throw "Edit Build requested $requested optics. Expected $expected." }
     }
     Assert-EditBuildOptics 0
+    $null = $harmony.CreateClassProcessor($planner.DeclaringType).Patch()
+    $null = $harmony.Patch($planner, [HarmonyLib.HarmonyMethod]::new([EquipCalls].GetMethod('CountShortages')))
+    $null = $harmony.Patch($editType.GetMethod('PerformAssemble'), [HarmonyLib.HarmonyMethod]::new([EquipCalls].GetMethod('CaptureAssembly')))
+    $edit.TryToAssembleBuild()
+    if ([EquipCalls]::ShortageChecks -ne 1 -or [EquipCalls]::WeaponAssemblies -ne 1) {
+        throw 'Assembling an owned build must check its physical supplies once and continue into the native assembler.'
+    }
     $editPlan.Slots[1].Add([Mod]::new((New-ItemId), $opticTpl))
     Assert-EditBuildOptics 1
     $null = $editPlan.Slots[1].RemoveItemWithoutRestrictions()

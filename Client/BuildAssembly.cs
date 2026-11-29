@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -8,29 +9,18 @@ using HarmonyLib;
 
 namespace Liquidwarp.Lootprint.Client;
 
-[HarmonyPatch(typeof(EditBuildScreen), nameof(EditBuildScreen.Show), typeof(Item), typeof(Item), typeof(InventoryController), typeof(IEftSession))]
-internal static class BuildScreenPatch
-{
-    private static void Postfix(EditBuildScreen __instance, InventoryController inventoryController)
-    {
-        if (!GearClient.OutOfRaid) return;
-        SelectorRefresh.Watch(__instance.gameObject, __instance.CheckForVitalParts);
-        GearClient.Enter(inventoryController);
-    }
-}
-
 [HarmonyPatch(typeof(EditBuildScreen), nameof(EditBuildScreen.TryToAssembleBuild))]
 internal static class BuildAssembly
 {
-    internal static readonly AccessTools.FieldRef<EditBuildScreen, Item> Target =
+    private static readonly AccessTools.FieldRef<EditBuildScreen, Item> Target =
         AccessTools.FieldRefAccess<EditBuildScreen, Item>("_itemBody");
-    internal static readonly AccessTools.FieldRef<EditBuildScreen, Item> Plan =
+    private static readonly AccessTools.FieldRef<EditBuildScreen, Item> Plan =
         AccessTools.FieldRefAccess<EditBuildScreen, Item>("Item");
     private static readonly AccessTools.FieldRef<EditBuildScreen, List<Item>> PlayerItems =
         AccessTools.FieldRefAccess<EditBuildScreen, List<Item>>("_playerItems");
-    private static readonly AccessTools.FieldRef<EditBuildScreen, Item[]> AcceptableBodies =
-        AccessTools.FieldRefAccess<EditBuildScreen, Item[]>("_acceptableWeaponBodies");
     private static bool _assembling;
+    // EFT immediately asks for shortages again when the click continues into its native buy/assemble flow.
+    [ThreadStatic] private static (EditBuildScreen Screen, Weapon Body, Weapon Plan, List<SpawnLine> Missing) _nativeClick;
 
     internal static List<SpawnLine> Missing(EditBuildScreen screen, Weapon target)
     {
@@ -78,24 +68,36 @@ internal static class BuildAssembly
         }
     }
 
-    private static bool Prefix(EditBuildScreen __instance, Item[] ____acceptableWeaponBodies, UIParent ___UI)
+    private static bool Prefix(EditBuildScreen __instance, UIParent ___UI)
     {
-        if (!GearClient.OutOfRaid || !(Plan(__instance) is Weapon plan)) return true;
+        _nativeClick = default;
+        if (!GearClient.OutOfRaid || Target(__instance) is not Weapon target || Plan(__instance) is not Weapon plan) return true;
         if (_assembling) return false;
-        var target = Target(__instance) as Weapon;
-        if (target == null && (____acceptableWeaponBodies?.Length > 0 || !GearClient.IsUnlocked(plan)))
-            return true;
-        if (target != null)
+        var missing = Missing(__instance, target);
+        if (missing.Count == 0 || (GearClient.ReadyFor(__instance.InventoryController) && GearClient.CurrentRead.IsCompleted &&
+            !missing.Exists(line => GearClient.Unlocked.Contains(line.TemplateId))))
         {
-            var missing = Missing(__instance, target);
-            if (missing.Count == 0 || (GearClient.Ready && !missing.Exists(line => GearClient.Unlocked.Contains(line.TemplateId))))
-                return true;
+            _nativeClick = (__instance, target, plan, missing);
+            return true;
         }
-        GearClient.Run(Assemble(__instance, target, plan, ___UI.CancellationToken));
+        GearClient.Run(Assemble(__instance, target, plan, missing, ___UI.CancellationToken));
         return false;
     }
 
-    private static async Task Assemble(EditBuildScreen screen, Weapon target, Weapon plan, CancellationToken lifetime)
+    private static void Finalizer() => _nativeClick = default;
+
+    internal static List<SpawnLine> MissingForPreview(EditBuildScreen screen, Weapon target)
+    {
+        if (!ReferenceEquals(_nativeClick.Screen, screen) || !ReferenceEquals(_nativeClick.Body, target) ||
+            !ReferenceEquals(_nativeClick.Plan, Plan(screen)))
+            return Missing(screen, target);
+        var missing = _nativeClick.Missing;
+        _nativeClick = default;
+        return missing;
+    }
+
+    private static async Task Assemble(EditBuildScreen screen, Weapon target, Weapon plan, List<SpawnLine> missing,
+        CancellationToken lifetime)
     {
         _assembling = true;
         try
@@ -106,43 +108,11 @@ internal static class BuildAssembly
                 plan.GetHashSum() == planHash;
 
             var inventory = screen.InventoryController;
-            var ready = await GearClient.EnsureCatalogue(inventory);
+            var catalogue = GearClient.EnsureCatalogue(inventory);
+            bool recheck = !catalogue.IsCompleted;
+            var ready = await catalogue;
             if (!Current()) return;
-            if (target == null)
-            {
-                if (!ready)
-                {
-                    GearClient.Warn("Could not load unlocked gear. Try assembling the preset again.");
-                    return;
-                }
-                if (!GearClient.IsUnlocked(plan)) return;
-                // On SPT 4.1.6, IsAcceptableItem requires a Mod root when no body is selected.
-                // The picker skips loose weapons, so look for an owned body before issuing one.
-                var bodies = new List<Item>();
-                foreach (var item in inventory.Inventory.Stash.GetAllItemsFromCollection())
-                    if (item is Weapon weapon && weapon.TemplateId == plan.TemplateId &&
-                        weapon.PinLockState != EItemPinLockState.Locked && weapon.CurrentAddress is GridItemAddress &&
-                        weapon.Parent.Container.ParentItem.IsContainer)
-                        bodies.Add(weapon);
-                if (bodies.Count > 1)
-                {
-                    AcceptableBodies(screen) = bodies.ToArray();
-                    screen.OpenSelectBodyWindow(true);
-                    return;
-                }
-                if (bodies.Count == 0)
-                {
-                    var roots = await GearClient.One(plan.TemplateId);
-                    if (roots == null || roots.Count != 1 || !Current() || !(roots[0] is Weapon issued)) return;
-                    bodies.Add(issued);
-                    PlayerItems(screen) = new List<Item>(inventory.Inventory.GetPlayerItems(EPlayerItems.Stash));
-                }
-                AcceptableBodies(screen) = bodies.ToArray();
-                target = (Weapon)bodies[0];
-                screen.UpdateItemBody(target);
-            }
-
-            var missing = Missing(screen, target);
+            if (recheck) missing = Missing(screen, target);
             if (missing.Count > 0 && !ready)
             {
                 GearClient.Warn("Could not load unlocked gear. Try assembling the preset again.");
@@ -156,7 +126,10 @@ internal static class BuildAssembly
                 screen.method_15();
             }
             var installed = WeaponAssembler.GetInstalledMods(target);
-            var remaining = screen.GetMissingBuildItems(installed);
+            List<Item> remaining;
+            if (missing.Count == 0) _nativeClick = (screen, target, plan, missing);
+            try { remaining = screen.GetMissingBuildItems(installed); }
+            finally { _nativeClick = default; }
             foreach (var item in remaining)
                 if (GearClient.IsUnlocked(item))
                 {
@@ -174,17 +147,6 @@ internal static class BuildAssembly
     }
 }
 
-[HarmonyPatch(typeof(EditBuildScreen), nameof(EditBuildScreen.CheckForVitalParts))]
-internal static class UnlockedWeaponBodyPatch
-{
-    private static void Postfix(EditBuildScreen __instance, Item[] ____acceptableWeaponBodies, bool ___RefreshingWeapon)
-    {
-        if (!___RefreshingWeapon && BuildAssembly.Target(__instance) == null && ____acceptableWeaponBodies?.Length == 0 &&
-            BuildAssembly.Plan(__instance) is Weapon plan && GearClient.Ready && GearClient.IsUnlocked(plan))
-            __instance.SetItemReadyToAssembleActive(true);
-    }
-}
-
 [HarmonyPatch(typeof(EditBuildScreen), nameof(EditBuildScreen.GetMissingBuildItems))]
 internal static class MissingBuildItemsPatch
 {
@@ -194,7 +156,7 @@ internal static class MissingBuildItemsPatch
         // EFT can count the same physical attachment as installed and available. Correct earned shortages
         // by quantity and preserve the native result (and any other provider's entries) for locked parts.
         var counts = new Dictionary<string, int>();
-        foreach (var line in BuildAssembly.Missing(__instance, target))
+        foreach (var line in BuildAssembly.MissingForPreview(__instance, target))
             if (GearClient.Unlocked.Contains(line.TemplateId)) counts[line.TemplateId] = line.Quantity;
         if (counts.Count == 0 && !__result.Exists(GearClient.IsUnlocked)) return;
         var missing = new List<Item>(__result.Count);

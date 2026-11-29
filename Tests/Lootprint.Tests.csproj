@@ -4,6 +4,8 @@
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
         <IsTestProject>true</IsTestProject>
+        <!-- The persistence test launches the test executable as a stock SPT save process. -->
+        <GenerateProgramFile>false</GenerateProgramFile>
         <GenerateDependencyFile>true</GenerateDependencyFile>
     </PropertyGroup>
     <ItemGroup>
@@ -13,8 +15,11 @@
         <PackageReference Include="NUnit" Version="4.3.2" />
         <PackageReference Include="NUnit3TestAdapter" Version="5.0.0" />
     </ItemGroup>
-    <!-- Use the same extension-data-enabled model assembly that the installed server loads. -->
-    <Target Name="UseInstalledModel" AfterTargets="Build">
-        <Copy SourceFiles="$(SPTPath)\SPT_Runtime\SPTarkov.Server.Core.dll" DestinationFolder="$(TargetDir)" />
+    <!-- Run the stock save and its model converters with matching installed SPT assemblies. -->
+    <Target Name="UseInstalledServerAssemblies" AfterTargets="Build">
+        <ItemGroup>
+            <StockAssembly Include="SPTarkov.Server.Core;SPTarkov.Common;SPTarkov.DI;SPTarkov.Reflection" />
+        </ItemGroup>
+        <Copy SourceFiles="@(StockAssembly->'$(SPTPath)\SPT_Runtime\%(Identity).dll')" DestinationFolder="$(TargetDir)" />
     </Target>
 </Project>

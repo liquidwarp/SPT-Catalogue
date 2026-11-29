@@ -5,30 +5,14 @@ using EFT.InventoryLogic;
 using EFT.Trading;
 using EFT.UI;
 using EFT.UI.DragAndDrop;
-using EFT.UI.Ragfair;
 using HarmonyLib;
 
 namespace Liquidwarp.Lootprint.Client;
-
-[HarmonyPatch(typeof(RagfairScreen), nameof(RagfairScreen.PerformPurchaseCallback))]
-internal static class FleaPurchasePatch
-{
-    private static void Postfix(CommoditiesToPurchase newPurchases)
-    {
-        foreach (var purchase in newPurchases)
-        {
-            if (!GearClient.AcquisitionMayUnlock(purchase.Exchangeable.Item)) continue;
-            _ = GearClient.RefreshAfterAcquisition();
-            return;
-        }
-    }
-}
 
 [HarmonyPatch(typeof(TraderDealScreen), nameof(TraderDealScreen.Show))]
 internal sealed class TraderPurchases
 {
     private const string FenceId = "579dc571d53a0658a154fbec";
-    private const string Label = "Unlocked";
     private static TraderPurchases _current;
     private static readonly AccessTools.FieldRef<TraderDealScreen, Trader> ScreenTrader =
         AccessTools.FieldRefAccess<TraderDealScreen, Trader>("_trader");
@@ -37,22 +21,17 @@ internal sealed class TraderPurchases
     internal static Trader CurrentTrader => _current?.Trader;
     private readonly TraderDealScreen _screen;
     private Trader Trader => ScreenTrader(_screen);
-    private readonly ItemUiContext _ui;
     private Task _catalogueRead;
     private SelectorRefresh _watcher;
 
-    private TraderPurchases(TraderDealScreen screen, ItemUiContext ui)
-    {
-        _screen = screen;
-        _ui = ui;
-    }
+    private TraderPurchases(TraderDealScreen screen) => _screen = screen;
 
     // Set the sale scope before EFT binds its first quote, including at Fence.
-    private static void Prefix(TraderDealScreen __instance, ItemUiContext itemUiContext, UIParent ___UI)
+    private static void Prefix(TraderDealScreen __instance, UIParent ___UI)
     {
         _current?.Close();
         if (!GearClient.OutOfRaid) return;
-        _current = new TraderPurchases(__instance, itemUiContext);
+        _current = new TraderPurchases(__instance);
         ___UI.AddDisposable(_current.Close);
     }
 
@@ -74,6 +53,11 @@ internal sealed class TraderPurchases
 
     private bool CanBuy(Item item) => item != null && _catalogueRead.IsCompleted && !Unlocked(item);
 
+    internal static void WaitForAcquisition(Task read)
+    {
+        if (_current?._catalogueRead != null) _current.WatchRead(read);
+    }
+
     private void WatchRead(Task read)
     {
         _catalogueRead = read;
@@ -91,34 +75,12 @@ internal sealed class TraderPurchases
     [HarmonyPatch(typeof(Assortment), nameof(Assortment.Purchase))]
     private static class Purchase
     {
-        private static bool Prefix(Assortment __instance, ref Task<IResult> __result, out bool __state)
+        private static bool Prefix(Assortment __instance, ref Task<IResult> __result)
         {
-            var item = __instance.SelectedItem;
-            if (BuyTab is { } shop && ReferenceEquals(__instance, shop.Trader.CurrentAssortment) && !shop.CanBuy(item))
-            {
-                __state = false;
-                __result = Task.FromResult<IResult>(new FailedResult("This offer is unavailable."));
-                return false;
-            }
-            // EFT can clear SelectedItem as soon as the last unit in stock is ordered.
-            __state = GearSales.ContainsGear(item);
-            return true;
-        }
-
-        private static void Postfix(bool __state, ref Task<IResult> __result)
-        {
-            if (__state) __result = AfterPurchase(__result);
-        }
-
-        private static async Task<IResult> AfterPurchase(Task<IResult> purchase)
-        {
-            var result = await purchase;
-            if (result.Succeed)
-            {
-                var read = GearClient.RefreshAfterAcquisition();
-                if (_current?._catalogueRead != null) _current.WatchRead(read);
-            }
-            return result;
+            if (BuyTab is not { } shop || !ReferenceEquals(__instance, shop.Trader.CurrentAssortment) ||
+                shop.CanBuy(__instance.SelectedItem)) return true;
+            __result = Task.FromResult<IResult>(new FailedResult("This offer is unavailable."));
+            return false;
         }
     }
 
@@ -129,38 +91,30 @@ internal sealed class TraderPurchases
         if (_watcher == null) return;
         _screen.OnTradingModeChanged -= ModeChanged;
         _watcher.StopWatching();
-        Repaint(closing: true);
+        Repaint();
     }
 
     private void ModeChanged(ETradeMode mode) => Refresh();
 
     private void Refresh()
     {
-        var assortment = Trader.CurrentAssortment;
-        if (assortment == null) return;
-        if (BuyTab == this && Unlocked(assortment.SelectedItem)) assortment.SelectItem(null);
-        Repaint(closing: false);
+        if (Trader.CurrentAssortment == null) return;
+        Repaint();
         if (_screen.TradeMode == ETradeMode.Sale)
             foreach (var row in _screen._stashGridView.GridItemViews)
                 if (row is TradingPlayerItemView view && view.Item != null) view.UpdateScheme();
         _screen.UpdateDealButton();
     }
 
-    private void Repaint(bool closing)
+    private void Repaint()
     {
-        var buying = !closing && BuyTab == this;
+        var buying = BuyTab == this;
         foreach (var row in _screen._traderGridView.GridItemViews)
         {
             if (!(row is TradingItemView view) || view.Item == null) continue;
-            bool wasMarked = view._price.text == Label && view._price.gameObject.activeSelf;
+            bool wasMarked = view._price.text == GearClient.UnlockedLabel && view._price.gameObject.activeSelf;
             if (wasMarked == (buying && Unlocked(view.Item))) continue;
             view.UpdateScheme();
-            if (view.ItemContext != null && ReferenceEquals(view.ItemContext, _ui.CurrentItemContext) &&
-                (_ui.PriceTooltip.Displayed || _ui.Tooltip.Displayed))
-            {
-                view.HideTooltip();
-                if (!closing) view.ShowTooltip();
-            }
         }
     }
 
@@ -176,33 +130,8 @@ internal sealed class TraderPurchases
             if (!Marked(__instance, ____traderAssortment)) return;
             __instance._currency.gameObject.SetActive(false);
             __instance._schemeIcon.gameObject.SetActive(false);
-            __instance._price.text = Label;
+            __instance._price.text = GearClient.UnlockedLabel;
             __instance._price.gameObject.SetActive(true);
-        }
-    }
-
-    [HarmonyPatch(typeof(TradingItemView), nameof(TradingItemView.ShowTooltip))]
-    private static class Hover
-    {
-        private static void Postfix(TradingItemView __instance, Assortment ____traderAssortment)
-        {
-            if (!Marked(__instance, ____traderAssortment)) return;
-            var tooltip = _current._ui.PriceTooltip;
-            if (!tooltip.Displayed) return;
-            // The native hover supplies the item name and lets other mods add their item details.
-            tooltip._currencyIcon.gameObject.SetActive(false);
-            tooltip._price.color = tooltip._priceColor;
-            tooltip._price.text = __instance.Item is Mod ? "Free in Modding" : "Free from inventory";
-        }
-    }
-
-    [HarmonyPatch(typeof(Assortment), nameof(Assortment.SelectItem))]
-    private static class Select
-    {
-        private static void Prefix(Assortment __instance, ref Item item)
-        {
-            if (BuyTab is { } shop && ReferenceEquals(__instance, shop.Trader.CurrentAssortment) && Unlocked(item))
-                item = null; // Native deselection clears the old requirements and disables Deal.
         }
     }
 

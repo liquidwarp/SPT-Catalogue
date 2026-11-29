@@ -4,7 +4,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using EFT;
 using EFT.Builds;
-using EFT.HealthSystem;
 using EFT.InventoryLogic;
 using EFT.UI;
 using EFT.UI.Builds;
@@ -19,50 +18,43 @@ internal static class EquipmentPresets
         AccessTools.FieldRefAccess<EquipmentBuildsScreen, EquipmentBuild>("_currentBuild");
     private static bool _equipping;
 
-    [HarmonyPatch(typeof(EquipmentBuildsScreen), nameof(EquipmentBuildsScreen.Show),
-        typeof(IEftSession), typeof(BackEndInventoryController), typeof(IHealthController), typeof(InventoryEquipment))]
-    private static class Open
-    {
-        private static readonly AccessTools.FieldRef<EquipmentBuildsScreen, EquipmentBuildItemContext<InventoryEquipment>> Context =
-            AccessTools.FieldRefAccess<EquipmentBuildsScreen, EquipmentBuildItemContext<InventoryEquipment>>("_equipmentContext");
-
-        private static void Prefix(BackEndInventoryController inventoryController) => GearClient.Enter(inventoryController);
-
-        private static void Postfix(EquipmentBuildsScreen __instance, BackEndInventoryController inventoryController,
-            TabGroup ____equipmentTabs, UIParent ___UI)
-        {
-            if (!GearClient.OutOfRaid) return;
-            void Refresh()
-            {
-                if (__instance == null || !__instance.isActiveAndEnabled || !GearClient.ReadyFor(inventoryController)) return;
-                var build = CurrentBuild(__instance);
-                var context = Context(__instance);
-                if (build == null || build.BuildType == EEquipmentBuildType.Storage || !__instance._equipButton.Interactable ||
-                    context == null || context._missingItems.Count == 0) return;
-
-                foreach (var item in build.Equipment.GetAllItems())
-                {
-                    if (!context._missingItems.ContainsKey(item.Id) || !GearClient.IsUnlocked(item)) continue;
-                    var containersSelected = ____equipmentTabs._selectedTab == __instance._containersTab;
-                    __instance.SetCurrentBuild(build);
-                    if (containersSelected) ____equipmentTabs.SelectionChangedHandler(__instance._containersTab, true);
-                    break;
-                }
-            }
-
-            GearClient.Updated += Refresh;
-            ___UI.AddDisposable(() => GearClient.Updated -= Refresh);
-        }
-    }
-
     [HarmonyPatch(typeof(EquipmentBuildsScreen), nameof(EquipmentBuildsScreen.UpdatePreview))]
     private static class Preview
     {
-        private static void Prefix(EquipmentBuildsScreen __instance, EquipmentBuild ____currentBuild,
-            BackEndInventoryController ____realInventoryController, ref IEnumerable<Item> notFoundItems)
+        private static readonly HashSet<UIParent> Bound = new();
+
+        private static void Bind(EquipmentBuildsScreen screen, BackEndInventoryController inventory, TabGroup tabs, UIParent lifetime)
         {
+            // A synchronous reply is already available to this preview. Subscribe after entering
+            // so that initial read cannot call SetCurrentBuild from inside UpdatePreview.
+            GearClient.Enter(inventory);
+            void Refresh()
+            {
+                if (screen == null || !screen.isActiveAndEnabled || !GearClient.ReadyFor(inventory)) return;
+                // EFT keeps input blocked through the final sorting-table move and screen close.
+                if (!screen.CanvasGroup.blocksRaycasts) return;
+                var build = CurrentBuild(screen);
+                if (build == null || build.BuildType == EEquipmentBuildType.Storage) return;
+                var containersSelected = tabs._selectedTab == screen._containersTab;
+                screen.SetCurrentBuild(build);
+                if (containersSelected) tabs.SelectionChangedHandler(screen._containersTab, true);
+            }
+            GearClient.Updated += Refresh;
+            lifetime.AddDisposable(() =>
+            {
+                GearClient.Updated -= Refresh;
+                Bound.Remove(lifetime);
+            });
+        }
+
+        private static void Prefix(EquipmentBuildsScreen __instance, EquipmentBuild ____currentBuild,
+            BackEndInventoryController ____realInventoryController, ref IEnumerable<Item> notFoundItems,
+            TabGroup ____equipmentTabs, UIParent ___UI)
+        {
+            if (____currentBuild.BuildType == EEquipmentBuildType.Storage || !GearClient.OutOfRaid) return;
+            if (Bound.Add(___UI)) Bind(__instance, ____realInventoryController, ____equipmentTabs, ___UI);
             // SetCurrentBuild has already set the Equip icon and disabled the button on simulation errors.
-            if (____currentBuild.BuildType == EEquipmentBuildType.Storage || !GearClient.ReadyFor(____realInventoryController) ||
+            if (!GearClient.ReadyFor(____realInventoryController) ||
                 !__instance._equipButton.Interactable || notFoundItems is ICollection<Item> { Count: 0 }) return;
 
             var remaining = new List<Item>();

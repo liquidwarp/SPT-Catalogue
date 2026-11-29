@@ -85,9 +85,15 @@ public sealed class GearService(ProfileHelper profiles, GearDefinitions gear, In
     public void Observe(MongoId id, bool refreshQuest = false)
     {
         var profile = profiles.GetFullProfile(id);
-        if (profile?.CharacterData?.PmcData is not { Inventory.Items: not null } pmc) return;
-        var original = ReadLedger(id, profile);
-        StoreLedger(id, profile, original, original.Discover(Discovery.Owned(pmc.Inventory), gear), refreshQuest: refreshQuest);
+        if (profile?.CharacterData?.PmcData?.Inventory?.Items != null)
+            DiscoverOwned(id, profile, ReadLedger(id, profile), refreshQuest);
+    }
+
+    private UnlockLedger DiscoverOwned(MongoId id, SptProfile profile, UnlockLedger previous, bool refreshQuest = false)
+    {
+        var updated = previous.Discover(Discovery.Owned(profile.CharacterData?.PmcData?.Inventory), gear);
+        StoreLedger(id, profile, previous, updated, refreshQuest: refreshQuest);
+        return updated;
     }
 
     public ValueTask<Catalogue> Read(MongoId id, bool reconcile, CancellationToken ct) =>
@@ -100,21 +106,23 @@ public sealed class GearService(ProfileHelper profiles, GearDefinitions gear, In
         try
         {
             if (_pendingSaves.ContainsKey(id)) await SaveGrant(id);
-            // An open selector also notices direct stash grants made outside the inventory queue.
-            Observe(id);
             var profile = profiles.GetFullProfile(id);
             var state = ReadLedger(id, profile);
-            if (reconcile && !knownRevision.HasValue)
+            if (!reconcile)
+                return new Catalogue { Revision = state.Revision, Receipt = state.Receipt, Discard = state.Discard };
+
+            // Catalogue reads also discover direct stash grants made outside the inventory queue.
+            state = DiscoverOwned(id, profile, state);
+            if (!knownRevision.HasValue)
             {
                 var updated = state.ReconcileWeaponParts(gear);
                 StoreLedger(id, profile, state, updated);
                 state = updated;
             }
             var catalogue = new Catalogue { Revision = state.Revision, Receipt = state.Receipt };
-            if (!reconcile) catalogue.Discard = state.Discard;
-            if (reconcile && profile.CharacterData?.PmcData is { } pmc)
+            if (profile.CharacterData?.PmcData is { } pmc)
                 catalogue.CirculateProgress = circulate.Progress(pmc, state);
-            if (!reconcile || knownRevision == catalogue.Revision) return catalogue;
+            if (knownRevision == catalogue.Revision) return catalogue;
             if (profile.CharacterData?.PmcData?.Encyclopedia is { } encyclopedia)
                 catalogue.Examined = encyclopedia.Keys.Select(t => t.ToString()).Where(state.Templates.Contains).ToArray();
             catalogue.Templates = state.Templates.Where(t => MongoId.IsValidMongoId(t) && gear.CanIssue(t))

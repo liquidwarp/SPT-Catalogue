@@ -12,19 +12,19 @@ Use EFT’s equipment picker, modding, builds and presets views to create free c
 | --- | --- |
 | Inventory and loot tiles | A gold **NU** tab midway down the left edge marks gear you can still unlock, including in PMC and Scav raids. Hover it for **This item or one of its attachments is not yet unlocked!** Fitted parts count, including nested optics and removable armor plates. Gear packed inside a backpack or rig has its own tile. |
 | Main stash | Click the trash-can tab directly below Lock on the lower-left edge of the stash grid to **Discard unlocked gear**. It asks for confirmation, then removes gear you can spawn again. It also checks gear stored inside cases, rigs and backpacks. A chambered round goes with a discarded weapon. A loaded magazine, locked attachment or other non-replaceable content keeps its parent. |
-| Equipment slot | Select a row tagged **Unlocked** to create and equip a compatible item. Weapons use their standard build. |
-| Modding | Fit an owned part or choose **Unlocked** to create a copy. On weapons, armor, and other gear, swapping parts sends a loaded magazine to the stash with its rounds. Other replaced parts, including empty magazines, are discarded with their contents. Remove a part first to keep it. Hover over a blocked part to see the conflict. |
-| Edit Build | Assemble a weapon preset using owned parts and free copies of missing unlocked parts, including the weapon body. EFT needs stash space for all removed parts before Lootprint discards the unused ones. Loaded magazines are kept/ Remove a part yourself before assembling if you want to keep it. EFT offers to buy any remaining locked parts. |
+| Equipment slot | Select a row tagged **Unlckd** to create and equip a compatible item. Weapons use their standard build. |
+| Modding | Fit an owned part or choose **Unlckd** to create a copy. On weapons, armor, and other gear, swapping parts sends a loaded magazine to the stash with its rounds. Other replaced parts, including empty magazines, are discarded with their contents. Remove a part first to keep it. Hover over a blocked part to see the conflict. |
+| Edit Build | Open an owned weapon and assemble a preset with your parts and free copies of missing unlocked parts. If you need a weapon, get its **Unlckd** copy from the equipment picker first. EFT stows unused parts and offers to buy any remaining locked shortages. |
 | Weapon context menu | Right-click an owned weapon and choose **Spawn spare magazines** to add empty copies of its fitted magazine to your main stash. A 1×1 magazine gives **3** spares, a 1×2 or 1×3 gives **2**, and every other shape gives **1**. A notification confirms how many arrived. |
 | Equipment presets | Equip reuses matching builds, down to the attachments, plates, and packed contents. Other builds stay intact. Missing unlocked gear is supplied automatically, and EFT offers to buy the remaining shortages. |
 | Trader loyalty | Reach higher loyalty levels with stock and modded traders by meeting their PMC level and standing requirements, even with zero money traded. Trader access quests and offer prices still apply. |
-| Trader Buy tab (except Fence) | Pay the usual price or barter cost for gear you haven’t unlocked. Once you can make a free copy, the offer shows **Unlocked** and the trader disables the deal. You can still use unlocked gear as payment for other items. |
+| Trader Buy tab (except Fence) | Pay the usual price or barter cost for gear you haven’t unlocked. You can select and inspect an **Unlckd** offer. **Deal** stays disabled while that offer is selected. Unlocked gear can still serve as payment for other items. |
 | PMC trader sales and flea listings | The client blocks selling gear you can spawn, including gear fitted to or packed inside another item. This applies to Fence and flea listings as well. Ammo, medicine and barter goods follow the usual sale rules. |
 | Post-raid Scav Sell All | Sell your remaining Scav loadout to Fence at the normal price. Gear you transfer to your PMC follows the PMC sale rules. |
 
 Stash cleanup respects EFT item locks. If a rig holds a loaded magazine, an empty unlocked magazine and an unlocked pistol, the rig and loaded magazine stay. The empty magazine and pistol are discarded. The notification reads **Discarded 2 items, skipped 2**. A whole build discarded together counts as one item. Equipped gear and the sorting table are outside the search.
 
-The equipment picker hides the **Unlocked** option when the item already in that slot matches the catalogue build. An equipped headset hides its duplicate. A helmet with a fitted face shield still leaves the bare helmet available unless the picker offers a matching stash copy. In both the equipment picker and live Modding, an offered stash copy with matching parts and contents also hides the **Unlocked** option.
+The equipment picker hides the **Unlckd** option when the item already in that slot matches the catalogue build. An equipped headset hides its duplicate. A helmet with a fitted face shield still leaves the bare helmet available unless the picker offers a matching stash copy. In both the equipment picker and live Modding, an offered stash copy with matching parts and contents also hides the **Unlckd** option.
 
 If an inventory update removes an item while its Modding dropdown is open, the old row shows **This item is no longer available.** Reopen the dropdown to see the current choices.
 
@@ -36,11 +36,11 @@ For Ragman’s **Circulate** quest, unlock **50 different backpack or tactical r
 
 Weapons use their published default build when one is available and usable. Otherwise the mod chooses the complete offer from a trader other than Fence with the fewest fitted parts, then the lowest loyalty level. A weapon with no complete offer can be issued bare if it already has every vital part. Earning a weapon also earns its standard parts, including on existing profiles. A receiver the catalogue cannot issue keeps its **NU** tab even after you earn it.
 
-In Edit Build, **Unlocked** marks parts that Assemble can supply for free. Choo² Trader Modding’s **Quick Buy Items** makes a paid trader purchase. With WeaponBuilderSearch, newly earned parts appear the next time the slot list opens after a catalogue refresh.
+In Edit Build, **Unlckd** marks parts that Assemble can supply for free. Choo² Trader Modding’s **Quick Buy Items** makes a paid trader purchase. With WeaponBuilderSearch, newly earned parts appear the next time the slot list opens after a catalogue refresh.
 
 Modding and Edit Build are available from the stash before you construct the Workbench, including the Edit Build button on the bottom menu.
 
-The catalogue picks up gear in your PMC’s equipment and stash, including Scav loot you transfer, collected crafts, and purchases from Fence or the flea. After a flea purchase, **NU** clears from matching offers as soon as the catalogue confirms the item and its eligible fitted parts are unlocked. You can stay on the flea screen. A customized weapon unlocks its standard factory parts alongside the parts you recovered.
+The catalogue picks up gear in your PMC’s equipment and stash, including Scav loot you transfer, collected crafts, and purchases from Fence or the flea. After a flea purchase, **NU** clears from matching offers as soon as the catalogue confirms the item and its eligible fitted parts are unlocked. You can stay on the flea screen. A customized weapon unlocks its standard factory parts alongside the parts you recovered. If another mod changes the stash only on the server while a menu is open, reopen the equipment picker, editor or trader to refresh those unlocks.
 
 Each spawn request needs room in the main stash for the whole batch.
 
@@ -55,7 +55,7 @@ Open **F12 → Lootprint** on the player client. All five switches start **on**.
 | Turn this switch off | What changes |
 | --- | --- |
 | Show stash discard button | Hides **Discard unlocked gear** in the main stash and dismisses its open confirmation. Find this switch under **Stash**. |
-| Automatically discard replaced parts | Modding and Assemble stow displaced parts. You need room to keep them. |
+| Automatically discard replaced parts | Live Modding stows the part you replace. You need room to keep it. |
 | Prevent buying unlocked gear from traders | Buy freely issuable gear for the trader’s normal cash or barter price. |
 | Prevent selling gear you can spawn | Sell and list gear through EFT’s ordinary trader and flea rules. The sale restriction is entirely local. Mods that submit trades directly to SPT follow SPT’s rules in either mode. |
 | Allow Modding and Edit Build before constructing the Workbench | Both editors follow EFT’s Workbench requirement. |

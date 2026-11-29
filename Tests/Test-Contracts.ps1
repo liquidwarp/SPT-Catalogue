@@ -70,10 +70,8 @@ $expectedMethods = [ordered]@{
     )
     'EFT.UI.DragAndDrop.TradingItemView' = @(
         'System.Void SetPrice(System.Nullable`1<EFT.Trading.Trader/ItemPrice>)'
-        'System.Void ShowTooltip()'
     )
     'EFT.Trading.Assortment' = @(
-        'System.Void SelectItem(EFT.InventoryLogic.Item)'
         'System.Threading.Tasks.Task`1<Comfort.Common.IResult> Purchase()'
     )
     'AutoExchange' = @('System.Threading.Tasks.Task`1<System.Boolean> ExchangeCurrency(EFT.InventoryLogic.ECurrencyType,System.Int32)')
@@ -112,8 +110,6 @@ $expectedMethods = [ordered]@{
         'System.Threading.Tasks.Task PerformAssemble(System.Collections.Generic.IEnumerable`1<EFT.InventoryLogic.Mod>)'
         'System.Collections.Generic.List`1<EFT.InventoryLogic.Item> GetMissingBuildItems(System.Collections.Generic.List`1<EFT.InventoryLogic.Mod>)'
         'System.Void TryToAssembleBuild()'
-        'System.Void SetItemReadyToAssembleActive(System.Boolean,System.Boolean)'
-        'System.Void UpdateItemBody(EFT.InventoryLogic.Item)'
     )
     'EFT.UI.EquipmentBuildsScreen' = @(
         'System.Void Show(EFT.IEftSession,EFT.InventoryLogic.BackEndInventoryController,EFT.HealthSystem.IHealthController,EFT.InventoryLogic.InventoryEquipment)'
@@ -149,14 +145,14 @@ try {
         Write-Output "PASS  $typeName has the expected method signatures."
     }
     $fields = @{
-        'EFT.UI.WeaponModding.ModdingScreenSlotView' = @('_locked')
+        'EFT.UI.WeaponModding.ModdingScreenSlotView' = @('_locked', '_menu', '_inventoryController')
         'EFT.UI.EquipItemWindow' = @('_slot', '_viewList', '_placeHolder', '_inventoryController')
         'EFT.UI.DragAndDrop.GridItemView' = @('TagName', '_tagColor', 'Caption')
         'EFT.UI.DragAndDrop.TradingItemView' = @('_traderAssortment', '_price', '_currency', '_schemeIcon')
         'EFT.UI.TraderDealScreen' = @('_autoExchange', '_traderGridView', '_trader')
-        'EFT.UI.ItemObserveScreen`2' = @('Item', 'RefreshingWeapon', '_manipulation')
-        'EFT.UI.EditBuildScreen' = @('_itemBody', '_playerItems', '_acceptableWeaponBodies')
-        'EFT.UI.EquipmentBuildsScreen' = @('_currentBuild', '_realInventoryController', '_isApplying', '_equipmentContext', '_equipmentTabs')
+        'EFT.UI.ItemObserveScreen`2' = @('Item', '_manipulation')
+        'EFT.UI.EditBuildScreen' = @('_itemBody', '_playerItems')
+        'EFT.UI.EquipmentBuildsScreen' = @('_currentBuild', '_realInventoryController', '_isApplying', '_equipmentTabs')
         'EFT.UI.UIInputNode' = @('UI')
     }
     foreach ($entry in $fields.GetEnumerator()) {
@@ -173,12 +169,42 @@ try {
     }
     Write-Output 'PASS  The equipment picker has distinct icon and text row factories and native tag bindings.'
 
+    $menuShow = $module.GetType('EFT.UI.WeaponModding.DropDownMenu').Methods | Where-Object Name -ceq 'Show'
+    $menuSteps = $menuShow.Body.Instructions.Operand | Where-Object {
+        $_ -is [Mono.Cecil.MethodReference] -and $_.Name -cin 'GetAllItems', 'CreateDropdownModdingItemView', 'Invoke', 'UpdatePosition'
+    }
+    if (($menuSteps.Name -join ',') -cne 'GetAllItems,CreateDropdownModdingItemView,Invoke,UpdatePosition' -or
+        $menuShow.Body.Instructions.Operand.Name -cnotcontains '_onMenuOpen') {
+        throw 'EFT must open the attachment menu after creating its rows and before positioning it.'
+    }
+
+    $controllerType = $module.GetType('EFT.UI.Screens.ScreenManager`1/ScreenController`2')
+    $forward = ($controllerType.NestedTypes | Where-Object Name -ceq 'CG_PrepareShow').Methods | Where-Object Name -ceq 'MoveNext'
+    $back = $controllerType.Methods | Where-Object Name -ceq 'ShowScreenAsPrevious'
+    $navSteps = { param($method)
+        ($method.Body.Instructions.Operand | Where-Object {
+            $_ -is [Mono.Cecil.MethodReference] -and $_.Name -cin 'InitScreen', 'set_CurrentBaseScreenController', 'DisplayScreen'
+        }).Name -join ','
+    }
+    if ((& $navSteps $forward) -cne 'set_CurrentBaseScreenController,InitScreen' -or
+        (& $navSteps $back) -cne 'InitScreen,DisplayScreen,set_CurrentBaseScreenController') {
+        throw 'Check the editor screen registration and controller binding on forward and Back navigation.'
+    }
+
     $selection = $module.GetType('EFT.UI.EquipmentBuildsScreen').Methods | Where-Object Name -ceq 'SetCurrentBuild'
     $previewSteps = $selection.Body.Instructions.Operand | Where-Object {
         $_ -is [Mono.Cecil.MethodReference] -and $_.Name -cin 'TryApplyBuild', 'set_Interactable', 'set_sprite', 'UpdatePreview'
     }
     if (($previewSteps.Name -join ',') -cne 'TryApplyBuild,set_Interactable,set_sprite,UpdatePreview') {
         throw 'Preset selection no longer sets equip availability and the icon before drawing missing items.'
+    }
+    $applyPreset = $module.GetType('EFT.UI.EquipmentBuildsScreen/CG_SendOperationsToBackend').Methods | Where-Object Name -ceq 'MoveNext'
+    $applySteps = $applyPreset.Body.Instructions | Where-Object {
+        $_.Operand -is [Mono.Cecil.MethodReference] -and $_.Operand.Name -cin 'set_blocksRaycasts','TryRunNetworkTransaction','QuickMoveFromSortingTable','CloseScreen'
+    }
+    if (($applySteps.Operand.Name -join ',') -cne 'set_blocksRaycasts,TryRunNetworkTransaction,QuickMoveFromSortingTable,CloseScreen' -or
+        $applySteps[0].Previous.OpCode.Code -ne 'Ldc_I4_0') {
+        throw 'Preset refresh depends on EFT blocking input from the first equip move until the screen closes.'
     }
 
     $gridMethods = $module.GetType('EFT.UI.DragAndDrop.GridItemView').Methods
@@ -206,6 +232,12 @@ try {
     $apply = [Array]::FindIndex($calls, [Predicate[object]]{ param($m) $m -like '*::ApplyProfileChanges(*' })
     $notify = [Array]::FindIndex($calls, [Predicate[object]]{ param($m) $m -like '*Comfort.Common.Callback::Invoke(*' })
     if ($apply -lt 0 -or $notify -le $apply) { throw 'EFT no longer applies the inventory delta before the immediate callback.' }
+    $deliveries = $module.GetType('EFT.ProfileUpdatesHandler').Methods | Where-Object Name -ceq 'ManageNewItems'
+    $confirmedAdd = $deliveries.Body.Instructions | Where-Object {
+        $_.Operand.DeclaringType.FullName -ceq 'EFT.InventoryLogic.AddResult' -and $_.Operand.Name -ceq 'RaiseEvents' -and
+        $_.Previous.OpCode.Code -eq 'Ldc_I4_1' # CommandStatus.Succeed
+    }
+    if (!$confirmedAdd) { throw 'Profile deliveries no longer report successful inventory additions.' }
     Write-Output 'PASS  Selector field bindings and the inventory acknowledgement order match the installed client.'
 
     $deal = $module.GetType('EFT.UI.TraderDealScreen/CG_OnDealButtonClickAsync').Methods | Where-Object Name -ceq 'MoveNext'
@@ -256,16 +288,29 @@ if ($ClientAssembly) {
             }
             if ($menuCalls) { throw "$($type.FullName) controls the attachment dropdown." }
         }
+        $traderUi = $plugin.GetType("$namespace.TraderPurchases")
+        if ($traderUi.Methods.Body.Instructions.Operand.FullName -ccontains 'System.Void EFT.Trading.Assortment::SelectItem(EFT.InventoryLogic.Item)') {
+            throw 'Refreshing trader prices must preserve the native offer selection.'
+        }
+        $pickerWatcher = $plugin.GetType("$namespace.SelectorRefresh")
+        if ($pickerWatcher.Methods.Body.Instructions.Operand.Name -ccontains 'InvokeRepeating') {
+            throw 'An idle selector must not poll the catalogue.'
+        }
+        $redraw = $plugin.GetType("$namespace.EquipmentPresets/Preview").NestedTypes.Methods | Where-Object {
+            $_.Body.Instructions.Operand.Name -ccontains 'SetCurrentBuild'
+        }
+        $redrawSteps = $redraw.Body.Instructions | Where-Object Operand | Where-Object {
+            $_.Operand.Name -cin 'get_blocksRaycasts','SetCurrentBuild','SelectionChangedHandler'
+        }
+        if (($redrawSteps.Operand.Name -join ',') -cne 'get_blocksRaycasts,SetCurrentBuild,SelectionChangedHandler' -or
+            $redrawSteps[0].Next.OpCode.FlowControl -ne 'Cond_Branch') {
+            throw 'Preset redraw must check the input lock before rebuilding and restoring the selected tab.'
+        }
         $builder = $plugin.GetType("$namespace.PreviewRows").Methods | Where-Object Name -CEQ 'BuildWeapon'
         $construction = $builder.Body.Instructions.Operand | Where-Object { $_ -is [Mono.Cecil.MethodReference] }
         if ($construction.FullName -cnotcontains 'EFT.InventoryLogic.Item EFT.ItemFactory::CreateItem(System.String,System.String,UnparsedData)' -or
             $construction.FullName -cnotcontains 'System.Void EFT.InventoryLogic.Slot::Add(EFT.InventoryLogic.Item)') {
             throw 'Weapon previews must bind the server recipe to detached EFT items and slots.'
-        }
-        $hover = $plugin.GetType("$namespace.TraderPurchases/Hover")
-        $afterHover = $hover.Methods | Where-Object Name -ceq 'Postfix'
-        if (!$afterHover -or $hover.Methods.Name -ccontains 'Prefix' -or $afterHover.Body.Instructions.Operand.Name -ccontains 'Show') {
-            throw 'The unlocked price must preserve the trader tooltip that EFT and item-source mods just displayed.'
         }
     } finally {
         $plugin.Dispose()
@@ -291,25 +336,54 @@ if ($ClientAssembly) {
     $unlocks = $gear.GetField('Unlocked', $flags).GetValue($null)
     $revision = $gear.GetField('_revision', $flags)
     $originalRevision = $revision.GetValue($null)
-    $buildLabel = $client.GetType("$namespace.ModdingPreviewLabelPatch").GetMethod('IsUnlockedBuildPart', $flags)
+    $dropdown = $client.GetType("$namespace.ModdingDropdown")
+    $buildLabel = $dropdown.GetMethod('IsUnlockedBuildPart', $flags)
     $previewRows = $client.GetType("$namespace.PreviewRows")
     $cache = $previewRows.GetField('ByTemplate', $flags).GetValue($null)
     $harmony = [HarmonyLib.Harmony]::new('lootprint.tests.selectors')
     try {
         $harmony.PatchAll($client)
-        $planner = [HarmonyLib.Harmony]::GetPatchInfo([EFT.InventoryLogic.WeaponAssembler].GetMethod('AssembleAsync'))
-        if ($planner.Transpilers.owner -contains $harmony.Id -or $planner.ILManipulators.owner -contains $harmony.Id) {
-            throw 'Lootprint must let EFT plan assembly moves without rewriting its instructions.'
+        foreach ($method in 'Assemble', 'AssembleAsync') {
+            $hooks = [HarmonyLib.Harmony]::GetPatchInfo([EFT.InventoryLogic.WeaponAssembler].GetMethod($method))
+            if ($hooks.Owners -contains $harmony.Id) { throw "Lootprint must leave WeaponAssembler.$method to EFT." }
         }
         $inspectHooks = [HarmonyLib.Harmony]::GetPatchInfo([EFT.UI.ItemSpecificationPanel].GetMethod('method_1'))
         if ($inspectHooks.Owners -contains $harmony.Id) { throw 'The mod still modifies the inspect description.' }
-        foreach ($factory in @([EFT.UI.EquipItemWindow].GetMethod('RefreshItemViews'),
-                               [EFT.UI.WeaponModding.DropDownMenu].GetMethod('CreateDropdownModdingItemView'),
-                               [EFT.UI.WeaponModding.ModdingScreenSlotView].GetMethod('CreateModdingItemView'))) {
-            $tags = [HarmonyLib.Harmony]::GetPatchInfo($factory).Postfixes | Where-Object owner -eq $harmony.Id
-            if ($tags.priority -notcontains [HarmonyLib.Priority]::Last) {
-                throw "$($factory.Name) must label the item after its location or price has been drawn."
+        foreach ($native in @([EFT.Trading.Assortment].GetMethod('SelectItem'), [EFT.UI.EditBuildScreen].GetMethod('CheckForVitalParts'))) {
+            if ([HarmonyLib.Harmony]::GetPatchInfo($native).Owners -contains $harmony.Id) {
+                throw "Lootprint should leave $native to EFT."
             }
+        }
+        $traderHover = [EFT.UI.DragAndDrop.TradingItemView].GetMethod('ShowTooltip')
+        if ($traderHover -and [HarmonyLib.Harmony]::GetPatchInfo($traderHover).Owners -contains $harmony.Id) {
+            throw 'Trader hover should use the native tooltip.'
+        }
+        $tags = [HarmonyLib.Harmony]::GetPatchInfo([EFT.UI.EquipItemWindow].GetMethod('RefreshItemViews')).Postfixes | Where-Object owner -eq $harmony.Id
+        if ($tags.priority -notcontains [HarmonyLib.Priority]::Last) {
+            throw 'The equipment picker must label previews after location tags have been drawn.'
+        }
+        foreach ($method in @([EFT.InventoryLogic.WeaponModdingManipulation].GetMethod('GetItemCollections'),
+                              [EFT.InventoryLogic.EditBuildManipulation].GetMethod('GetItemCollections'),
+                              [EFT.UI.WeaponModding.DropDownMenu].GetMethod('CreateDropdownModdingItemView'),
+                              [EFT.UI.WeaponModding.ModdingScreenSlotView].GetMethod('CreateModdingItemView'))) {
+            if ([HarmonyLib.Harmony]::GetPatchInfo($method).Owners -contains $harmony.Id) {
+                throw "Editor rows should no longer need a patch on $method."
+            }
+        }
+        foreach ($screenType in [EFT.UI.WeaponModding.WeaponModdingScreen], [EFT.UI.EditBuildScreen], [EFT.UI.EquipmentBuildsScreen]) {
+            foreach ($show in $screenType.GetMethods() | Where-Object Name -ceq 'Show') {
+                if ([HarmonyLib.Harmony]::GetPatchInfo($show).Owners -contains $harmony.Id) {
+                    throw "Lootprint still patches $screenType.Show."
+                }
+            }
+        }
+        $nativeMenu = [Runtime.CompilerServices.RuntimeHelpers]::GetUninitializedObject([EFT.UI.WeaponModding.DropDownMenu])
+        $bind = $dropdown.GetMethod('Bind', $flags)
+        $bind.Invoke($null, @( $nativeMenu ))
+        $bind.Invoke($null, @( $nativeMenu ))
+        $listeners = [EFT.UI.WeaponModding.DropDownMenu].GetField('_onMenuOpen', [Reflection.BindingFlags]'NonPublic, Instance').GetValue($nativeMenu)
+        if ($listeners.GetInvocationList().Length -ne 1) {
+            throw 'Reopening an editor registered a duplicate attachment menu handler.'
         }
         Add-Type @'
 public static class CatalogueHttpFixture
@@ -378,6 +452,7 @@ public static class CatalogueHttpFixture
 public static class PurchaseFixture
 {
     public static System.Threading.Tasks.Task<Comfort.Common.IResult> Reply;
+    public static int FlushCalls;
     public static bool Respond(bool __runOriginal, ref System.Threading.Tasks.Task<Comfort.Common.IResult> __result)
     {
         if (__runOriginal) __result = Reply;
@@ -386,6 +461,12 @@ public static class PurchaseFixture
     public static bool Exchange(bool __runOriginal, ref System.Threading.Tasks.Task<bool> __result)
     {
         if (__runOriginal) __result = System.Threading.Tasks.Task.FromResult(true);
+        return false;
+    }
+    public static bool Flush(ref System.Threading.Tasks.Task<Comfort.Common.IResult> __result)
+    {
+        FlushCalls++;
+        __result = Reply;
         return false;
     }
 }
@@ -417,26 +498,28 @@ public sealed class TransferFrame : System.Threading.SynchronizationContext
         $full.revision = 3
         $full.templates += $purchase.StringTemplateId
         [CatalogueHttpFixture]::Reply = @{ data = $full } | ConvertTo-Json -Depth 8 -Compress
-        $poll = [Threading.Tasks.TaskCompletionSource[bool]]::new()
-        $gear.GetField('_loading', $flags).SetValue($null, $poll.Task)
+        $earlierRead = [Threading.Tasks.TaskCompletionSource[bool]]::new()
+        $gear.GetField('_loading', $flags).SetValue($null, $earlierRead.Task)
         $payment = [Threading.Tasks.TaskCompletionSource[Comfort.Common.IResult]]::new()
         [PurchaseFixture]::Reply = $payment.Task
         $deal = $shopAssort.Purchase()
         $shopAssort._selectedItem = $null
         if ($deal.IsCompleted -or $requests.Count -ne 2) { throw 'An unconfirmed purchase refreshed the catalogue.' }
+        # SendCallback applies the stash additions before it completes the purchase task.
+        $menuController.SafeAddItemEventInvoke([EFT.InventoryLogic.AddItemEventArgs]::new($purchase, $null, 'Succeed', $menuController))
         $payment.SetResult([Comfort.Common.SuccessfulResult]::New)
         if (!$deal.GetAwaiter().GetResult().Succeed) { throw 'A successful purchase lost its result.' }
         $afterBuy = $gear.GetProperty('CurrentRead', $flags).GetValue($null)
         if ($afterBuy.IsCompleted -or $requests.Count -ne 2 -or $unlocks.Contains($purchase.StringTemplateId)) {
             throw 'A purchase used the catalogue from before delivery.'
         }
-        $poll.SetResult($true)
+        $earlierRead.SetResult($true)
         $null = $afterBuy.GetAwaiter().GetResult()
         if ($needsUnlock.Invoke($null, @($purchase))) { throw 'The newly spawnable purchase still showed NU.' }
         if ($requests.Count -ne 3 -or ($requests[2][1] | ConvertFrom-Json).knownRevision -ne 2 -or !$unlocks.Contains($purchase.StringTemplateId)) {
-            throw 'The first purchase did not refresh the catalogue after the earlier poll.'
+            throw 'The first purchase did not refresh the catalogue after the earlier read.'
         }
-        Write-Output 'PASS  A gear purchase refreshes the catalogue after any earlier poll finishes.'
+        Write-Output 'PASS  A gear purchase refreshes the catalogue after an earlier read finishes.'
         # Acceptance creates a counter even when the catalogue revision stays the same.
         $objectivePatch = $client.GetType("$namespace.CirculateObjective")
         $questCondition = [EFT.Quests.ConditionSellItemToTrader]::new()
@@ -451,15 +534,67 @@ public sealed class TransferFrame : System.Threading.SynchronizationContext
         Write-Output 'PASS  A newly accepted Circulate objective receives its unlock count at the same catalogue revision.'
 
         $flush = [EFT.ClientBackendSession].GetMethod('FlushOperationQueue')
-        $null = $harmony.Patch($flush, $stub)
+        $flushStub = [HarmonyLib.HarmonyMethod]::new([PurchaseFixture].GetMethod('Flush'))
+        $null = $harmony.Patch($flush, $flushStub)
         $mail = [EFT.UI.TransferItemsScreen+TransferItemsScreenController]::new($null, $null, $menuController, $null, $backend._session)
-        $mailUI = [EFT.UI.UIParent]::new()
         $frame = [TransferFrame]::new()
         $beforeFrame = [Threading.SynchronizationContext]::Current
+        $screens = [EFT.UI.Screens.EftScreenManager]::Instance
+        $originalScreen = $screens._currentScreenController
         try {
+            $live = [EFT.UI.WeaponModding.WeaponModdingScreen+WeaponModdingScreenController]::new($null, $menuController, $null)
+            $edit = [EFT.UI.EditBuildScreen+EditBuildScreenController]::new($null, $menuController, $backend._session)
+            foreach ($editor in $live, $edit) {
+                $viewType = if ($editor -eq $live) { [EFT.UI.WeaponModding.WeaponModdingScreen] } else { [EFT.UI.EditBuildScreen] }
+                $view = [Runtime.CompilerServices.RuntimeHelpers]::GetUninitializedObject($viewType)
+                $view._menu = [Runtime.CompilerServices.RuntimeHelpers]::GetUninitializedObject([EFT.UI.WeaponModding.DropDownMenu])
+                $screens._screens[$editor.ScreenType] = $view
+                try {
+                    $beforeEditor = $requests.Count
+                    $olderRead = [Threading.Tasks.TaskCompletionSource[bool]]::new()
+                    $gear.GetField('_loading', $flags).SetValue($null, $olderRead.Task)
+                    $screens.CurrentBaseScreenController = $editor # Forward event precedes InitScreen.
+                    $menuOpen = [EFT.UI.WeaponModding.DropDownMenu].GetField('_onMenuOpen', $instanceFields)
+                    if (!$menuOpen.GetValue($view._menu) -or $null -ne $editor.Screen -or $requests.Count -ne $beforeEditor) {
+                        throw "Forward navigation failed to bind the registered $viewType during an older read."
+                    }
+                    $full.revision++
+                    [CatalogueHttpFixture]::Reply = @{ data = $full } | ConvertTo-Json -Depth 8 -Compress
+                    $olderRead.SetResult($true)
+                    $null = $gear.GetProperty('CurrentRead', $flags).GetValue($null).GetAwaiter().GetResult()
+                    if ($revision.GetValue($null) -ne $full.revision -or
+                        [EFT.UI.WeaponModding.DropDownMenu].GetProperty('Open').GetValue($view._menu)) {
+                        throw "The $viewType entry did not apply the latest catalogue without opening a dropdown."
+                    }
+                    $screens._currentScreenController = $null
+                    $editor.Screen = $view # Back assigns the view before announcing the controller.
+                    $screens.CurrentBaseScreenController = $editor
+                    if ($menuOpen.GetValue($view._menu).GetInvocationList().Count -ne 1 -or $requests.Count -ne $beforeEditor + 2) {
+                        throw "$viewType needs one fresh read per entry and one open handler on the reused menu."
+                    }
+                } finally {
+                    $null = $screens._screens.Remove($editor.ScreenType)
+                    $screens._currentScreenController = $originalScreen
+                }
+            }
+            Write-Output 'PASS  Both editors bind the registered menu on forward and Back navigation and refresh after an older read.'
             $mailShow = [EFT.UI.TransferItemsScreen].GetMethod('Show', [type[]]@($mail.GetType()))
-            $hook = [HarmonyLib.Harmony]::GetPatchInfo($mailShow).Postfixes | Where-Object owner -eq $harmony.Id
-            $hook.PatchMethod.Invoke($null, @($mail, $mailUI))
+            $fleaCallback = [EFT.UI.Ragfair.RagfairScreen].GetMethod('PerformPurchaseCallback')
+            foreach ($target in $mailShow, $fleaCallback) {
+                if ([HarmonyLib.Harmony]::GetPatchInfo($target).Owners -contains $harmony.Id) {
+                    throw "The menu inventory should cover delivery without patching $target."
+                }
+            }
+            $external = [EFT.InventoryLogic.Item]::new('000000000000000000000074',
+                (New-SaleTemplate '000000000000000000000073' $magazine.Parent))
+            $beforeOpen = $requests.Count
+            $full.revision++
+            $full.templates += $external.StringTemplateId
+            [CatalogueHttpFixture]::Reply = @{ data = $full } | ConvertTo-Json -Depth 8 -Compress
+            $screens.CurrentBaseScreenController = $mail
+            if ($requests.Count -ne $beforeOpen + 1 -or $needsUnlock.Invoke($null, @($external))) {
+                throw 'Opening mail must pick up a server-side grant even before the player claims anything.'
+            }
             $beforeClaim = $requests.Count
             $mailed = [EFT.InventoryLogic.Item]::new('000000000000000000000060',
                 (New-SaleTemplate '000000000000000000000059' $magazine.Parent))
@@ -472,48 +607,69 @@ public sealed class TransferFrame : System.Threading.SynchronizationContext
                 throw 'A failed local mail move started a catalogue refresh.'
             }
             $added = [EFT.InventoryLogic.AddItemEventArgs]::new($mailed, $null, 'Succeed', $menuController)
-            $menuController.SafeAddItemEventInvoke($added)
+            $earlierRead = [Threading.Tasks.TaskCompletionSource[bool]]::new()
+            $gear.GetField('_loading', $flags).SetValue($null, $earlierRead.Task)
+            $screens._currentScreenController = $null
             $menuController.SafeAddItemEventInvoke($added)
             $frame.Advance()
-            if ($gear.GetProperty('CurrentRead', $flags).GetValue($null).IsCompleted -or $requests.Count -ne $beforeClaim -or
+            $screens._currentScreenController = $mail
+            $menuController.SafeAddItemEventInvoke($added)
+            $earlierRead.SetResult($true) # The pending delivery read must give the joined mail move a frame to enqueue.
+            if ([PurchaseFixture]::FlushCalls -ne 0) { throw 'A joined mail move flushed inside the inventory event.' }
+            $screens._currentScreenController = $null # Closing the mail screen must still flush those moves.
+            $frame.Advance()
+            $frame.Advance()
+            if ([PurchaseFixture]::FlushCalls -ne 1 -or $gear.GetProperty('CurrentRead', $flags).GetValue($null).IsCompleted -or $requests.Count -ne $beforeClaim -or
                 !$needsUnlock.Invoke($null, @($mailed))) { throw 'Mail read the catalogue before the queued moves reached the server.' }
-            $full.revision = 4
+            $full.revision++
             $full.templates += $mailed.StringTemplateId
             [CatalogueHttpFixture]::Reply = @{ data = $full } | ConvertTo-Json -Depth 8 -Compress
             $queue.SetResult([Comfort.Common.SuccessfulResult]::New)
             $frame.Advance()
             if ($requests.Count -ne $beforeClaim + 1 -or $needsUnlock.Invoke($null, @($mailed)) -or
                 !$needsUnlock.Invoke($null, @($noRecipe))) { throw 'The mail claim did not refresh NU in place from one confirmed catalogue read.' }
-        } finally {
-            [Threading.SynchronizationContext]::SetSynchronizationContext($beforeFrame)
-            $mailUI.Dispose()
-            $harmony.Unpatch($flush, $stub.method)
-        }
-        Write-Output 'PASS  Successful mail additions clear NU after the inventory queue is acknowledged.'
+            $fleaItem = [EFT.InventoryLogic.Item]::new('000000000000000000000062',
+                (New-SaleTemplate '000000000000000000000061' $magazine.Parent))
+            $otherOfferItem = [EFT.InventoryLogic.Item]::new('000000000000000000000063', $fleaItem.Template)
+            $beforeFlea = $requests.Count
+            if (!$needsUnlock.Invoke($null, @($otherOfferItem))) { throw 'The other flea offer should start marked NU.' }
+            $full.revision++
+            $full.templates += $fleaItem.StringTemplateId
+            [CatalogueHttpFixture]::Reply = @{ data = $full } | ConvertTo-Json -Depth 8 -Compress
+            $delivered = [EFT.InventoryLogic.AddItemEventArgs]::new($fleaItem, $null, 'Succeed', $menuController)
+            $menuController.SafeAddItemEventInvoke($delivered)
+            $menuController.SafeAddItemEventInvoke($delivered)
+            $frame.Advance()
+            if ([PurchaseFixture]::FlushCalls -ne 1 -or $requests.Count -ne $beforeFlea + 1 -or $needsUnlock.Invoke($null, @($otherOfferItem)) -or
+                !$needsUnlock.Invoke($null, @($noRecipe))) { throw 'Flea delivery must clear NU after one read without flushing the queue.' }
+            $menuController.SafeAddItemEventInvoke($delivered)
+            $frame.Advance()
+            if ($requests.Count -ne $beforeFlea + 1) { throw 'Buying the same unlocked flea gear requested another catalogue read.' }
 
-        $fleaCallback = [EFT.UI.Ragfair.RagfairScreen].GetMethod('PerformPurchaseCallback')
-        $fleaHook = [HarmonyLib.Harmony]::GetPatchInfo($fleaCallback).Postfixes | Where-Object owner -eq $harmony.Id
-        $fleaBatch = [EFT.CommoditiesToPurchase]::new()
-        $fleaItem = [EFT.InventoryLogic.Item]::new('000000000000000000000062',
-            (New-SaleTemplate '000000000000000000000061' $magazine.Parent))
-        $otherOfferItem = [EFT.InventoryLogic.Item]::new('000000000000000000000063', $fleaItem.Template)
-        foreach ($item in $purchase, $fleaItem) {
-            $offer = [EFT.UI.Ragfair.Offer]::new()
-            $offer.Id = $item.Id
-            $offer.Item = $item
-            $fleaBatch.Add([EFT.CommodityToPurchase]::new($offer, 1, $null))
+            # Rebind while the old transfer is waiting on its acknowledgement.
+            $screens._currentScreenController = $mail
+            $queue = [Threading.Tasks.TaskCompletionSource[Comfort.Common.IResult]]::new()
+            [PurchaseFixture]::Reply = $queue.Task
+            $oldEvent = [EFT.InventoryLogic.AddItemEventArgs]::new($noRecipe, $null, 'Succeed', $menuController)
+            $menuController.SafeAddItemEventInvoke($oldEvent)
+            $frame.Advance()
+            $beforeRebind = $requests.Count
+            $nextController = [Runtime.CompilerServices.RuntimeHelpers]::GetUninitializedObject([EFT.InventoryLogic.OfflineInventoryController])
+            $menu.InventoryController = $nextController
+            $frame.Advance()
+            $queue.SetResult([Comfort.Common.SuccessfulResult]::New)
+            $frame.Advance()
+            $menuController.SafeAddItemEventInvoke($oldEvent)
+            $frame.Advance()
+            if ($requests.Count -ne $beforeRebind + 1 -or [PurchaseFixture]::FlushCalls -ne 2) {
+                throw 'Only the new menu controller should read after rebinding during a mail claim.'
+            }
+        } finally {
+            $screens._currentScreenController = $originalScreen
+            [Threading.SynchronizationContext]::SetSynchronizationContext($beforeFrame)
+            $harmony.Unpatch($flush, $flushStub.method)
         }
-        $beforeFlea = $requests.Count
-        if (!$needsUnlock.Invoke($null, @($otherOfferItem))) { throw 'The other flea offer should start marked NU.' }
-        $full.revision++
-        $full.templates += $fleaItem.StringTemplateId
-        [CatalogueHttpFixture]::Reply = @{ data = $full } | ConvertTo-Json -Depth 8 -Compress
-        $fleaHook.PatchMethod.Invoke($null, (, $fleaBatch))
-        $null = $gear.GetProperty('CurrentRead', $flags).GetValue($null).GetAwaiter().GetResult()
-        if ($requests.Count -ne $beforeFlea + 1 -or $needsUnlock.Invoke($null, @($otherOfferItem)) -or
-            !$needsUnlock.Invoke($null, @($noRecipe))) { throw 'A flea purchase must clear NU on matching offers after one catalogue read.' }
-        $fleaHook.PatchMethod.Invoke($null, (, $fleaBatch))
-        if ($requests.Count -ne $beforeFlea + 1) { throw 'Buying the same unlocked flea gear requested another catalogue read.' }
+        Write-Output 'PASS  Confirmed mail moves clear NU after the queue flush and controller changes discard stale events.'
         Write-Output 'PASS  A confirmed flea purchase updates NU on other offers of the newly unlocked item.'
 
         $backend._session = $null
@@ -713,59 +869,20 @@ public static class ModdingTransactionFixture
             $null = $stash.Grid.FindLocationForItem($donor).Add($donor, $false)
             $plan.Slots[0].Add([EFT.InventoryLogic.Mod]::new('000000000000000000000031', $donorTemplate))
             $sources = [EFT.InventoryLogic.Item[]]@($donor)
-            $native = [EFT.InventoryLogic.WeaponAssembler]::AssembleAsync($receiver, $plan, $controller, $sources, $true)
-            if ($native.Failed -or !@($native.Value | Where-Object { $_.Item -eq $oldMount -and $_.To.Container -eq $stash.Grid }).Count) {
-                throw 'Standalone assembly simulation should use normal storage.'
-            }
-            # Installing the donor frees just one cell, reserved for the unrelated item already on the table.
-            $spares = [Collections.Generic.List[EFT.InventoryLogic.Item]]::new()
-            while ($space = $stash.Grid.FindLocationForItem($oldMount)) {
-                $spare = [EFT.InventoryLogic.Mod]::new([Guid]::NewGuid().ToString('N').Substring(8), $mountTemplate)
-                $null = $space.Add($spare, $false)
-                $spares.Add($spare)
-            }
-            $hook = $client.GetType("$namespace.AssemblyDiscards", $true)
-            $arguments = [object[]]@($sources, $null)
-            $hook.GetMethod('Prefix', $flags).Invoke($null, $arguments)
-            $blocked = [EFT.InventoryLogic.WeaponAssembler]::AssembleAsync($receiver, $plan, $controller, $arguments[0], $true)
-            if (!$blocked.Failed -or $blocked.Error.ToString() -notmatch 'stash has room' -or
-                $receiver.Slots[0].ContainedItem -ne $oldMount -or $oldMount.Slots[0].ContainedItem -ne $fittedItem -or
-                $donor.Slots[0].ContainedItem -ne $unused -or $oldSight.CurrentAddress.Container -ne $table.Grid) {
-                throw "A full stash must roll back the build and explain the space requirement: $($blocked.Error)"
-            }
-            # Make room for the mount and donor child. All other spare copies should remain in place.
-            foreach ($i in 1..2) {
-                $null = $stash.Grid.Remove($spares[0], $false)
-                $spares.RemoveAt(0)
-            }
-            $moves = [EFT.InventoryLogic.WeaponAssembler]::AssembleAsync($receiver, $plan, $controller, $arguments[0], $true)
-            if ($moves.Failed -or ($moves.Value | Measure-Object).Count -ne ($native.Value | Measure-Object).Count) {
-                throw "Lootprint must preserve the complete native plan once there is room: $($moves.Error)"
-            }
+            $moves = [EFT.InventoryLogic.WeaponAssembler]::AssembleAsync($receiver, $plan, $controller, $sources, $true)
+            if ($moves.Failed) { throw "Could not plan assembly: $($moves.Error)" }
             foreach ($move in $moves.Value) {
                 $applied = $move.Execute()
                 if ($applied.Failed) { throw "Could not apply planned move: $($applied.Error)" }
             }
-            [ModdingTransactionFixture]::Operations.Clear()
-            foreach ($success in $false, $true) {
-                $completion = [object[]]@($controller, $arguments[1], [Threading.Tasks.Task]::FromResult($success))
-                $hook.GetMethod('Postfix', $flags).Invoke($null, $completion)
-                if ($completion[2].GetAwaiter().GetResult() -ne $success) { throw 'Assembly result changed.' }
-                if (!$success -and ($oldMount.CurrentAddress.Container -ne $stash.Grid -or [ModdingTransactionFixture]::Operations.Count)) {
-                    throw 'Failed assembly discarded a stowed part.'
-                }
-            }
-            if ($null -ne $oldMount.CurrentAddress -or $null -ne $unused.CurrentAddress -or
+            if ($oldMount.CurrentAddress.Container -ne $stash.Grid -or $unused.CurrentAddress.Container -ne $stash.Grid -or
                 $receiver.Slots[0].ContainedItem -ne $donor -or $receiver.Slots[1].ContainedItem -ne $fittedItem -or
-                $oldSight.CurrentAddress.Container -ne $stash.Grid -or ([ModdingTransactionFixture]::Operations -join ',') -cne 'DiscardResult,DiscardResult') {
-                throw 'Assemble must discard the displaced mount and donor child, reuse the optic and preserve pre-existing table items.'
+                $oldSight.CurrentAddress.Container -ne $stash.Grid) {
+                throw 'Assemble must reuse the optic and stow the displaced mount, donor child and unrelated sorting-table item.'
             }
-            Write-Output 'PASS  Edit Build discards only successfully displaced parts, preserves reused attachments and stows unrelated table items.'
-            # Restore the loose copy used by the following picker checks.
-            foreach ($spare in $spares) {
-                if ($spare.CurrentAddress.Container -ne $stash.Grid) { throw 'Assembly touched an unrelated loose copy.' }
-                $null = $stash.Grid.Remove($spare, $false)
-            }
+            Write-Output 'PASS  With live Modding discard enabled, Edit Build stows displaced parts and reuses the fitted optic.'
+            $null = $stash.Grid.Remove($oldMount, $false)
+            $null = $stash.Grid.Remove($unused, $false)
             $null = $receiver.Slots[1].RemoveItemWithoutRestrictions()
             $null = $stash.Grid.FindLocationForItem($fittedItem).Add($fittedItem, $false)
             $null = $stash.Grid.Remove($receiver, $false)
@@ -777,7 +894,7 @@ public static class ModdingTransactionFixture
             [EFT.InventoryLogic.ItemTemplate].GetField('StackMaxSize').SetValue($ammoTemplate, 50)
             [EFT.InventoryLogic.AmmoTemplate].GetField('casingSounds').SetValue($ammoTemplate, 'rifle')
             $magWeapon = [EFT.InventoryLogic.Weapon]::new('000000000000000000000033', $weaponTemplate)
-            $barePlan = [EFT.InventoryLogic.Weapon]::new('000000000000000000000034', $weaponTemplate)
+            $spares = [Collections.Generic.List[EFT.InventoryLogic.Item]]::new()
             $null = $stash.Grid.FindLocationForItem($magWeapon).Add($magWeapon, $false)
             foreach ($cylinder in $false, $true) {
                 $magTemplate = if ($cylinder) { [EFT.InventoryLogic.CylinderMagazineTemplate]::new() }
@@ -787,83 +904,53 @@ public static class ModdingTransactionFixture
                 $magTemplate.ConflictingItems = [string[]]@()
                 $magTemplate.Cartridges = @([EFT.InventoryLogic.StackSlot]::new('cartridges', 5, $filters))
                 if ($cylinder) { $magTemplate.Slots = @([EFT.InventoryLogic.Slot]::new('camora_000', $filters, $false, 'Merge')) }
-                foreach ($assemble in $false, $true) {
-                    foreach ($case in @(@($false, $true), @($false, $false), @($true, $true), @($true, $false))) {
-                        $loaded, $discardSwitch.Value = $case
-                        $id = [Guid]::NewGuid().ToString('N').Substring(8)
-                        $mag = if ($cylinder) { [EFT.InventoryLogic.CylinderMagazine]::new($id, $magTemplate) }
-                            else { [EFT.InventoryLogic.Magazine]::new($id, $magTemplate) }
-                        if ($loaded) {
-                            $round = [EFT.InventoryLogic.Ammo]::new([Guid]::NewGuid().ToString('N').Substring(8), $ammoTemplate)
-                            if ($cylinder) { $mag.Camoras[0].Add($round) }
-                            else { $null = $mag.Cartridges.Add($round, $false) }
-                            if ($mag.Count -ne 1) { throw 'Magazine fixture must contain one round.' }
+                foreach ($case in @(@($false, $true), @($false, $false), @($true, $true), @($true, $false))) {
+                    $loaded, $discardSwitch.Value = $case
+                    $id = [Guid]::NewGuid().ToString('N').Substring(8)
+                    $mag = if ($cylinder) { [EFT.InventoryLogic.CylinderMagazine]::new($id, $magTemplate) }
+                        else { [EFT.InventoryLogic.Magazine]::new($id, $magTemplate) }
+                    if ($loaded) {
+                        $round = [EFT.InventoryLogic.Ammo]::new([Guid]::NewGuid().ToString('N').Substring(8), $ammoTemplate)
+                        if ($cylinder) { $mag.Camoras[0].Add($round) }
+                        else { $null = $mag.Cartridges.Add($round, $false) }
+                        if ($mag.Count -ne 1) { throw 'Magazine fixture must contain one round.' }
+                    }
+                    $magSlot = $magWeapon.Slots[0]
+                    $magSlot.Add($mag)
+                    $spares.Clear()
+                    if ($loaded -and !$cylinder) {
+                        while ($space = $stash.Grid.FindLocationForItem($oldMount)) {
+                            $spare = [EFT.InventoryLogic.Mod]::new([Guid]::NewGuid().ToString('N').Substring(8), $mountTemplate)
+                            if ($space.Add($spare, $false).Failed) { throw 'Could not fill the fixture stash.' }
+                            $spares.Add($spare)
                         }
-                        $magSlot = $magWeapon.Slots[0]
-                        $magSlot.Add($mag)
-                        $spares.Clear()
-                        if ($loaded -and !$cylinder) {
-                            while ($space = $stash.Grid.FindLocationForItem($oldMount)) {
-                                $spare = [EFT.InventoryLogic.Mod]::new([Guid]::NewGuid().ToString('N').Substring(8), $mountTemplate)
-                                if ($space.Add($spare, $false).Failed) { throw 'Could not fill the fixture stash.' }
-                                $spares.Add($spare)
-                            }
-                            if ($assemble) {
-                                $argsForPlan = [object[]]@([EFT.InventoryLogic.Item[]]@(), $null)
-                                $hook.GetMethod('Prefix', $flags).Invoke($null, $argsForPlan)
-                                $blocked = [EFT.InventoryLogic.WeaponAssembler]::AssembleAsync($magWeapon, $barePlan, $controller, $argsForPlan[0], $true)
-                                if (!$blocked.Failed) { throw 'Assembly accepted a loaded magazine with no stash space.' }
-                                foreach ($spare in $spares) { $null = $stash.Grid.Remove($spare, $false) }
-                                $spares.Clear()
-                            } elseif ($live.SelectCheck($pickerItem, $magSlot, [ref]$reason)) {
-                                throw 'A preview swap accepted a loaded magazine with no stash space.'
-                            }
-                            if ($magSlot.ContainedItem -ne $mag -or $mag.Count -ne 1) { throw 'A failed placement disturbed the loaded magazine.' }
+                        if ($live.SelectCheck($pickerItem, $magSlot, [ref]$reason)) {
+                            throw 'A preview swap accepted a loaded magazine with no stash space.'
                         }
-                        if ($assemble) {
-                            $arguments = [object[]]@([EFT.InventoryLogic.Item[]]@(), $null)
-                            $hook.GetMethod('Prefix', $flags).Invoke($null, $arguments)
-                            $moves = [EFT.InventoryLogic.WeaponAssembler]::AssembleAsync($magWeapon, $barePlan, $controller, $arguments[0], $true)
-                            if ($moves.Failed) { throw "Magazine removal plan failed: $($moves.Error)" }
-                            foreach ($move in $moves.Value) {
-                                $applied = $move.Execute()
-                                if ($applied.Failed) { throw "Magazine removal move failed: $($applied.Error)" }
-                            }
-                            $completion = [object[]]@($controller, $arguments[1], [Threading.Tasks.Task]::FromResult($true))
-                            $hook.GetMethod('Postfix', $flags).Invoke($null, $completion)
-                            $null = $completion[2].GetAwaiter().GetResult()
-                        } else {
-                            if (!$live.Select($fittedItem, $magSlot, [ref]$reason) -or $magSlot.ContainedItem -ne $fittedItem) {
-                                throw "Magazine swap failed: $reason"
-                            }
-                            foreach ($spare in $spares) { $null = $stash.Grid.Remove($spare, $false) }
-                            $null = $magSlot.RemoveItemWithoutRestrictions()
-                            $null = $stash.Grid.FindLocationForItem($fittedItem).Add($fittedItem, $false)
+                        if ($magSlot.ContainedItem -ne $mag -or $mag.Count -ne 1) { throw 'A failed placement disturbed the loaded magazine.' }
+                    }
+                    if (!$live.Select($fittedItem, $magSlot, [ref]$reason) -or $magSlot.ContainedItem -ne $fittedItem) {
+                        throw "Magazine swap failed: $reason"
+                    }
+                    foreach ($spare in $spares) { $null = $stash.Grid.Remove($spare, $false) }
+                    $null = $magSlot.RemoveItemWithoutRestrictions()
+                    $null = $stash.Grid.FindLocationForItem($fittedItem).Add($fittedItem, $false)
+                    if ($loaded) {
+                        if ($mag.CurrentAddress.Container -ne $stash.Grid -or $mag.Count -ne 1 -or $round.Parent.Container.ParentItem -ne $mag) {
+                            throw "Live Modding lost a loaded magazine or its round (cylinder=$cylinder)."
                         }
-                        if ($loaded -and $cylinder -and $assemble) {
-                            if ($mag.CurrentAddress.Container -ne $stash.Grid -or $mag.Count -ne 0 -or
-                                $round.CurrentAddress.Container -ne $stash.Grid) {
-                                throw 'Assemble must keep both the emptied cylinder and its loose round.'
-                            }
-                            $null = $stash.Grid.Remove($mag, $false)
-                            $null = $stash.Grid.Remove($round, $false)
-                        } elseif ($loaded) {
-                            if ($mag.CurrentAddress.Container -ne $stash.Grid -or $mag.Count -ne 1 -or $round.Parent.Container.ParentItem -ne $mag) {
-                                throw "Loaded magazine or its round lost (assemble=$assemble, cylinder=$cylinder)."
-                            }
-                            $null = $stash.Grid.Remove($mag, $false)
-                        } elseif ($discardSwitch.Value) {
-                            if ($null -ne $mag.CurrentAddress) { throw 'An empty displaced magazine survived automatic discard.' }
-                        } else {
-                            if ($mag.CurrentAddress.Container -ne $stash.Grid) { throw 'Disabling automatic discard lost an empty magazine.' }
-                            $null = $stash.Grid.Remove($mag, $false)
-                        }
+                        $null = $stash.Grid.Remove($mag, $false)
+                    } elseif ($discardSwitch.Value) {
+                        if ($null -ne $mag.CurrentAddress) { throw 'An empty displaced magazine survived automatic discard.' }
+                    } else {
+                        if ($mag.CurrentAddress.Container -ne $stash.Grid) { throw 'Disabling automatic discard lost an empty magazine.' }
+                        $null = $stash.Grid.Remove($mag, $false)
                     }
                 }
             }
             $null = $stash.Grid.Remove($magWeapon, $false)
             $discardSwitch.Value = $true
-            Write-Output 'PASS  Assembly needs stash space, keeps loaded magazines and stows cylinder rounds loose. Live Modding keeps cylinders loaded.'
+            Write-Output 'PASS  Live Modding keeps loaded magazines and cylinders together and applies the discard setting to empty ones.'
         } finally {
             $harmony.Unpatch($runTransaction, $fixture)
         }
@@ -872,13 +959,15 @@ public static class ModdingTransactionFixture
         $filter = [EFT.InventoryLogic.ItemFilter]::new()
         $filter.Filter = [EFT.MongoID[]]@($template._id)
         $pickerSlot = [EFT.InventoryLogic.Slot]::new('mod_scope', [EFT.InventoryLogic.ItemFilter[]]@($filter), $false, 'Merge')
+        $missingMods = $previewRows.GetMethod('MissingMods', $flags)
         foreach ($editBuild in $false, $true) {
             foreach ($hasOwned in $false, $true) {
                 $collections = [EFT.InventoryLogic.CompoundItem[]]@()
                 if ($hasOwned) { $collections = [EFT.InventoryLogic.CompoundItem[]]@($stash) }
                 $selector = if ($editBuild) { [EFT.InventoryLogic.EditBuildManipulation]::new($controller, $collections, $null, $null, $false) }
                     else { [EFT.InventoryLogic.WeaponModdingManipulation]::new($controller, $collections) }
-                $rows = @($selector.GetItemCollections($pickerSlot))
+                $offered = [EFT.InventoryLogic.Item[]]@($selector.GetItemCollections($pickerSlot))
+                $rows = @($offered) + @($missingMods.Invoke($null, [object[]]@($offered, $pickerSlot, $stash, $editBuild)))
                 $expected = if ($hasOwned) { $fittedItem } else { $pickerItem }
                 if ($rows.Count -ne 1 -or $rows[0] -ne $expected) {
                     throw "Wrong picker row (Edit Build=$editBuild, owned=$hasOwned)."
@@ -894,10 +983,10 @@ public static class ModdingTransactionFixture
         $otherMount = [EFT.InventoryLogic.Mod]::new('000000000000000000000072', $mountTemplate)
         $bareMount = [EFT.InventoryLogic.Mod]::new('000000000000000000000073', $mountTemplate)
         $otherMount.Slots[0].Add($oldSight)
-        $include = $previewRows.GetMethod('Include', $flags)
+        $equipmentRows = $previewRows.GetMethod('Equipment', $flags)
         foreach ($equipped in $bareMount, $otherMount) {
             $pickerSlot.Add($equipped)
-            $rows = @($include.Invoke($null, [object[]]@([EFT.InventoryLogic.Item[]]@(), $pickerSlot, $stash, $false, $true)))
+            $rows = @($equipmentRows.Invoke($null, [object[]]@([EFT.InventoryLogic.Item[]]@(), $pickerSlot, $stash)))
             if ($equipped -eq $bareMount -and $rows.Count -ne 0) { throw 'The equipment picker offered a duplicate of the equipped mount.' }
             if ($equipped -eq $otherMount -and ($rows.Count -ne 1 -or $rows[0] -ne $emptyMount)) {
                 throw 'The equipment picker hid the bare mount while the equipped mount had an optic.'
@@ -913,7 +1002,8 @@ public static class ModdingTransactionFixture
                 $null = $stash.Grid.FindLocationForItem($bareMount).Add($bareMount, $false)
             }
             foreach ($equipmentPicker in $false, $true) {
-                $rows = @($include.Invoke($null, [object[]]@($available, $pickerSlot, $stash, $false, $equipmentPicker)))
+                $rows = if ($equipmentPicker) { $equipmentRows.Invoke($null, [object[]]@($available, $pickerSlot, $stash)) }
+                    else { @($available) + @($missingMods.Invoke($null, [object[]]@($available, $pickerSlot, $stash, $false))) }
                 if ($rows[0] -ne $otherMount -or $rows[1] -ne $bareMount -or
                     ($inStash -and $rows.Count -ne 2) -or
                     (!$inStash -and ($rows.Count -ne 3 -or $rows[2] -ne $emptyMount))) {
@@ -972,7 +1062,6 @@ public static class ModdingTransactionFixture
     $screenTrader.SetValue($screen, $trader)
     $shopType.GetField('_catalogueRead', $privateInstance).SetValue($shop, $read.Task)
     $marked = $shopType.GetMethod('Marked', $flags)
-    $select = $client.GetType("$namespace.TraderPurchases+Select").GetMethod('Prefix', $flags)
     $validate = $client.GetType("$namespace.TraderPurchases+Validate").GetMethod('Prefix', $flags)
     $canDeal = { $validate.Invoke($null, [object[]]@($screen, $false, $null, $false)) }
     $exchange = [Runtime.CompilerServices.RuntimeHelpers]::GetUninitializedObject([AutoExchange])
@@ -1015,7 +1104,13 @@ public static class ModdingTransactionFixture
         $assort._selectedItem = $pickerItem
         $viewItem.SetValue($stockView, $pickerItem)
         if ($marked.Invoke($null, @($stockView, $assort)) -or !(& $canDeal)) { throw 'An unowned offer was blocked before its first purchase.' }
+        # An offer may unlock or the player may switch offers while EFT waits for currency approval.
         $null = $unlocks.Add($pickerItem.StringTemplateId)
+        Assert-DealGuards $assort $exchange $false
+        $assort._selectedItem = $medkit
+        if (-not (& $canDeal)) { throw 'Changing from an unlocked offer to a priced offer must reenable Deal.' }
+        $assort._selectedItem = $pickerItem
+        Assert-DealGuards $assort $exchange $false
         $assort._schemes = [Collections.Generic.Dictionary[string,EFT.BarterScheme]]::new()
         # Two offers for the same earned template, then the reverse barter.
         foreach ($offer in @(@($pickerItem, '5449016a4bdc2d6f028b456f', $true),
@@ -1029,12 +1124,10 @@ public static class ModdingTransactionFixture
             $assort._schemes.Add($outputItem.Id, $scheme)
             $assort._selectedItem = $outputItem
             $viewItem.SetValue($stockView, $outputItem)
-            $selection = [object[]]@($assort, $outputItem)
-            $select.Invoke($null, $selection)
             Assert-DealGuards $assort $exchange (!$blocked)
             if ($marked.Invoke($null, @($stockView, $assort)) -ne $blocked -or
-                ($null -eq $selection[1]) -ne $blocked -or (& $canDeal) -eq $blocked) {
-                throw "Trader price, selection or Deal disagrees for output $($outputItem.Id), payment $paymentTemplate."
+                ![object]::ReferenceEquals($assort.SelectedItem, $outputItem) -or (& $canDeal) -eq $blocked) {
+                throw "Expected the selected offer $($outputItem.Id) to stay selected, with Deal blocked = $blocked, for payment $paymentTemplate."
             }
         }
         $assort._selectedItem = $null
@@ -1049,9 +1142,7 @@ public static class ModdingTransactionFixture
         $otherAssort._selectedItem = $medkit
         $otherExchange = [Runtime.CompilerServices.RuntimeHelpers]::GetUninitializedObject([AutoExchange])
         Assert-DealGuards $otherAssort $otherExchange $true
-        $otherSelection = [object[]]@($otherAssort, $medkit)
-        $select.Invoke($null, $otherSelection)
-        if ($marked.Invoke($null, @($stockView, $otherAssort)) -or $null -eq $otherSelection[1]) {
+        if ($marked.Invoke($null, @($stockView, $otherAssort)) -or ![object]::ReferenceEquals($otherAssort.SelectedItem, $medkit)) {
             throw 'Another assortment was affected by the active trader.'
         }
         $container.SetValue($stockView, $null)
@@ -1073,7 +1164,7 @@ public static class ModdingTransactionFixture
         $null = $unlocks.Remove($medkit.StringTemplateId)
         $revision.SetValue($null, $originalRevision)
     }
-    Write-Output 'PASS  Trader costs, selection and Deal follow the offered template for cash and both barter directions.'
+    Write-Output 'PASS  Offers stay selected while trader prices and Deal follow the offered template for cash and both barter directions.'
     Write-Output 'PASS  Currency conversion and purchase recheck the current offer only on the active non-Fence Buy tab.'
 
     $family = New-SaleTemplate '5448fe124bdc2da5018b4567' $null
@@ -1107,9 +1198,9 @@ public static class ModdingTransactionFixture
         # Rebinding the same trader must survive cleanup from the previous screen lifetime.
         [EFT.Trading.Trader].GetField('Id').SetValue($trader, '579dc571d53a0658a154fbec')
         $screen.TradeMode = [EFT.UI.ETradeMode]::Purchase
-        $openShop.Invoke($null, [object[]]@($screen, $null, $oldLifetime))
+        $openShop.Invoke($null, [object[]]@($screen, $oldLifetime))
         $screenTrader.SetValue($screen, $null)
-        $openShop.Invoke($null, [object[]]@($screen, $null, $lifetime))
+        $openShop.Invoke($null, [object[]]@($screen, $lifetime))
         # EFT assigns the trader inside Show before binding the first quote.
         $screenTrader.SetValue($screen, $trader)
         $oldLifetime.Dispose()
@@ -1256,6 +1347,9 @@ public static class ModdingTransactionFixture
     Write-Output 'PASS  The weapon action requests empty stash copies of the fitted, unlocked magazine according to its footprint.'
 
     $preview = $client.GetType("$namespace.EquipmentPresets+Preview").GetMethod('Prefix', $flags)
+    $previewLifetime = [EFT.UI.UIParent]::new()
+    $updates = $gear.GetField('Updated', $flags)
+    $subscriptions = $updates.GetValue($null)?.GetInvocationList().Count
     $presetScreen = [Runtime.CompilerServices.RuntimeHelpers]::GetUninitializedObject([EFT.UI.EquipmentBuildsScreen])
     $presetScreen._equipButton = [Runtime.CompilerServices.RuntimeHelpers]::GetUninitializedObject([EFT.UI.DefaultUIButton])
     $presetScreen._equipBuildIcon = [Runtime.CompilerServices.RuntimeHelpers]::GetUninitializedObject([UnityEngine.UI.Image])
@@ -1282,7 +1376,7 @@ public static class ModdingTransactionFixture
             $build = [EFT.UI.Builds.EquipmentBuild]::new([EFT.MongoID]'000000000000000000000070', 'Sharpshooter', $kind)
             $revision.SetValue($null, $catalogueRevision)
             $unavailable.SetValue($presetScreen._equipButton, $disabled)
-            $values = [object[]]@($presetScreen, $build, $owner, $shortages)
+            $values = [object[]]@($presetScreen, $build, $owner, $shortages, $null, $previewLifetime)
             $preview.Invoke($null, $values)
             $visible = $values[3]
             if ($visible.Count -ne $expected -or ($expected -eq 1 -and
@@ -1294,10 +1388,25 @@ public static class ModdingTransactionFixture
         if ($mixed.Count -ne 2 -or $rifleOnly.Count -ne 1 -or $mixed[0] -ne $weapon) {
             throw 'Drawing a preset changed the inventory simulation used to supply gear.'
         }
+        if ($updates.GetValue($null).GetInvocationList().Count -ne (1 + $subscriptions)) {
+            throw 'Repeated preset previews must share one catalogue subscription per opening.'
+        }
+        # A reset can revoke the only free supply in a previously ready preset.
+        $null = $unlocks.Remove($weapon.StringTemplateId)
+        $unavailable.SetValue($presetScreen._equipButton, $false)
+        $values = [object[]]@($presetScreen, $build, $inventory, $rifleOnly, $null, $previewLifetime)
+        $preview.Invoke($null, $values)
+        if ($values[3].Count -ne 1 -or ![object]::ReferenceEquals($values[3][0], $weapon)) {
+            throw 'The refreshed preset preview still hides a revoked unlock.'
+        }
     } finally {
+        $previewLifetime.Dispose()
         $null = $unlocks.Remove($weapon.StringTemplateId)
         $inventoryProperty.SetValue($null, $previousInventory)
         $revision.SetValue($null, $originalRevision)
+    }
+    if ([int]$updates.GetValue($null)?.GetInvocationList().Count -ne [int]$subscriptions) {
+        throw 'Closing the equipment preset screen left a catalogue subscription active.'
     }
     Write-Output 'PASS  Standard and custom previews hide the unlocked Mosin and keep the exact missing ammunition stack. Storage, catalogue and simulation guards pass through.'
 
