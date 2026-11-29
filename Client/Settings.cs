@@ -11,7 +11,8 @@ internal static class Settings
     internal static ConfigEntry<bool> DiscardParts;
     internal static ConfigEntry<bool> PreventBuying;
     internal static ConfigEntry<bool> PreventFleaBuying;
-    internal static ConfigEntry<bool> PreventSelling;
+    internal static ConfigEntry<bool> PreventTraderSelling;
+    internal static ConfigEntry<bool> PreventFleaListing;
     internal static ConfigEntry<bool> EarlyWorkbench;
     private static ConfigEntryBase _confirm;
     private static IEftSession _profileSession;
@@ -28,8 +29,10 @@ internal static class Settings
             "Block paid Buy-tab deals when the item and every eligible fitted part are unlocked. Fence uses normal prices.");
         PreventFleaBuying = config.Bind("Trading", "Prevent buying unlocked gear on the flea market", true,
             "Block flea purchases from any seller when you can spawn the item and have unlocked all its eligible fitted parts.");
-        PreventSelling = config.Bind("Trading", "Prevent selling gear you can spawn", true,
-            "Block trader sales and flea listings containing unlocked gear in this client.");
+        PreventTraderSelling = config.Bind("Trading", "Prevent selling gear you can spawn to traders", true,
+            "Block PMC sales to traders, including Fence, if the sale contains gear you can spawn.");
+        PreventFleaListing = config.Bind("Trading", "Prevent listing gear you can spawn on the flea market", true,
+            "Block new flea listings if the offer contains gear you can spawn.");
 
         Button(config, "Unlock all eligible gear", "Unlock every eligible gear model, including modded gear.", false);
         Button(config, "Reset catalogue to currently owned gear",

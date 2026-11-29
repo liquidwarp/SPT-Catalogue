@@ -31,9 +31,9 @@ If an inventory update removes an item while its Modding dropdown is open, the o
 
 An empty chamber in the catalogue or an equipment preset accepts a chambered round in the owned weapon. Equip preserves that round. A round specified by the preset must match. Magazine loads, revolver cylinder contents and fitted attachments still distinguish builds. Durability and Found in Raid status do not affect the match.
 
-The PMC sale restriction applies equally to looted, purchased and spawned copies of an unlocked, issuable model. Offers already on the flea can finish normally.
+Trader sales and flea listings have separate switches under **F12 → Lootprint → Trading**. Both apply equally to looted, purchased and spawned copies of a model you can spawn. Offers already on the flea can finish normally. Mods that submit trades directly to SPT follow SPT’s own rules.
 
-Ragman’s **Circulate** requires selling backpacks and tactical rigs. Lootprint’s default sale protection blocks those sales. To continue Ragman’s quest line, skip Circulate with [Skipper for SPT](https://sp-mod.com/mod/1343/skipper).
+Ragman’s **Circulate** requires selling backpacks and tactical rigs. You can turn off trader sale protection to complete those sales while keeping flea listings protected. To skip Circulate, use [Skipper for SPT](https://sp-mod.com/mod/1343/skipper).
 
 Weapons use their published default build when one is available and usable. Otherwise the mod chooses the complete offer from a trader other than Fence with the fewest fitted parts, then the lowest loyalty level. A weapon with no complete offer can be issued bare if it already has every vital part. Earning a weapon also earns its standard parts, including on existing profiles. A receiver the catalogue cannot issue keeps its **U** tab even after you earn it.
 
@@ -51,7 +51,7 @@ The server waives trader loyalty spending requirements by default. To use the sp
 
 ## F12 settings
 
-Open **F12 → Lootprint** on the player client. All six switches start **on**. Each client installation saves its own choices for all profiles played there. The stash button and flea purchase controls update immediately. For other switches, reopen the affected view. EFT initializes the bottom-menu **Edit Build** button when it loads your profile, so reload the profile to refresh that shortcut.
+Open **F12 → Lootprint** on the player client. All seven switches start **on**. Each client installation saves its own choices for all profiles played there. The stash button and flea purchase controls update immediately. For other switches, reopen the affected view. EFT initializes the bottom-menu **Edit Build** button when it loads your profile, so reload the profile to refresh that shortcut.
 
 | Turn this switch off | What changes |
 | --- | --- |
@@ -59,7 +59,8 @@ Open **F12 → Lootprint** on the player client. All six switches start **on**. 
 | Automatically discard replaced parts | Live Modding stows the part you replace. You need room to keep it. |
 | Prevent buying unlocked gear from traders | Buy freely issuable gear for the trader’s normal cash or barter price. |
 | Prevent buying unlocked gear on the flea market | Buy unlocked gear from any flea seller at the listed price. The **U** badge still marks missing unlocks. |
-| Prevent selling gear you can spawn | Sell and list gear through EFT’s ordinary trader and flea rules. The sale restriction is entirely local. Mods that submit trades directly to SPT follow SPT’s rules in either mode. |
+| Prevent selling gear you can spawn to traders | Sell spawnable gear to traders who buy it, including Fence. |
+| Prevent listing gear you can spawn on the flea market | List spawnable gear that meets the flea market’s ordinary requirements. |
 | Allow Modding and Edit Build before constructing the Workbench | Both editors follow EFT’s Workbench requirement. |
 
 Under **Debug**, confirm **Unlock all eligible gear** to unlock every eligible model, including modded gear, for the active PMC. **Reset catalogue to currently owned gear** forgets historical unlocks and rebuilds the catalogue from equipped gear, stash, sorting table, supported hideout displays and their contents. Both actions work out of raid. Reset preserves handbook examinations.

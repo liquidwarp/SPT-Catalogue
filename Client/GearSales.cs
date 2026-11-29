@@ -41,13 +41,10 @@ internal static class GearSales
         return false;
     }
 
-    private static bool Restricted(Item item) =>
-        Settings.PreventSelling.Value && ContainsGear(item, unlockedOnly: true);
-
     private static string SaleError(Item item)
     {
-        if (Restricted(item)) return SaleWarning;
-        if (Settings.PreventSelling.Value && (!GearClient.Ready || !GearClient.CurrentRead.IsCompleted) && ContainsGear(item))
+        if (ContainsGear(item, unlockedOnly: true)) return SaleWarning;
+        if ((!GearClient.Ready || !GearClient.CurrentRead.IsCompleted) && ContainsGear(item))
         {
             GearClient.Refresh();
             return "Waiting for the gear catalogue. Try again in a moment.";
@@ -66,7 +63,8 @@ internal static class GearSales
     {
         private static bool Prefix(Trader __instance, Item item, ref Trader.ItemPrice? __result)
         {
-            if (!ReferenceEquals(__instance, TraderPurchases.CurrentTrader) || !Restricted(item)) return true;
+            if (!Settings.PreventTraderSelling.Value || !ReferenceEquals(__instance, TraderPurchases.CurrentTrader) ||
+                !ContainsGear(item, unlockedOnly: true)) return true;
             __result = null;
             return false;
         }
@@ -77,7 +75,7 @@ internal static class GearSales
     {
         private static bool Prefix(Assortment __instance)
         {
-            if (!ReferenceEquals(TraderPurchases.CurrentTrader?.CurrentAssortment, __instance)) return true;
+            if (!Settings.PreventTraderSelling.Value || !ReferenceEquals(TraderPurchases.CurrentTrader?.CurrentAssortment, __instance)) return true;
             // EFT stages clones. Inspect the originals so changes after staging count.
             foreach (var item in __instance._clones.Values)
                 if (SaleError(item) is { } error)
@@ -94,7 +92,7 @@ internal static class GearSales
     {
         private static bool Prefix(Item item, ref string error, ref bool __result)
         {
-            if (!Restricted(item)) return true;
+            if (!Settings.PreventFleaListing.Value || !ContainsGear(item, unlockedOnly: true)) return true;
             error = SaleWarning;
             __result = false;
             return false;
@@ -106,6 +104,7 @@ internal static class GearSales
     {
         private static bool Prefix(RagfairNewOfferContext ____offerContext, ref IResult __result)
         {
+            if (!Settings.PreventFleaListing.Value) return true;
             foreach (var item in ____offerContext.SelectedItems)
                 if (SaleError(item) is { } error)
                 {

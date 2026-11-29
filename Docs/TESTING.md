@@ -51,13 +51,24 @@ Pick the row for the changed interaction. These checks run independently of the 
 | UI-06 · Edit Build preview or assembly | On an owned 590A1 with a MOE forestock and two empty rail slots, plan the same earned rail twice with one loose copy available. For preview, check the native captions and exit with the physical build intact. For assembly, click **Assemble** once. Both rails fit, zero remain loose and cash stays the same. |
 | UI-07 · Equipment presets | For **free equip**, save the current loadout with the PMC’s only pair of glasses equipped (reuse UI-03’s pair if available). Discard that pair and click **Equip** on the saved preset. Exactly one pair should appear, equipped, with no purchase prompt or change to the wallet. For **cancellation**, use preset A with an earned missing rig and unavailable ammo, and fully owned B with a different rig. Cancel A’s ammo prompt and equip B. B’s rig equips and no A rig appears. |
 | UI-08 · Paid trader or flea refresh | With buy protection on, buy one previously unearned item with more stock visible. For the flea case use a flea-enabled disposable PMC and an affordable **U** offer from a simulated seller. Record the wallet, price and owned quantity. Buy one and keep the results open. The wallet drops by one price and one item arrives. Surviving matching offers lose **U** and their purchase buttons show **Unlckd**. Try the button and verify no second purchase dialog opens. Switch off only flea buy protection in F12. The same offer now opens its normal purchase confirmation. Cancel and restore the switch. For the direct trader variant, the selected offer becomes **Unlckd** with **Deal** disabled. |
-| UI-09 · PMC sale controls | At a trader who buys both controls, try staging issuable gear and then an ordinary saleable item. Only the ordinary item receives a payable quote. For a flea selection change, use a flea-enabled PMC and check an otherwise listable covered item is blocked in **Add Offer**. |
+| UI-09 · PMC sale controls | Run the trader and flea checks below on the same flea-enabled disposable PMC. |
 | UI-10 · Stash toolbar or cleanup | For the toolbar, click the trash can below Lock and cancel **Discard unlocked gear**. The visible item stays. For confirmed cleanup, use a disposable stash with a locked and an unlocked empty magazine of the same issuable model. Confirm once. The unlocked copy disappears, the locked copy remains and the completion notice appears. |
 | UI-11 · Workbench shortcut | At Workbench 0, **Edit Build** opens with early access enabled and is unavailable with it disabled. For the bottom-menu shortcut, reload the PMC after each setting change, including restoration. |
 | UI-12 · Craft collection | Use the fixture below. With buy protection on, note Skier’s price for the unearned Module-3M, collect it once at the Lavatory, then return to Skier. One armor arrives and the same offer reads **Unlckd** with **Deal** disabled. |
 | UI-13 · Debug and preset refresh | On a disposable PMC, select **Pouches** on a ready preset that needs one historical-only item. Confirm **Reset catalogue to currently owned gear**. The tab and preset stay selected, the item becomes missing and the ready icon changes. |
 
 UI-08’s flea case needs generated offers. On a disposable installation with FeatureTweaks, check `disableFleaGeneratedOffers` before launch. If it is on, turn it off for this case, restart the test server, and restore it after the run.
+
+### UI-09 · Trader sales and flea listings
+
+Use an unlocked, otherwise listable item such as an empty M9A3 magazine, plus an ordinary saleable item such as loose M882 ammunition. Use Found in Raid copies if the installation requires them. Choose a trader who buys both. Verify that both Lootprint sale switches start on under **F12 → Trading**. Reopen the affected screen after changing a switch so EFT binds fresh quotes and selection states.
+
+| Trader sales protection | Flea listing protection | Trader Sell tab | Flea Add Offer |
+| --- | --- | --- | --- |
+| On | Off | The trader refuses the magazine and quotes the ammunition. | The magazine and ammunition can each be selected. |
+| Off | On | The trader quotes the magazine and ammunition. | The magazine cannot be selected. The ammunition can. |
+
+Check the trader quote by trying to stage each item, then clear the sale table. In Add Offer, check which item EFT selects. Cancel the offer, leave the items in the stash and restore both switches to on. Record each market independently if the installation disables player listings. The managed sale fixture covers all four combinations and changes to the switches after staging. [Client fixture](../Tests/Test-Contracts.ps1)
 
 ### Craft fixture
 
@@ -117,6 +128,6 @@ During the raid, verify that the stash cleanup control, free-spawn actions and c
 
 **Skipped in automated testing. Human raid required.**
 
-Start a Scav raid from a profile whose PMC has earned at least one identifiable stock model. Check the Scav’s searched gear against that PMC catalogue. Extract with two previously unearned models. On the transfer screen move one to the PMC stash and leave the other on the Scav, ideally as part of a fitted weapon. With PMC sale protection on, record Fence’s **Sell All** quote for the remaining loadout, confirm, and compare the roubles in Fence’s message to that quote.
+Start a Scav raid from a profile whose PMC has earned at least one identifiable stock model. Check the Scav’s searched gear against that PMC catalogue. Extract with two previously unearned models. On the transfer screen move one to the PMC stash and leave the other on the Scav, ideally as part of a fitted weapon. With PMC trader sale protection on, record Fence’s **Sell All** quote for the remaining loadout, confirm, and compare the roubles in Fence’s message to that quote.
 
 Open the PMC stash and the appropriate trader or picker. The kept model is owned and unlocked. Fence’s regular Sell tab refuses it. The sold-only model is still unearned and has no free catalogue choice. Repeat with **nothing transferred** on another Scav run. The full quoted payout arrives and none of those newly encountered models unlock. [Scav and PMC sale rules](DESIGN.md#pmc-sale-restrictions) · [Payout fixture](../Tests/SaleTests.cs)

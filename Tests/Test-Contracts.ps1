@@ -274,10 +274,12 @@ if ($ClientAssembly) {
     $stashButton = $config['Stash', 'Show stash discard button']
     $buySwitch = $settings.GetField('PreventBuying', $flags).GetValue($null)
     $fleaSwitch = $config['Trading', 'Prevent buying unlocked gear on the flea market']
-    $sellSwitch = $settings.GetField('PreventSelling', $flags).GetValue($null)
+    $traderSale = $config['Trading', 'Prevent selling gear you can spawn to traders']
+    $fleaListing = $config['Trading', 'Prevent listing gear you can spawn on the flea market']
     $workbenchSwitch = $settings.GetField('EarlyWorkbench', $flags).GetValue($null)
-    if (!$stashButton.BoxedValue -or !$discardSwitch.Value -or !$buySwitch.Value -or !$fleaSwitch.BoxedValue -or !$sellSwitch.Value -or !$workbenchSwitch.Value -or $config.Count -ne 8) {
-        throw 'F12 must expose six default-on switches and two debug actions.'
+    if (!$stashButton.BoxedValue -or !$discardSwitch.Value -or !$buySwitch.Value -or !$fleaSwitch.BoxedValue -or
+        !$traderSale.BoxedValue -or !$fleaListing.BoxedValue -or !$workbenchSwitch.Value -or $config.Count -ne 9) {
+        throw 'F12 must expose seven default-on switches and two debug actions.'
     }
     $stashButton.BoxedValue = $false
     if ($settings.GetField('ShowStashDiscard', $flags).GetValue($null).Value -or !$discardSwitch.Value) {
@@ -1341,14 +1343,23 @@ public static class ModdingTransactionFixture
             }
         }
         $boxSlot.ContainedItem = $part
-        $confirmation = [object[]]@($context, $null)
-        $sellSwitch.Value = $false
-        if (!$confirmSale.Invoke($null, @($assort)) -or !$confirmListing.Invoke($null, $confirmation) -or
-            !$quoteCheck.Invoke($null, [object[]]@($trader, $box, $null))) { throw 'Disabling sale protection still blocked the packed item.' }
-        $sellSwitch.Value = $true
-        if ($confirmSale.Invoke($null, @($assort)) -or $quoteCheck.Invoke($null, [object[]]@($trader, $box, $null)) -or
-            $confirmListing.Invoke($null, $confirmation) -or !$confirmation[1].Failed) {
-            throw 'A newly packed attachment could be quoted, sold or listed with its container.'
+        # Leave the same container staged while changing each market's setting.
+        foreach ($protectTrader in $false, $true) {
+            $traderSale.BoxedValue = $protectTrader
+            foreach ($protectListing in $false, $true) {
+                $fleaListing.BoxedValue = $protectListing
+                $selection = [object[]]@($box, $null, $true)
+                $confirmation = [object[]]@($context, $null)
+                if ($quoteCheck.Invoke($null, [object[]]@($trader, $box, $null)) -eq $protectTrader -or
+                    $confirmSale.Invoke($null, @($assort)) -eq $protectTrader) {
+                    throw "Wrong trader quote or confirmation with trader=$protectTrader and flea=$protectListing."
+                }
+                if ($listingCheck.Invoke($null, $selection) -eq $protectListing -or $selection[2] -eq $protectListing -or
+                    $confirmListing.Invoke($null, $confirmation) -eq $protectListing -or
+                    [bool]$confirmation[1].Failed -ne $protectListing) {
+                    throw "Wrong flea selection or confirmation with trader=$protectTrader and flea=$protectListing."
+                }
+            }
         }
         $boxSlot.ContainedItem = $null
         if (!$confirmSale.Invoke($null, @($assort)) -or !$confirmListing.Invoke($null, [object[]]@($context, $null))) {
@@ -1362,7 +1373,7 @@ public static class ModdingTransactionFixture
         $oldLifetime.Dispose()
         $lifetime.Dispose()
     }
-    Write-Output 'PASS  PMC quotes and flea offers check live contents and template exclusions. Fence permits purchases and restores Scav quotes on close.'
+    Write-Output 'PASS  All four sale settings combinations independently gate trader quotes, flea selection and both confirmations, including staged containers. Fence restores Scav quotes on close.'
 
     $tabType = $client.GetType("$namespace.ItemUnlockTab")
     $inset = $tabType.GetMethod('InsetBesideMastery', $flags)

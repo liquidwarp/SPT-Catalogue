@@ -80,15 +80,15 @@ With buy protection enabled, the price label, Deal validation, currency exchange
 
 ## Client PMC trader sales and flea listings
 
-With sale protection enabled, the client checks for issuable unlocks in each offered tree. This includes PMC trading at Fence. Scav **Sell All** pays normally and direct server submissions use SPT’s own rules. [Sale patches](../Client/GearSales.cs)
+Trader sales and flea listings each have a default-on switch. Each enabled switch checks for issuable unlocks in the offered item and its fitted and packed contents. Scav **Sell All** pays normally and direct server submissions use SPT’s own rules. [Sale patches](../Client/GearSales.cs)
 
 | Patch | Target | Hook | Feature |
 | --- | --- | --- | --- |
 | `GearSales.OpenOffer` | `AddOfferWindow.Show` | Prefix | Refreshes the PMC catalogue when opening a flea listing. [Source](../Client/GearSales.cs) |
-| `GearSales.SellQuote` | `Trader.GetUserItemPrice` | Prefix | Makes the current trader decline to quote a price for a restricted item or container. |
-| `GearSales.Sell` | `Assortment.Sell` | Prefix | Checks the originals behind the staged sale copies and cancels the whole sale with a warning if any contains covered gear. |
-| `GearSales.SelectOffer` | `RagFair.CanBeSelectedAtRagfair` | Prefix | Blocks selecting a restricted item for a flea listing and supplies the reason to the UI. |
-| `GearSales.ConfirmOffer` | `AddOfferWindow.CheckRestrictions` | Prefix | Checks every selected item at confirmation, catching restricted contents in the final offer. |
+| `GearSales.SellQuote` | `Trader.GetUserItemPrice` | Prefix | With trader sale protection on, the current trader (including Fence) declines to quote a price for a restricted item or container. |
+| `GearSales.Sell` | `Assortment.Sell` | Prefix | Reads the trader sale switch at confirmation. When enabled, checks the originals behind the staged copies and cancels the whole sale if any contains covered gear. |
+| `GearSales.SelectOffer` | `RagFair.CanBeSelectedAtRagfair` | Prefix | With flea listing protection on, blocks selecting a restricted item for a listing and supplies the reason to the UI. |
+| `GearSales.ConfirmOffer` | `AddOfferWindow.CheckRestrictions` | Prefix | Reads the flea listing switch at confirmation. When enabled, checks every selected item for restricted contents. |
 
 ## Test-only hooks
 
