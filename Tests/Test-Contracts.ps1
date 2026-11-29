@@ -273,10 +273,11 @@ if ($ClientAssembly) {
     $discardSwitch = $settings.GetField('DiscardParts', $flags).GetValue($null)
     $stashButton = $config['Stash', 'Show stash discard button']
     $buySwitch = $settings.GetField('PreventBuying', $flags).GetValue($null)
+    $fleaSwitch = $config['Trading', 'Prevent buying unlocked gear on the flea market']
     $sellSwitch = $settings.GetField('PreventSelling', $flags).GetValue($null)
     $workbenchSwitch = $settings.GetField('EarlyWorkbench', $flags).GetValue($null)
-    if (!$stashButton.BoxedValue -or !$discardSwitch.Value -or !$buySwitch.Value -or !$sellSwitch.Value -or !$workbenchSwitch.Value -or $config.Count -ne 7) {
-        throw 'F12 must expose five default-on switches and two debug actions.'
+    if (!$stashButton.BoxedValue -or !$discardSwitch.Value -or !$buySwitch.Value -or !$fleaSwitch.BoxedValue -or !$sellSwitch.Value -or !$workbenchSwitch.Value -or $config.Count -ne 8) {
+        throw 'F12 must expose six default-on switches and two debug actions.'
     }
     $stashButton.BoxedValue = $false
     if ($settings.GetField('ShowStashDiscard', $flags).GetValue($null).Value -or !$discardSwitch.Value) {
@@ -458,6 +459,30 @@ public static class PurchaseFixture
 {
     public static System.Threading.Tasks.Task<Comfort.Common.IResult> Reply;
     public static int FlushCalls;
+    public static int FleaDialogs, FleaPayments;
+    public static string LastWarning;
+    public static bool SkipDrawing() => false;
+    public static bool SetButtonInteractable(bool value, ref bool ____unavailable)
+    {
+        ____unavailable = !value;
+        return false;
+    }
+    public static bool OpenFlea(bool __runOriginal)
+    {
+        if (__runOriginal) FleaDialogs++;
+        return false;
+    }
+    public static bool PayFlea(bool __runOriginal, ref System.Threading.Tasks.Task __result)
+    {
+        if (__runOriginal) FleaPayments++;
+        __result = System.Threading.Tasks.Task.CompletedTask;
+        return false;
+    }
+    public static bool Warn(string message)
+    {
+        LastWarning = message;
+        return false;
+    }
     public static bool Respond(bool __runOriginal, ref System.Threading.Tasks.Task<Comfort.Common.IResult> __result)
     {
         if (__runOriginal) __result = Reply;
@@ -624,17 +649,112 @@ public sealed class TransferFrame : System.Threading.SynchronizationContext
             $fleaItem = [EFT.InventoryLogic.Item]::new('000000000000000000000062',
                 (New-SaleTemplate '000000000000000000000061' $magazine.Parent))
             $otherOfferItem = [EFT.InventoryLogic.Item]::new('000000000000000000000063', $fleaItem.Template)
+            # Drive the flea screen's real dialog and confirmation hooks, stopping just before native UI and payment.
+            $flea = [Runtime.CompilerServices.RuntimeHelpers]::GetUninitializedObject([EFT.UI.Ragfair.RagfairScreen])
+            foreach ($methods in @(@('OfferPurchaseHandler', 'OpenFlea'), @('PerformPurchase', 'PayFlea'))) {
+                $end = [HarmonyLib.HarmonyMethod]::new([PurchaseFixture].GetMethod($methods[1]))
+                $end.priority = [HarmonyLib.Priority]::Last
+                $null = $harmony.Patch($flea.GetType().GetMethod($methods[0]), $end)
+            }
+            $null = $harmony.Patch($gear.GetMethod('Warn', $flags), [HarmonyLib.HarmonyMethod]::new([PurchaseFixture].GetMethod('Warn')))
+            function New-FleaOffer($item, $memberType) {
+                $offer = [EFT.UI.Ragfair.Offer]::new()
+                $offer.Item = $item
+                $offer.User = [EFT.UI.Ragfair.Offer+Merchant]::new()
+                $offer.User.MemberType = $memberType
+                return $offer
+            }
+            $simulated = New-FleaOffer $fleaItem 'Default'
+            $traderOffer = New-FleaOffer $otherOfferItem 'Trader'
+            # Reuse one EFT button as a pooled row. Only the Unity drawing and animation need a scene.
+            $buttonType = [EFT.UI.DefaultUIButton]
+            $button = [Runtime.CompilerServices.RuntimeHelpers]::GetUninitializedObject($buttonType)
+            foreach ($method in 'UpdateText', 'UpdateFontSize') {
+                $null = $harmony.Patch($buttonType.GetMethod($method), [HarmonyLib.HarmonyMethod]::new([PurchaseFixture].GetMethod('SkipDrawing')))
+            }
+            $null = $harmony.Patch($buttonType.GetProperty('Interactable').SetMethod,
+                [HarmonyLib.HarmonyMethod]::new([PurchaseFixture].GetMethod('SetButtonInteractable')))
+            $buttonType.GetMethod('SetHeaderText', [type[]]@([string], [int])).Invoke($button, @('PURCHASE', 16))
+            $paintButton = $client.GetType("$namespace.FleaPurchases+Button", $true).GetMethod('UpdateButton', $flags)
+            function Assert-FleaButton($offer, [bool]$allowed) {
+                $paintButton.Invoke($null, @($button, $offer.Item))
+                $expected = if ($allowed) { 'PURCHASE' } else { 'Unlckd' }
+                if ($buttonType.GetProperty('Interactable').GetValue($button) -ne $allowed -or
+                    $buttonType.GetProperty('HeaderText').GetValue($button) -cne $expected -or
+                    $buttonType.GetField('_rawText').GetValue($button) -eq $allowed) {
+                    throw "Flea row expected '$expected', interactable=$allowed at line $($MyInvocation.ScriptLineNumber)."
+                }
+            }
+            $fleaPatches = $client.GetType("$namespace.FleaPurchases", $true)
+            $cashWindow = [Runtime.CompilerServices.RuntimeHelpers]::GetUninitializedObject([EFT.UI.Ragfair.HandoverRagfairMoneyWindow])
+            $fleaExchange = [Runtime.CompilerServices.RuntimeHelpers]::GetUninitializedObject([AutoExchange])
+            $fleaPatches.GetField('_moneyWindow', $flags).SetValue($null, $cashWindow)
+            $fleaPatches.GetField('_exchange', $flags).SetValue($null, $fleaExchange)
+            $convert = [HarmonyLib.HarmonyMethod]::new([PurchaseFixture].GetMethod('Exchange'))
+            $convert.priority = [HarmonyLib.Priority]::Last
+            $null = $harmony.Patch([AutoExchange].GetMethod('ExchangeCurrency'), $convert)
+            function Assert-FleaBuy($listings, [bool]$allowed) {
+                $goods = [Collections.Generic.Dictionary[EFT.IExchangeable,int]]::new()
+                $cart = [EFT.CommoditiesToPurchase]::new()
+                foreach ($listing in $listings) {
+                    $goods.Add($listing, 1)
+                    $cart.Add([EFT.CommodityToPurchase]::new($listing, 1, $null))
+                }
+                [PurchaseFixture]::LastWarning = $null
+                $dialogs = [PurchaseFixture]::FleaDialogs
+                $payments = [PurchaseFixture]::FleaPayments
+                $flea.OfferPurchaseHandler($true, $goods)
+                $cashWindow.Goods = $goods
+                $exchanged = $fleaExchange.ExchangeCurrency([EFT.InventoryLogic.ECurrencyType]::USD, 1).GetAwaiter().GetResult()
+                $null = $flea.PerformPurchase($cart).GetAwaiter().GetResult()
+                if ($exchanged -ne $allowed -or [PurchaseFixture]::FleaDialogs -ne $dialogs + [int]$allowed -or
+                    [PurchaseFixture]::FleaPayments -ne $payments + [int]$allowed -or
+                    (!$allowed -and ![PurchaseFixture]::LastWarning)) {
+                    throw "Flea dialog and final payment expected allowed=$allowed at line $($MyInvocation.ScriptLineNumber)."
+                }
+            }
             $beforeFlea = $requests.Count
             if (!$needsUnlock.Invoke($null, @($otherOfferItem))) { throw 'The other flea offer should start marked U.' }
+            Assert-FleaBuy $simulated $true
+            Assert-FleaButton $simulated $true
             $full.revision++
             $full.templates += $fleaItem.StringTemplateId
             [CatalogueHttpFixture]::Reply = @{ data = $full } | ConvertTo-Json -Depth 8 -Compress
             $delivered = [EFT.InventoryLogic.AddItemEventArgs]::new($fleaItem, $null, 'Succeed', $menuController)
             $menuController.SafeAddItemEventInvoke($delivered)
             $menuController.SafeAddItemEventInvoke($delivered)
+            Assert-FleaBuy $traderOffer $false # Repeat while the delivery read is pending.
             $frame.Advance()
             if ([PurchaseFixture]::FlushCalls -ne 1 -or $requests.Count -ne $beforeFlea + 1 -or $needsUnlock.Invoke($null, @($otherOfferItem)) -or
                 !$needsUnlock.Invoke($null, @($noRecipe))) { throw 'Flea delivery must clear U after one read without flushing the queue.' }
+            Assert-FleaBuy $simulated $false
+            Assert-FleaButton $simulated $false
+            Assert-FleaButton $traderOffer $false
+            Assert-FleaBuy $traderOffer $false
+            $available = New-FleaOffer $noRecipe 'Default'
+            Assert-FleaButton $available $true
+            Assert-FleaBuy $available $true
+            Assert-FleaBuy @($available, $simulated) $false
+            $rig = [Runtime.CompilerServices.RuntimeHelpers]::GetUninitializedObject([EFT.InventoryLogic.CompoundItem])
+            [EFT.InventoryLogic.Item].GetField('<Template>k__BackingField').SetValue($rig, $fleaItem.Template)
+            $slot = [EFT.InventoryLogic.Slot]::new('mod_equipment', [EFT.InventoryLogic.ItemFilter[]]@(), $false, 0)
+            $rig.Slots = [EFT.InventoryLogic.Slot[]]@($slot)
+            $rigOffer = New-FleaOffer $rig 'Default'
+            $slot.ContainedItem = $noRecipe
+            Assert-FleaBuy $rigOffer $true
+            Assert-FleaButton $rigOffer $true
+            $slot.ContainedItem = $otherOfferItem
+            Assert-FleaBuy $rigOffer $false
+            Assert-FleaButton $rigOffer $false
+            $buySwitch.Value = $false
+            Assert-FleaBuy $traderOffer $false
+            $buySwitch.Value = $true
+            $fleaSwitch.BoxedValue = $false
+            Assert-FleaButton $traderOffer $true
+            Assert-FleaBuy @($traderOffer, $simulated) $true
+            $fleaSwitch.BoxedValue = $true
+            $fleaPatches.GetField('_exchange', $flags).SetValue($null, $null)
+            $fleaPatches.GetField('_moneyWindow', $flags).SetValue($null, $null)
             $menuController.SafeAddItemEventInvoke($delivered)
             $frame.Advance()
             if ($requests.Count -ne $beforeFlea + 1) { throw 'Buying the same unlocked flea gear requested another catalogue read.' }
@@ -663,7 +783,7 @@ public sealed class TransferFrame : System.Threading.SynchronizationContext
             $harmony.Unpatch($flush, $flushStub.method)
         }
         Write-Output 'PASS  Confirmed mail moves clear U after the queue flush and controller changes discard stale events.'
-        Write-Output 'PASS  A confirmed flea purchase updates U on other offers of the newly unlocked item.'
+        Write-Output 'PASS  Flea purchase dialogs and payment block repeat simulated and trader offers, including mixed carts, after delivery. The flea switch controls both independently.'
 
         $backend._session = $null
         $menu.InventoryController = $menuController

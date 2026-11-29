@@ -49,10 +49,7 @@ internal sealed class TraderPurchases
         Settings.PreventBuying.Value && _current?._catalogueRead != null &&
         _current._screen.TradeMode == ETradeMode.Purchase ? _current : null;
 
-    private static bool Unlocked(Item offered) => GearClient.Ready && GearClient.IsUnlocked(offered) &&
-        GearClient.LockedAttachments(offered, firstOnly: true) == 0;
-
-    private bool CanBuy(Item item) => item != null && _catalogueRead.IsCompleted && !Unlocked(item);
+    private bool CanBuy(Item item) => item != null && _catalogueRead.IsCompleted && !GearClient.IsOfferUnlocked(item);
 
     internal static void WaitForAcquisition(Task read)
     {
@@ -114,14 +111,14 @@ internal sealed class TraderPurchases
         {
             if (!(row is TradingItemView view) || view.Item == null) continue;
             bool wasMarked = view._price.text == GearClient.UnlockedLabel && view._price.gameObject.activeSelf;
-            if (wasMarked == (buying && Unlocked(view.Item))) continue;
+            if (wasMarked == (buying && GearClient.IsOfferUnlocked(view.Item))) continue;
             view.UpdateScheme();
         }
     }
 
     private static bool Marked(TradingItemView view, Assortment assortment) =>
         BuyTab is { } shop && ReferenceEquals(view.Container, shop._screen._traderGridView) &&
-        ReferenceEquals(assortment, shop.Trader.CurrentAssortment) && Unlocked(view.Item);
+        ReferenceEquals(assortment, shop.Trader.CurrentAssortment) && GearClient.IsOfferUnlocked(view.Item);
 
     [HarmonyPatch(typeof(TradingItemView), nameof(TradingItemView.SetPrice))]
     private static class Price

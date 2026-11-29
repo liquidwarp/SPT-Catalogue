@@ -46,6 +46,8 @@ internal static class GearClient
     internal static bool ReadyFor(InventoryController inventory) => Ready && ReferenceEquals(Inventory, inventory);
     internal static bool IsUnlocked(Item item) => item != null && Unlocked.Contains(item.StringTemplateId);
 
+    internal static bool IsOfferUnlocked(Item item) => Ready && IsUnlocked(item) && LockedAttachments(item, firstOnly: true) == 0;
+
     // The menu snapshot also belongs to this PMC during Scav raids. An empty snapshot is valid.
     internal static bool NeedsUnlock(Item item) =>
         _revision >= 0 && item != null && CountLocked(item, firstOnly: true) != 0;

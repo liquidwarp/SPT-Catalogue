@@ -6,7 +6,7 @@ For example, extract with a customized rifle and the weapon-slot picker gains on
 
 ## F12 configuration
 
-The player’s F12 menu exposes five switches, all **on** by default, and two one-shot Debug buttons. Feature descriptions below use the defaults. [Client settings](../Client/Settings.cs)
+The player’s F12 menu exposes six switches, all **on** by default, and two one-shot Debug buttons. Feature descriptions below use the defaults. [Client settings](../Client/Settings.cs)
 
 ### Gameplay switches
 
@@ -15,12 +15,13 @@ The player’s F12 menu exposes five switches, all **on** by default, and two on
 | Show stash discard button | Display **Discard unlocked gear** in the PMC stash. | Hide the button immediately and dismiss an open confirmation. A confirmed cleanup can finish. |
 | Automatically discard replaced parts | Live Modding discards displaced parts after a successful swap and stows loaded magazines with their rounds. | Stow the displaced part from a live swap, including any fitted children. If storage is full, report the placement failure. |
 | Prevent buying unlocked gear from traders | Show **Unlckd** and block cash and barter deals when the offered item and every eligible fitted part are in the PMC’s spawnable catalogue. Fence uses its ordinary purchase rules. | Show the trader’s price or barter requirements and allow the paid deal. Eligible gear delivered by the deal still earns unlocks. |
+| Prevent buying unlocked gear on the flea market | Apply the same item and fitted-part check to simulated sellers and traders on the flea. | Use EFT’s native flea purchase controls. |
 | Prevent selling gear you can spawn | Block PMC trader sales, including Fence, and new flea listings when an offered item or any fitted or packed item is unlocked and issuable. Apply the same rule to every copy, regardless of Found in Raid status. | Use the trader’s or flea market’s ordinary sale rules. Post-raid Scav **Sell All** uses its normal payout in either mode. |
 | Allow Modding and Edit Build before constructing the Workbench | Grant early access from the stash context menu and the bottom-menu Edit Build button. | Use EFT’s Workbench bonus for both entry points. |
 
-All five switches live in the player’s BepInEx config. Their values apply to every PMC played from that client installation. Each Fika player can choose their own settings. [Plugin](../Client/Plugin.cs)
+All six switches live in the player’s BepInEx config. Their values apply to every PMC played from that client installation. Each Fika player can choose their own settings. [Plugin](../Client/Plugin.cs)
 
-Stash button visibility updates on the config entry’s change event. Players reopen the affected view for other switches. EFT reads the current setting when binding trader offers, quoting a sale, or checking Workbench access. Deal and sale submission also read the switch at click time. A live Modding swap uses the discard choice made at its start. Edit Build uses EFT’s storage rules in either mode. [Stash button](../Client/StashDiscardButton.cs) · [Live swaps](../Client/Selectors.cs) · [Trader UI](../Client/TraderPurchases.cs) · [Workbench hooks](../Client/WorkbenchAccess.cs)
+Stash button visibility and flea purchase controls update on their config entries’ change events. Players reopen the affected view for other switches. EFT reads the current setting when binding trader offers, quoting a sale, or checking Workbench access. Deal and sale submission also read the switch at click time. A live Modding swap uses the discard choice made at its start. Edit Build uses EFT’s storage rules in either mode. [Stash button](../Client/StashDiscardButton.cs) · [Live swaps](../Client/Selectors.cs) · [Trader UI](../Client/TraderPurchases.cs) · [Workbench hooks](../Client/WorkbenchAccess.cs)
 
 The local sale check uses the active PMC’s issuable catalogue. Opening a trader or the flea listing window refreshes that catalogue. While a read is pending, confirming a sale of eligible gear prompts the player to retry. Every submission checks the current setting and the entire offered item tree. [Client sale checks](../Client/GearSales.cs) · [Catalogue refresh](../Client/GearClient.cs)
 
@@ -260,6 +261,33 @@ EFT handles approval, repeated clicks, and completion. A refused conversion ends
 - Select a priced item and then an unlocked item. The unlocked offer stays selected, inspection works, and **Deal** is disabled. If the selected item unlocks during currency approval, accepting the dialog should spend nothing. **Optional if UI Fixes is installed.** Repeat selection with its Buy-tab shortcut.
 - Switch from a regular trader to Fence and buy an already-unlocked item at Fence’s price. Switch back, check the label after a restock, and sell loose ammunition to a trader who buys it at the quoted price.
 
+## Flea purchase controls
+
+**Prevent buying unlocked gear on the flea market** is on by default under **F12 → Trading**. The flea switch covers every offer bought through the flea, including offers from SPT’s simulated sellers and offers listed by traders. A Fence listing also uses the flea switch if one is available. Buying directly from a trader uses the existing trader switch and its Fence exception. With the flea switch off, EFT handles flea purchases normally and the **U** badge still shows available unlocks. [Existing settings](../Client/Settings.cs)
+
+Use the trader’s purchase rule on the actual item offered. Block a paid purchase only when the active PMC can already spawn the base item and has unlocked every eligible part fitted to that copy, including nested attachments. Both cash and barter deals use this rule. Packed cargo, loaded rounds and items given as payment do not affect it. Both screens use the same offer check. [Flea purchase guards](../Client/FleaPurchases.cs) · [Trader purchase guards](../Client/TraderPurchases.cs) · [Fitted-part traversal](../Client/GearClient.cs)
+
+| Flea offer | Result |
+| --- | --- |
+| A rifle the PMC cannot yet spawn, with familiar parts | Allow at the listed price. |
+| A spawnable rifle with a still-locked optic on an unlocked mount | Allow the whole rifle at the listed price. |
+| The same rifle with an already-unlocked optic | Block purchase and show **Unlckd**. |
+| A spawnable rig with a still-locked magazine packed inside | Block purchase. A still-locked plate fitted to the rig would allow it. |
+| Loose ammo or a medkit, including a barter paid with unlocked gear | Allow under EFT’s usual rules. These items can lack a **U** badge and still be purchasable. |
+
+Keep restricted offers visible and inspectable, with their price or barter requirements visible. Disable the purchase control and show **Unlckd** as the reason. Preserve EFT’s existing availability checks for permitted offers. Refresh visible rows on catalogue changes and clear any old restriction when EFT reuses a row for another offer.
+
+Enforce the setting locally. Recheck the current setting and the exact offers at final confirmation, before spending currency or handing over barter items. For a multi-offer purchase, identify any blocked offer and decline the whole confirmation so the player can revise it. EFT’s normal quantities and pack sizes apply to allowed offers. SPT continues to process direct submissions and record gear delivered to the PMC.
+
+Reuse the active PMC’s catalogue. Allow browsing during the initial read and hold purchase confirmation until it completes. If the first read fails, allow the normal deal. If a later read fails, use the last successful snapshot for that PMC. After a delivery that can earn an unlock, hold the next confirmation until the acquisition refresh completes. Then update matching offers across sellers while the results stay open. [Catalogue refresh](../Client/GearClient.cs)
+
+### Flea purchase acceptance checks
+
+- Find the same spawnable rifle with the same still-locked optic listed by a simulated seller and a trader on the flea. Both offers should allow purchase. Buy from the simulated seller and verify one charge and one delivery. Once the catalogue refreshes, matching offers from both seller types should be restricted. A rifle with another missing part stays purchasable. A failed purchase earns nothing.
+- Exercise the cases in the table for cash and barter. Try a mixed multi-offer confirmation and verify that it consumes no payment and delivers no items. Retry with only permitted offers.
+- Set the trader and flea switches to opposite values in both combinations and check the same trader item through both screens. Check direct Fence purchases separately. Toggle the flea setting or unlock the item while confirmation is open and verify the final decision uses the current state.
+- Check an initial read failure, a delayed post-purchase refresh, and a switch to another PMC. Scroll a blocked row offscreen and reuse it for ammo to verify EFT restores the purchase control. Verify direct SPT purchases still follow native rules.
+
 ## PMC sale restrictions
 
 With **Prevent selling gear you can spawn** enabled, the local PMC sale checks cover every template in the issuable catalogue. Every physical copy receives the same treatment, including Found in Raid gear. A receiver without an issuable build can be sold when its fitted parts and contents also pass. [Client sale checks](../Client/GearSales.cs)
@@ -269,7 +297,7 @@ This covers firearms, melee weapons, attachments, magazines, armor, removable pl
 | Where the player sells | Sale behavior |
 | --- | --- |
 | Trader **Sell** tab | All traders, including Fence and modded traders, decline covered gear. A blocked item has no sell quote and cannot be staged through drag, quick-sell or multiselect. |
-| Flea **Add Offer** | Prevent selecting covered gear for a player listing, whether it is offered singly, in a batch or as a pack, for currency or barter. Players can still browse and buy gear offered by traders and simulated sellers. |
+| Flea **Add Offer** | Prevent selecting covered gear for a player listing, whether it is offered singly, in a batch or as a pack, for currency or barter. Purchases from traders and simulated sellers follow the separate flea purchase setting. |
 | Post-raid Scav **Sell All** | Fence buys the remaining Scav loadout at the normal quote, including weapons and equipment. Gear transferred to the PMC stash follows the PMC sale rule if the player later tries to sell it. |
 
 For a PMC sale, check each offered item and everything that would go with it, including fitted parts and nested cargo. A magazine inside an otherwise saleable case blocks the sale until the PMC removes it. Reject a mixed submission as one sale so the player can remove the restricted item and retry. On the **Buy** tab an unlocked rig can still pay for a medkit. Quest hand-ins can also accept covered gear.

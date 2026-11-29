@@ -1,6 +1,6 @@
 # Harmony patch inventory
 
-Lootprint patches 34 runtime targets, 31 in the EFT client and 3 in the SPT server. Each row names the patch class, original method, hook and feature. A target with multiple hooks counts once. [Client registration](../Client/Plugin.cs) · [Server registration](../Server/Lifecycle.cs)
+Lootprint patches 38 runtime targets, 35 in the EFT client and 3 in the SPT server. Each row names the patch class, original method, hook and feature. A target with multiple hooks counts once. [Client registration](../Client/Plugin.cs) · [Server registration](../Server/Lifecycle.cs)
 
 ## Server ownership scans
 
@@ -72,6 +72,11 @@ With buy protection enabled, the price label, Deal validation, currency exchange
 | `TraderPurchases.Validate` | `TraderDealScreen.IsValidDeal` | Prefix | Disables Deal and automatic exchange while the relevant catalogue read is pending, the selection is empty, or the selected offer is unlocked. |
 | `TraderPurchases.Exchange` | `AutoExchange.ExchangeCurrency` | Prefix | Refuses conversion on the active non-Fence Buy tab if the catalogue read is pending or the selected offer is empty or unlocked. |
 | `TraderPurchases.Purchase` | `Assortment.Purchase` | Prefix | Rechecks the active Buy assortment immediately before submitting a purchase. [Source](../Client/TraderPurchases.cs) |
+| `FleaPurchases` | `RagfairScreen.Show` | Postfix | Refreshes the catalogue on entry, binds the screen’s currency converter, and repaints visible offers on catalogue or F12 changes. [Flea purchase patches](../Client/FleaPurchases.cs) |
+| `FleaPurchases.Button` | `OfferView.AvailableOfferStatus` | Postfix | Marks an otherwise available purchase button **Unlckd** for a fully unlocked offer. Restores the native caption and control on reuse. |
+| `FleaPurchases.OpenPurchase` | `RagfairScreen.OfferPurchaseHandler` | Prefix | Checks every selected offer before opening EFT’s cash or barter dialog. |
+| `FleaPurchases.Exchange` | `AutoExchange.ExchangeCurrency` | Prefix | Rechecks the goods in the flea cash dialog immediately before its converter spends roubles. |
+| `FleaPurchases.Purchase` | `RagfairScreen.PerformPurchase` | Prefix | Rechecks the final offers before the screen submits payment for either kind of deal. |
 
 ## Client PMC trader sales and flea listings
 
@@ -91,5 +96,6 @@ With sale protection enabled, the client checks for issuable unlocks in each off
 - Prefixes on `WeaponModdingManipulation.Select`, `DropdownManipulation.PlayUseSound` and `PlayInstallationSound` count native selections and sound requests. The audio prefixes skip playback in the fixture. [Contract tests](../Tests/Test-Contracts.ps1)
 - `RequestHandler.GetJsonAsync` and `RequestHandler.PostJsonAsync` record catalogue requests and return fixture replies. Prefixes on `Assortment.Purchase` and `AutoExchange.ExchangeCurrency` supply controlled outcomes when the trader guards allow the call. [Contract tests](../Tests/Test-Contracts.ps1)
 - `ClientBackendSession.FlushOperationQueue` holds the mail transfer acknowledgement until the fixture releases it. [Contract tests](../Tests/Test-Contracts.ps1)
+- Prefixes on `RagfairScreen.OfferPurchaseHandler` and `PerformPurchase` count allowed dialogs and payments. A prefix on `GearClient.Warn` captures the refusal message. The row fixture uses a real `DefaultUIButton` and substitutes its `UpdateText`, `UpdateFontSize` and `Interactable` setter to exercise pooled controls without Unity layout or animation. [Flea purchase fixture](../Tests/Test-Contracts.ps1)
 - `EquipmentBuildsScreen.TryApplyBuild` counts simulations. `EquipmentBuildsScreen.ApplyBuild` counts applications and skips the real submission so the fixture can exercise transfers in memory. [Equipment preset tests](../Tests/Test-EquipmentPresets.ps1)
 - `BuildAssembly.Missing` counts shortage calculations and `EditBuildScreen.PerformAssemble` captures the native assembly handoff so the fixture can verify a fully supplied click. [Edit Build fixture](../Tests/Test-EquipmentPresets.ps1)

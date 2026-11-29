@@ -10,6 +10,7 @@ internal static class Settings
     internal static ConfigEntry<bool> ShowStashDiscard;
     internal static ConfigEntry<bool> DiscardParts;
     internal static ConfigEntry<bool> PreventBuying;
+    internal static ConfigEntry<bool> PreventFleaBuying;
     internal static ConfigEntry<bool> PreventSelling;
     internal static ConfigEntry<bool> EarlyWorkbench;
     private static ConfigEntryBase _confirm;
@@ -25,6 +26,8 @@ internal static class Settings
             "Open both editors from the stash before building the Workbench.");
         PreventBuying = config.Bind("Trading", "Prevent buying unlocked gear from traders", true,
             "Block paid Buy-tab deals when the item and every eligible fitted part are unlocked. Fence uses normal prices.");
+        PreventFleaBuying = config.Bind("Trading", "Prevent buying unlocked gear on the flea market", true,
+            "Block flea purchases from any seller when you can spawn the item and have unlocked all its eligible fitted parts.");
         PreventSelling = config.Bind("Trading", "Prevent selling gear you can spawn", true,
             "Block trader sales and flea listings containing unlocked gear in this client.");
 

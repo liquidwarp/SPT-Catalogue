@@ -19,6 +19,7 @@ Use EFT’s equipment picker, modding, builds and presets views to create free c
 | Equipment presets | Equip reuses matching builds, down to the attachments, plates, and packed contents. Other builds stay intact. Missing unlocked gear is supplied automatically, and EFT offers to buy the remaining shortages. |
 | Trader loyalty | Reach higher loyalty levels with stock and modded traders by meeting their PMC level and standing requirements, even with zero money traded. Trader access quests and offer prices still apply. |
 | Trader Buy tab (except Fence) | An offer shows **Unlckd** and disables **Deal** once you’ve unlocked the item and every eligible fitted part. If only an optic on a rifle or a plate on a rig is new to you, you can buy the whole build for its full price or barter cost. You can inspect any offer and use unlocked gear as barter payment. |
+| Flea purchases | Buy from simulated sellers and traders when the item or an eligible fitted part still needs unlocking. Once you can spawn the item and have all its fitted unlocks, the purchase button reads **Unlckd**. The offer and price stay visible. Loose ammo, meds and barter goods use the usual purchase rules. |
 | PMC trader sales and flea listings | The client blocks selling gear you can spawn, including gear fitted to or packed inside another item. This applies to Fence and flea listings as well. Ammo, medicine and barter goods follow the usual sale rules. |
 | Post-raid Scav Sell All | Sell your remaining Scav loadout to Fence at the normal price. Gear you transfer to your PMC follows the PMC sale rules. |
 
@@ -50,13 +51,14 @@ The server waives trader loyalty spending requirements by default. To use the sp
 
 ## F12 settings
 
-Open **F12 → Lootprint** on the player client. All five switches start **on**. Each client installation saves its own choices for all profiles played there. The stash button shows or hides immediately. For other switches, reopen the affected view. EFT initializes the bottom-menu **Edit Build** button when it loads your profile, so reload the profile to refresh that shortcut.
+Open **F12 → Lootprint** on the player client. All six switches start **on**. Each client installation saves its own choices for all profiles played there. The stash button and flea purchase controls update immediately. For other switches, reopen the affected view. EFT initializes the bottom-menu **Edit Build** button when it loads your profile, so reload the profile to refresh that shortcut.
 
 | Turn this switch off | What changes |
 | --- | --- |
 | Show stash discard button | Hides **Discard unlocked gear** in the main stash and dismisses its open confirmation. Find this switch under **Stash**. |
 | Automatically discard replaced parts | Live Modding stows the part you replace. You need room to keep it. |
 | Prevent buying unlocked gear from traders | Buy freely issuable gear for the trader’s normal cash or barter price. |
+| Prevent buying unlocked gear on the flea market | Buy unlocked gear from any flea seller at the listed price. The **U** badge still marks missing unlocks. |
 | Prevent selling gear you can spawn | Sell and list gear through EFT’s ordinary trader and flea rules. The sale restriction is entirely local. Mods that submit trades directly to SPT follow SPT’s rules in either mode. |
 | Allow Modding and Edit Build before constructing the Workbench | Both editors follow EFT’s Workbench requirement. |
 
