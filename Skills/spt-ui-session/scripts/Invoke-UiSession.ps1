@@ -132,11 +132,11 @@ if ($ResumeRun) {
     $userName = 'LootQA' + [Security.Cryptography.RandomNumberGenerator]::GetString('abcdefghjkmnpqrstuvwxyz',8)
 }
 $stamp = [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffZ')
+$project = Get-Item -LiteralPath .
+for ($dir = $project; $dir; $dir = $dir.Parent) {
+    if (Test-Path -LiteralPath (Join-Path $dir.FullName '.git')) { $project = $dir; break }
+}
 if (!$OutputRoot) {
-    $project = Get-Item -LiteralPath .
-    for ($dir = $project; $dir; $dir = $dir.Parent) {
-        if (Test-Path -LiteralPath (Join-Path $dir.FullName '.git')) { $project = $dir; break }
-    }
     $OutputRoot = Join-Path $project.FullName "reports/ui-$stamp"
 }
 $runName = "$userName-$stamp"
@@ -180,6 +180,8 @@ try {
     if ([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners().Port -contains $port) {
         throw "The configured SPT port $port is already in use."
     }
+    & (Join-Path $project.FullName 'build.ps1') -InstallMod -SPTPath $root
+    if ($LASTEXITCODE -ne 0) { throw "Mod build and install failed ($LASTEXITCODE)." }
     $backend = "https://127.0.0.1:$port"
     $baseline = @{}
     foreach ($file in Get-LogFiles) {

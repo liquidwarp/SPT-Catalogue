@@ -37,6 +37,8 @@ From the project root in PowerShell 7.6+, set `$skillDir` to the directory conta
 & (Join-Path $skillDir 'scripts/Invoke-UiSession.ps1') -SPTPath $sptPath
 ```
 
+At the start of each test session, the runner calls the checkout’s `./build.ps1 -InstallMod -SPTPath $sptPath` to install the mod’s client and server components before launching either process. This applies to fresh, resumed and prepare-only sessions. A build or installation failure stops the session before launch.
+
 Keep the runner alive while operating EFT. It checks for existing SPT processes and a busy backend port, baselines the logs and starts the server. It checks the local HTTPS launcher ping immediately and every 15 seconds until SPT returns `Pong!`, the server exits or four minutes elapse. A fresh invocation registers a unique Standard account, sets its USEC faction, nickname, face and voice through SPT, and verifies the PMC and Scav through EFT's profile-list route before launching. Record the printed nickname, client PID and run folder.
 
 The default launch uses EFT directly on a launcher-prepared installation. When game files, patches or bundles need preparation, add `-UseLauncher`. Operate the stock launcher, select the printed account and click **Start Game**. The runner checks the launched client's account.

@@ -4,6 +4,8 @@ Use NUnit and the managed client fixtures for routine testing. Run EFT only for 
 
 ## Choose a run
 
+At the start of each test session, the runner builds the current checkout and installs both the Lootprint client plugin and server mod into the selected instance before launching SPT or EFT. This also applies when preparing or resuming a profile. [Build script](../build.ps1)
+
 | Request | Run |
 | --- | --- |
 | **Smoke** | UI-01 and UI-04. Browse and dismiss both views. The level 1 Standard USEC has the required gear. On an existing PMC, use an equivalent protected offer, affordable priced offer and loaded magazine. |
