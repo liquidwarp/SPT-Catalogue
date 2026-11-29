@@ -11,13 +11,19 @@ Keep automated sessions in the menus. Before sending game input, mark any reques
 
 ## Delegate the UI suite
 
-If your task identifies you as the **UI suite worker**, continue at [Start and identify the PMC](#start-and-identify-the-pmc).
+If your task identifies you as the **UI suite worker**, continue at [Report progress during the suite](#report-progress-during-the-suite).
 
 When the user requests automated UI tests, the calling chat uses `collaboration.spawn_agent` once for the suite with `model="gpt-6.1-terra"`, `reasoning_effort="medium"` and `fork_turns="none"`. Pass these settings directly for smoke, focused checks and full regressions. If the host cannot start a worker with those settings, report the dispatch error and leave the suite unstarted.
 
 In the task message, identify the agent as the **UI suite worker**. Include the paths to this skill, the project and its test plan, the requested cases, and the user's constraints. Pass the selected installation and any existing client, PMC, report or resume folder when known.
 
-The UI suite worker follows the remaining sections directly and owns the runner, desktop input, cleanup and report for the whole suite. The calling chat forwards clarifications and stop requests to that worker, waits for completion, and returns the results and report path.
+The UI suite worker owns the runner, desktop input, cleanup and report. The calling chat relays progress to the user as it arrives, forwards clarifications and stop requests to the worker, and returns the results and report path.
+
+## Report progress during the suite
+
+Start the user-facing updates with the selected installation, the planned automated case IDs and **0 of N cases complete**. Count each planned case once when its outcome is verified or it is marked failed or blocked. Keep cases awaiting logout or save verification pending. Describe installed-mod variants under their case ID and list human-only skips separately.
+
+The worker sends the calling chat a short update when the main menu is ready, when each case finishes, and when a blocker or retry changes the run. Include **X of N cases complete**, the case ID, the observed result and what is running or pending next. During a longer launch, case or verification step, send an update about every two minutes with the current check and latest observation. The calling chat posts these updates in the user's chat while the suite runs.
 
 ## Start and identify the PMC
 

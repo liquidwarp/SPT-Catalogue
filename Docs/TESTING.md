@@ -30,6 +30,8 @@ The filtered list and loaded-magazine dropdown both exposed failures in an earli
 
 ## Record results
 
+Show **X of N cases complete** in the user's chat as the suite runs. For the fresh regression, N is five. Use the selected cases for smoke and focused runs. When comparing builds, identify the client and server DLLs by their embedded commit or file hash and give each build its own count. [Live progress instructions](../Skills/spt-ui-session/SKILL.md#report-progress-during-the-suite)
+
 Read all visible assertions from the same view. For UI-04 and UI-05, use the runner’s `profile-before.json` and `profile-after.json` at logout to distinguish identical magazines. Match each weapon by item ID. The rifle’s `mod_magazine` slot should hold the sole new Colt STANAG. Find the original by ID in the stash with its rounds. The three new M9A3 magazine IDs should all be empty and in the main stash. Refresh the game view after a screen or dialog change or uncertain input. A passing run needs **zero saved screenshots**. For a visual failure, save one frame showing the mismatch. Add a second only if the transition is needed to explain it.
 
 Use the runner’s `reports/ui-<timestamp>/report.md`. Record the build, PMC, session and any relevant nondefault settings once. Add one row per requested check with **Pass**, **Fail**, **Blocked** or **Not run** and the observation, e.g. “Seven physical STANAGs showed 30/30. The empty row was missing.” For a blocker, name the missing condition and continue independent rows. For an interrupted run, record where to resume. On shutdown check the runner’s exit statuses and `log-index.txt`. Read around relevant entries and link evidence relative to the report. The runner already archives both profile saves and the session logs.
