@@ -47,14 +47,27 @@ internal static class GearClient
     internal static bool IsUnlocked(Item item) => item != null && Unlocked.Contains(item.StringTemplateId);
 
     // The menu snapshot also belongs to this PMC during Scav raids. An empty snapshot is valid.
-    internal static bool NeedsUnlock(Item item)
+    internal static bool NeedsUnlock(Item item) =>
+        _revision >= 0 && item != null && CountLocked(item, firstOnly: true) != 0;
+
+    private static int CountLocked(Item item, bool firstOnly)
     {
-        if (_revision < 0 || item == null) return false;
-        if (MissingFromCatalogue(item)) return true;
-        if (item is CompoundItem compound && compound.Slots != null)
-            foreach (var slot in compound.Slots)
-                if (slot.ContainedItem != null && NeedsUnlock(slot.ContainedItem)) return true;
-        return false;
+        int root = MissingFromCatalogue(item) ? 1 : 0;
+        return firstOnly && root != 0 ? root : root + LockedAttachments(item, firstOnly);
+    }
+
+    internal static int LockedAttachments(Item item, bool firstOnly = false)
+    {
+        if (!(item is CompoundItem compound) || compound.Slots == null) return 0;
+        int count = 0;
+        foreach (var slot in compound.Slots)
+        {
+            var part = slot.ContainedItem;
+            if (part == null) continue;
+            count += CountLocked(part, firstOnly);
+            if (firstOnly && count != 0) return count;
+        }
+        return count;
     }
 
     private static bool MissingFromCatalogue(Item item) => !IsUnlocked(item) && GearSales.CoversTemplate(item.Template);

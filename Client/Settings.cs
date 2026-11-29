@@ -24,7 +24,7 @@ internal static class Settings
         EarlyWorkbench = config.Bind("Modding", "Allow Modding and Edit Build before constructing the Workbench", true,
             "Open both editors from the stash before building the Workbench.");
         PreventBuying = config.Bind("Trading", "Prevent buying unlocked gear from traders", true,
-            "Block paid Buy-tab deals for gear you can spawn. Fence uses normal prices.");
+            "Block paid Buy-tab deals when the item and every eligible fitted part are unlocked. Fence uses normal prices.");
         PreventSelling = config.Bind("Trading", "Prevent selling gear you can spawn", true,
             "Block trader sales and flea listings containing unlocked gear in this client.");
 

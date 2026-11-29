@@ -49,7 +49,8 @@ internal sealed class TraderPurchases
         Settings.PreventBuying.Value && _current?._catalogueRead != null &&
         _current._screen.TradeMode == ETradeMode.Purchase ? _current : null;
 
-    private static bool Unlocked(Item offered) => GearClient.Ready && GearClient.IsUnlocked(offered);
+    private static bool Unlocked(Item offered) => GearClient.Ready && GearClient.IsUnlocked(offered) &&
+        GearClient.LockedAttachments(offered, firstOnly: true) == 0;
 
     private bool CanBuy(Item item) => item != null && _catalogueRead.IsCompleted && !Unlocked(item);
 

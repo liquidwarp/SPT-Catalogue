@@ -25,6 +25,8 @@ Start the user-facing updates with the selected installation, the planned automa
 
 The worker sends the calling chat a short update when the main menu is ready, when each case finishes, and when a blocker or retry changes the run. Include **X of N cases complete**, the case ID, the observed result and what is running or pending next. During a longer launch, case or verification step, send an update about every two minutes with the current check and latest observation. The calling chat posts these updates in the user's chat while the suite runs.
 
+Limit an unresponsive desktop action to **60 seconds** from invocation. Use a tool timeout when available. Tell the calling chat before a potentially blocking action so it can track the same deadline. If the action has produced no result or observable progress at the deadline and the worker is stuck, the calling chat interrupts the worker and resumes it on the same run. Reacquire the window and inspect the last action's effect before retrying. A responsive runner waiting for SPT or EFT startup follows the launch deadlines below.
+
 ## Start and identify the PMC
 
 Use the installation identified by the user's request or the current test session. When resuming a run, its `test-profile.json` records the installation path in `instance`. If the target is still unclear, ask the user which SPT installation to test. Offer known matching paths when available and wait for their choice before preparing a profile or starting tests.

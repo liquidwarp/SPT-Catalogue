@@ -19,7 +19,7 @@ The main menu loads the PMC’s catalogue for inventory tiles in and out of raid
 | Patch | Target | Hook | Feature |
 | --- | --- | --- | --- |
 | `MenuCataloguePatch` | `MainMenuShowOperation.InventoryController` setter | Postfix | Preloads the PMC catalogue and subscribes to inventory additions and screen changes. Editor entry binds the current dropdown and starts a catalogue read. Opening mail or receiving gear that could unlock refreshes visible **U** tabs. An open non-Fence Buy tab waits for the delivery read. [Menu hook](../Client/ItemUnlockTab.cs) · [Catalogue refresh](../Client/GearClient.cs) |
-| `ItemUnlockTabPatch` | `GridItemView.UpdateInfo` | Postfix | Shows the gold **U** tab when the item or a fitted part has an eligible template missing from the PMC’s spawnable catalogue. [Source](../Client/ItemUnlockTab.cs) |
+| `ItemUnlockTabPatch` | `GridItemView.UpdateInfo` | Postfix | Shows **U** when the item or an eligible fitted part is missing from the PMC’s spawnable catalogue. Hover shows the base item’s unlock status and, when present, the count of fitted attachments not yet unlocked. [Source](../Client/ItemUnlockTab.cs) |
 | `ItemUnlockTabPatch.Mastery` | `SlotItemView.ValidateMastering` | Postfix | Repositions the tab after layout when the equipment slot shows or hides its weapon mastery bar. [Source](../Client/ItemUnlockTab.cs) |
 | `WeaponModificationBonusPatch` | `BonusController.HasBonus` | Postfix | With early access enabled, grants the weapon-modification bonus for the stash context menu, making Modding and Edit Build available before Workbench construction. |
 | `EditBuildTaskBarPatch` | `MenuTaskBar.BonusChangedHandler` | Prefix | Supplies the same active bonus to the taskbar’s separate event handler so the bottom-menu Edit Build button is available. |
@@ -63,7 +63,7 @@ These hooks serve stash-backed loadouts. Preview and Equip share the same search
 
 ## Client trader and flea purchases
 
-With buy protection enabled, the Buy tab uses the unlock status of the item the trader gives the player. Unlocked gear can still serve as barter payment. Fence uses ordinary purchase prices. [Trader purchase patches](../Client/TraderPurchases.cs)
+With buy protection enabled, the price label, Deal validation, currency exchange and purchase submission all check the offered root and its eligible fitted parts, including nested parts. A single part not yet unlocked keeps the offer purchasable under the trader’s usual terms. Unlocked gear can still serve as barter payment. Fence uses ordinary purchase prices. [Trader purchase patches](../Client/TraderPurchases.cs) · [Slot traversal](../Client/GearClient.cs)
 
 | Patch | Target | Hook | Feature |
 | --- | --- | --- | --- |

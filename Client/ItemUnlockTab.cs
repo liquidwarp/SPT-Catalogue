@@ -50,7 +50,6 @@ internal static class ItemUnlockTabPatch
 // The panel and its tab share the tile's pool lifetime. Only visible panels receive catalogue updates.
 public sealed class ItemUnlockTab : MonoBehaviour
 {
-    internal const string Hint = "This item or one of its attachments is not yet unlocked!";
     private const float Inset = 2f;
     private static readonly Vector2 Size = new(19, 13);
     private static readonly HashSet<ItemUnlockTab> Visible = new();
@@ -60,6 +59,7 @@ public sealed class ItemUnlockTab : MonoBehaviour
     private bool _placementPending;
     private PointerEventData _hover;
     private CancellationToken _tooltip;
+    private (bool Unlocked, int Attachments) _shown;
 
     static ItemUnlockTab() => GearClient.Updated += RefreshVisible;
 
@@ -103,6 +103,7 @@ public sealed class ItemUnlockTab : MonoBehaviour
         if (_tab == null) CreateTab();
         _tab.gameObject.SetActive(true);
         SchedulePlacement();
+        if (_hover != null && _tooltip.CanBeCanceled && !_tooltip.IsCancellationRequested) ShowHint();
     }
 
     private void CreateTab()
@@ -176,8 +177,20 @@ public sealed class ItemUnlockTab : MonoBehaviour
     {
         Canvas.willRenderCanvases -= ShowHint;
         if (_hover == null || _hover.dragging || _context == null) return;
+        var item = _view.Item;
+        var state = (GearClient.IsUnlocked(item), GearClient.LockedAttachments(item));
+        if (_tooltip.CanBeCanceled && state == _shown) return;
+        _shown = state;
         _view.HideTooltip();
-        _tooltip = _context.Tooltip.Show(Hint);
+        _tooltip = _context.Tooltip.Show(Hint(_shown.Unlocked, _shown.Attachments));
+    }
+
+    internal static string Hint(bool unlocked, int attachments)
+    {
+        var status = unlocked ? "Unlocked" : "Not yet unlocked";
+        if (attachments == 0) return status;
+        var noun = attachments == 1 ? "attachment" : "attachments";
+        return $"{status}\n{attachments} {noun} not yet unlocked";
     }
 
     private void Exit(PointerEventData pointer)

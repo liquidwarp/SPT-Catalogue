@@ -1108,6 +1108,32 @@ public static class ModdingTransactionFixture
                 throw "Expected the selected offer $($outputItem.Id) to stay selected, with Deal blocked = $blocked, for payment $paymentTemplate."
             }
         }
+        # A fitted part can keep the whole offer purchasable, even under an unlocked mount.
+        $opticFamily = New-SaleTemplate '5448fe124bdc2da5018b4567' $null
+        $offerOptic = [EFT.InventoryLogic.Item]::new('000000000000000000000081',
+            (New-SaleTemplate '000000000000000000000082' $opticFamily))
+        $offerMount = [EFT.InventoryLogic.Mod]::new('000000000000000000000083', $mountTemplate)
+        $offerGun = [EFT.InventoryLogic.Weapon]::new('000000000000000000000084', $weaponTemplate)
+        $bareGun = [EFT.InventoryLogic.Weapon]::new('000000000000000000000085', $weaponTemplate)
+        $offerGun.Slots[0].ContainedItem = $offerMount
+        $offerMount.Slots[0].ContainedItem = $offerOptic
+        $null = $unlocks.Add($offerGun.StringTemplateId)
+        $null = $unlocks.Add($offerMount.StringTemplateId)
+        foreach ($opticUnlocked in $false, $true) {
+            if ($opticUnlocked) { $null = $unlocks.Add($offerOptic.StringTemplateId) }
+            foreach ($stock in $bareGun, $offerGun, $offerMount) {
+                $blocked = $stock -eq $bareGun -or $opticUnlocked
+                $assort._selectedItem = $stock
+                $viewItem.SetValue($stockView, $stock)
+                if ($marked.Invoke($null, @($stockView, $assort)) -ne $blocked -or (& $canDeal) -eq $blocked) {
+                    throw "Trader price and Deal must follow the fitted build for $($stock.Id) with optic unlocked = $opticUnlocked."
+                }
+                Assert-DealGuards $assort $exchange (!$blocked)
+            }
+        }
+        $null = $unlocks.Remove($offerGun.StringTemplateId)
+        $null = $unlocks.Remove($offerMount.StringTemplateId)
+        $null = $unlocks.Remove($offerOptic.StringTemplateId)
         $assort._selectedItem = $null
         Assert-DealGuards $assort $exchange $false
         $assort._selectedItem = $medkit
@@ -1142,7 +1168,7 @@ public static class ModdingTransactionFixture
         $null = $unlocks.Remove($medkit.StringTemplateId)
         $revision.SetValue($null, $originalRevision)
     }
-    Write-Output 'PASS  Offers stay selected while trader prices and Deal follow the offered template for cash and both barter directions.'
+    Write-Output 'PASS  Trader prices and Deal check the offered item and its nested fitted parts for cash and barter.'
     Write-Output 'PASS  Currency conversion and purchase recheck the current offer only on the active non-Fence Buy tab.'
 
     $family = New-SaleTemplate '5448fe124bdc2da5018b4567' $null
@@ -1225,15 +1251,16 @@ public static class ModdingTransactionFixture
         $inset.Invoke($null, @($tile, [UnityEngine.Rect]::new(-32, -28, 10, 10))) -ne 2) {
         throw 'The tab must clear the mastery bar only when it crosses the tab at mid-left.'
     }
-    if ($tabType.GetField('Hint', $flags).GetRawConstantValue() -cne 'This item or one of its attachments is not yet unlocked!') {
-        throw 'Unexpected U tooltip.'
-    }
+    $hint = $tabType.GetMethod('Hint', $flags)
+    $isUnlocked = $gear.GetMethod('IsUnlocked', $flags)
+    $lockedAttachments = $gear.GetMethod('LockedAttachments', $flags)
     $rigTemplate = [EFT.InventoryLogic.CompoundItemTemplate]::new()
     $rigTemplate._id = [EFT.MongoID]'000000000000000000000068'
     $rigTemplate._type = [EFT.InventoryLogic.NodeType]::Item
     $rigTemplate.Parent = New-SaleTemplate '5448e5284bdc2dcb718b4567' $null
     $rigTemplate.Width = $rigTemplate.Height = 1
-    $rigTemplate.Slots = @([EFT.InventoryLogic.Slot]::new('front_plate', $filters, $false, 'Merge'))
+    $rigTemplate.Slots = @([EFT.InventoryLogic.Slot]::new('front_plate', $filters, $false, 'Merge'),
+                           [EFT.InventoryLogic.Slot]::new('back_plate', $filters, $false, 'Merge'))
     $rigTemplate.Grids = @([EFT.InventoryLogic.Grid]::new('main', 2, 2, $false, $filters, $null))
     $rig = [EFT.InventoryLogic.CompoundItem]::new('000000000000000000000069', $rigTemplate)
     $copy = [EFT.InventoryLogic.CompoundItem]::new('000000000000000000000070', $rigTemplate)
@@ -1247,9 +1274,18 @@ public static class ModdingTransactionFixture
             throw 'A known empty catalogue did not follow template eligibility.'
         }
 
-        $null = $unlocks.Add($rig.StringTemplateId)
         $rig.Slots[0].ContainedItem = $nested
         $nested.Slots[0].ContainedItem = $part
+        $rig.Slots[1].ContainedItem = [EFT.InventoryLogic.Item]::new('000000000000000000000086', $partTemplate)
+        $count = $lockedAttachments.Invoke($null, @($rig, $false))
+        if ($count -ne 3 -or $hint.Invoke($null, @($isUnlocked.Invoke($null, @($rig)), $count)) -cne "Not yet unlocked`n3 attachments not yet unlocked") {
+            throw 'The hover count must include each fitted copy and nested part that is not yet unlocked, with the root listed separately.'
+        }
+        $null = $unlocks.Add($rig.StringTemplateId)
+        $rig.Slots[1].ContainedItem = $null
+        $count = $lockedAttachments.Invoke($null, @($rig, $false))
+        if ($count -ne 1 -or $hint.Invoke($null, @($isUnlocked.Invoke($null, @($rig)), $count)) -cne "Unlocked`n1 attachment not yet unlocked" -or
+            $hint.Invoke($null, @($isUnlocked.Invoke($null, @($part)), 0)) -cne 'Not yet unlocked') { throw 'Unexpected item status or attachment count.' }
         [Comfort.Common.Singleton[EFT.AbstractGame]]::Instance = [Runtime.CompilerServices.RuntimeHelpers]::GetUninitializedObject([EFT.LocalGame])
         if (!$needsUnlock.Invoke($null, @($rig)) -or $needsUnlock.Invoke($null, @($copy))) { throw 'The fitted grandchild must mark only its own parent in raid.' }
         $null = $unlocks.Add($part.StringTemplateId)
