@@ -1,6 +1,6 @@
 # Lootprint
 
-This design gives each PMC in SPT 4.1 a permanent equipment catalogue. The first time the player acquires eligible gear, it unlocks for use in EFT’s equipment picker, Modding, and Edit Build. The unlock survives the loss of the last copy.
+This design gives each PMC in SPT 4 a permanent equipment catalogue. The first time the player acquires eligible gear, it unlocks for use in EFT’s equipment picker, Modding, and Edit Build. The unlock survives the loss of the last copy.
 
 For example, extract with a customized rifle and the weapon-slot picker gains one **Unlckd** entry for its standard build. The parts fitted to that build unlock immediately, even if the recovered rifle used different parts. The recovered optic and mount also become individual choices in Modding and Edit Build, even after the player loses the rifle in another raid.
 
@@ -57,7 +57,7 @@ The `IOnLoad` callback runs at `TypePriority = int.MaxValue`, after ordinary tra
 
 SPT’s trader-settings request reads these same bases and calls `TraderHelper.LevelUp` for each trader. A returning PMC who already qualifies can therefore advance on the next login, before making a deal. SPT keeps recording actual turnover in `TradersInfo[traderId].SalesSum`. After removing the feature and restarting, SPT uses the thresholds supplied by the remaining mods. A reinstated minimum can lower the tier on recalculation if actual turnover falls short. The design needs no profile migration. [Trader settings and recalculation](https://github.com/SP-Tushonka/server-csharp/blob/4.1.6/Libraries/SPTushonka.Server.Core/Helpers/Traders/TraderHelper.cs#L92-L109) · [Level calculation](https://github.com/SP-Tushonka/server-csharp/blob/4.1.6/Libraries/SPTushonka.Server.Core/Helpers/Traders/TraderHelper.cs#L331-L359) · [Payment accounting](https://github.com/SP-Tushonka/server-csharp/blob/4.1.6/Libraries/SPTushonka.Server.Core/Services/Commerce/PaymentService.cs)
 
-The installed 4.1.6 EFT client compares the received threshold in `TraderLoyaltyLevel.MeetsRequirements`. For the next tier, `TradingPlayerPanel.UpdateStats` clears the money target when it is zero, and `TraderTooltip.Show` can display zero as satisfied. The server supplies the rule to every Fika player through the existing trader-settings response. The implementation fits entirely in the SPT server component.
+EFT compares the received threshold in `TraderLoyaltyLevel.MeetsRequirements`. For the next tier, `TradingPlayerPanel.UpdateStats` clears the money target when it is zero, and `TraderTooltip.Show` can display zero as satisfied. The server supplies the rule to every Fika player through the existing trader-settings response. The implementation fits entirely in the SPT server component.
 
 ### Server Value Modifier compatibility
 
@@ -107,7 +107,7 @@ Each discarded tree counts once, regardless of attachment count, packed gear or 
 ### Implementation
 
 - The existing `InventoryScreen.Show` postfix binds the tab for the screen’s lifetime. EFT hides the stash heading when search is available. The tab uses the Lock control’s normal button face and sits immediately after Lock in the shared vertical layout. Unload All Magazines inserts its own button immediately before Sort. Either insertion order gives Lock, discard, unload, Sort. Each mod changes visibility and click handlers on its own tab. Confirmation rechecks the active controller and PMC. [Stash hook](../Client/Selectors.cs) · [Discard tab](../Client/StashDiscardButton.cs) · [Unload All Magazines v2.2.1 placement](https://github.com/maschine34675/UnloadAllMagazines/blob/v2.2.1/Patches/UnloadAllMagazinesButtonPatch.cs#L35-L94)
-- SPT 4.1.6 registers the trash-can sprite under `modding screen icons/icon_trash`. The earlier `Icons/icon_trash` lookup left the cloned tab showing a solid square. Check the silhouette before hovering and again after reopening Gear. [Discard tab](../Client/StashDiscardButton.cs)
+- The stash tab loads the trash-can sprite from `modding screen icons/icon_trash`. The earlier `Icons/icon_trash` lookup left the cloned tab showing a solid square. Check the silhouette before hovering and again after reopening Gear. [Discard tab](../Client/StashDiscardButton.cs)
 - One item event runs under the session’s inventory lock after earlier queued operations. The server indexes items by parent, plans disjoint roots, then calls SPT’s removal helper against staged inventory and insurance lists. [Item-event routing](../Server/Routers.cs) · [Cleanup plan](../Server/StashCleanup.cs)
 - The profile save publishes those lists with the last cleanup sequence, request ID, deleted root IDs and skipped count. The client reads the matching receipt after EFT applies the item delta. Replaying that request sends the original deletion IDs to repair a missed response. Stale or conflicting requests produce an error. [Persistence](../Server/GearService.cs) · [Client acknowledgement](../Client/GearClient.cs)
 
@@ -143,7 +143,7 @@ A small gold **NU** tab midway down an inventory tile’s left edge means an eli
 
 Center the tab vertically on the left edge of the tile’s info panel, two UI units inside the tile. Use gold **NU** lettering on a compact dark backing, about the size of EFT’s Found in Raid checkmark. Keep the lettering upright when the item rotates. This leaves the corners available for names, hotkeys, wishlist and Found in Raid indicators, and the perimeter for EFT’s insurance, wishlist and trader selection borders.
 
-The SPT 4.1.6 equipment-slot prefab includes a weapon mastery bar (`slot_layout`, `MasteringContainer/MasteringSlider`). If the visible bar overlaps the tab, place the tab two UI units to the right of the bar at the same height. Use the bar’s bounds after layout and restore the usual inset when it clears. Reserve the same space for the tab’s hover target as for its backing.
+The equipment-slot prefab includes a weapon mastery bar (`slot_layout`, `MasteringContainer/MasteringSlider`). If the visible bar overlaps the tab, place the tab two UI units to the right of the bar at the same height. Use the bar’s bounds after layout and restore the usual inset when it clears. Reserve the same space for the tab’s hover target as for its backing.
 
 Hovering the tab shows exactly **This item or one of its attachments is not yet unlocked!** Moving back onto the item restores its usual tooltip. Clicks, context menus and drags started on the tab go to the item as usual.
 
@@ -202,7 +202,7 @@ Every new copy first enters the main stash, so even a one-click equip needs free
 
 The equipment window and live Modding compare offered stash items with the catalogue preview using the equipment preset matcher. In the equipment window, the current slot occupant counts even when EFT omits it from the choices. The matcher compares templates, quantities, fitted slots, grid contents and magazine loads recursively. An owned round may occupy an empty preview chamber. Condition and Found in Raid status do not affect the match. All owned rows keep their place, including rows supplied by other mods. A match on a weapon rack or sorting table does not hide a catalogue row. Edit Build checks only whether the template is already listed. [Selector rows](../Client/Selectors.cs) · [Item tree comparison](../Client/PresetItems.cs)
 
-EFT 4.1.6 uses the picker's tag panel for an item's named, colored tag. Equip From Weapon Rack 1.6.0 also uses this panel to show **Stash** or **Rack** on owned items. Lootprint writes **Unlckd** there for catalogue previews and keeps the prefab's positioning. The grid draws item art over the panel, and the list starts the item name at the same left edge. Either layout can partially cover a label. This overlap is accepted. [Equipment picker patch](../Client/Selectors.cs) · [Equip From Weapon Rack tag patch](https://github.com/DrakiaXYZ/SPT-EquipFromWeaponRack/blob/1.6.0/Patches/TagWeaponRackPatch.cs#L39-L61)
+EFT uses the picker's tag panel for an item's named, colored tag. Equip From Weapon Rack 1.6.0 also uses this panel to show **Stash** or **Rack** on owned items. Lootprint writes **Unlckd** there for catalogue previews and keeps the prefab's positioning. The grid draws item art over the panel, and the list starts the item name at the same left edge. Either layout can partially cover a label. This overlap is accepted. [Equipment picker patch](../Client/Selectors.cs) · [Equip From Weapon Rack tag patch](https://github.com/DrakiaXYZ/SPT-EquipFromWeaponRack/blob/1.6.0/Patches/TagWeaponRackPatch.cs#L39-L61)
 
 **Verification.** Equip an unlocked headset with no spare in the stash. Its equipment picker should omit the duplicate **Unlckd** row. With no matching stash copy, a helmet with an added face shield should still offer the bare catalogue helmet. In an empty slot, open the picker with a loaded magazine or a mount carrying an optic in the stash. Confirm the empty magazine or bare mount is still offered. Add an exact stash copy and reopen the picker. Both owned copies should appear and the catalogue row should disappear. Remove the exact copy and reopen to see the catalogue row again.
 
@@ -245,7 +245,7 @@ A weapon body that lacks a vital part when bare needs a usable default preset or
 
 An unlocked magazine sold with rounds also shows **Unlckd**. Its free copy comes empty. Loose ammunition remains purchasable.
 
-### Client integration on SPT 4.1.6
+### Trader purchase hooks
 
 1. At `TraderDealScreen.Show`, bind the inventory and watch catalogue updates for all traders, including Fence. Scope purchase guards to non-Fence traders with buy protection enabled. Allow browsing during the first read and wait for it before accepting a deal. If it fails, allow a fresh purchase at the displayed price. A later refresh failure can use this PMC’s last successful catalogue.
 2. Apply the **Unlckd** label in `TradingItemView.SetPrice` for trader stock in Buy mode. On `GearClient.Updated`, repaint the visible stock. Restore the native price whenever EFT rebinds a cell, including when switching to Fence or the Sell tab. EFT and installed tooltip mods supply the hover text.
@@ -278,7 +278,7 @@ For a PMC sale, check each offered item and everything that would go with it, in
 
 Ragman’s *Circulate* counts qualifying catalogue unlocks independently of the local sale preference. [Quest progress](../Server/CirculateQuest.cs)
 
-### Enforcement on SPT 4.1.6
+### Sale enforcement
 
 - **Client checks.** The client returns an empty trader quote for a restricted tree. The flea checks selection eligibility and the final offer. A catalogue read supplies which models the PMC can issue. [Client sale checks](../Client/GearSales.cs)
 - **Direct submissions.** SPT handles requests that reach the server, including submissions from other mods. The player’s local sale preference applies in EFT’s trader and flea screens.
@@ -334,7 +334,7 @@ The spawn handler trusts the client’s unlock decision. A direct caller can req
 
 Serialize the grant with the PMC’s inventory changes. Save the receipt and inventory together, then return SPT’s `ProfileChanges` item delta and the issued root IDs. A repeat of the same sequence and payload resolves to the original IDs. For equipment presets, the weapon line carries `bareWeapon` so a receiver and a standard weapon have distinct receipts. Older receipts use the standard build. An older sequence or a reused sequence with different contents triggers a refresh. After a lost reply, reconcile those IDs with the profile before applying any delta again. Only pass acknowledged items into EFT’s equip, install, or assemble action.
 
-**Client integration points.** The 4.1.6 client exposes `EquipItemWindow.GetAvailableItems` and `ItemSelectedHandler` for equipment. The main menu’s screen-change event binds each registered editor view. On forward navigation it can fire before EFT assigns the new controller’s screen, and on Back it follows display. Both editors append and label catalogue rows in `DropDownMenu.OnMenuOpen`, after EFT populates the list. Direct callers of the selectors’ `GetItemCollections` receive the underlying choices. Live Modding checks and installs parts through `DropdownManipulation.SelectCheck` and `Select`. `EditBuildScreen.GetMissingBuildItems` and `TryToAssembleBuild` provide the assembly boundary. The client sends grants through `SendOperationRightNow` on EFT’s inventory queue. EFT applies `ProfileChanges` before invoking its immediate callback. The mod then reads the server receipt and looks up the issued IDs in the main stash. The ordinary queued callback can fire before a request is sent. Preview items have a detached client-side owner and use EFT’s compatibility filters. The picker preserves existing owned-item choices, including entries supplied by other mods. [Equip From Weapon Rack](https://forge.sp-tarkov.com/mod/1136/equip-from-weapon-rack)
+**Client integration points.** Lootprint patches `EquipItemWindow.GetAvailableItems` and `ItemSelectedHandler` in the equipment picker. The main menu’s screen-change event binds each registered editor view. On forward navigation it can fire before EFT assigns the new controller’s screen, and on Back it follows display. Both editors append and label catalogue rows in `DropDownMenu.OnMenuOpen`, after EFT populates the list. Direct callers of the selectors’ `GetItemCollections` receive the underlying choices. Live Modding checks and installs parts through `DropdownManipulation.SelectCheck` and `Select`. `EditBuildScreen.GetMissingBuildItems` and `TryToAssembleBuild` provide the assembly boundary. The client sends grants through `SendOperationRightNow` on EFT’s inventory queue. EFT applies `ProfileChanges` before invoking its immediate callback. The mod then reads the server receipt and looks up the issued IDs in the main stash. The ordinary queued callback can fire before a request is sent. Preview items have a detached client-side owner and use EFT’s compatibility filters. The picker preserves existing owned-item choices, including entries supplied by other mods. [Equip From Weapon Rack](https://forge.sp-tarkov.com/mod/1136/equip-from-weapon-rack)
 
 ## Installed mod compatibility
 
@@ -366,7 +366,7 @@ Choo² awaits EFT’s assembly task. An isolated check on Unity Mono with Harmon
 
 ### UI Fixes 6.0.4
 
-On SPT 4.1.6, `EditBuildScreen.IsAcceptableItem` can exclude loose weapon bodies from the picker when no body is selected. UI Fixes’ `FindItemBodyPatch` admits eligible weapons. With no selected physical receiver, Lootprint returns control to EFT and its installed body-picker patches. Opening Edit Build on an owned weapon supplies that receiver directly. The equipment picker can issue a standard copy if the player needs one. [Assembly](../Client/BuildAssembly.cs) · [UI Fixes body filter](https://github.com/tyfon7/UIFixes/blob/v6.0.4/src/Patches/WeaponModdingPatches.cs#L893-L933)
+`EditBuildScreen.IsAcceptableItem` can exclude loose weapon bodies from the picker when no body is selected. UI Fixes’ `FindItemBodyPatch` admits eligible weapons. With no selected physical receiver, Lootprint returns control to EFT and its installed body-picker patches. Opening Edit Build on an owned weapon supplies that receiver directly. The equipment picker can issue a standard copy if the player needs one. [Assembly](../Client/BuildAssembly.cs) · [UI Fixes body filter](https://github.com/tyfon7/UIFixes/blob/v6.0.4/src/Patches/WeaponModdingPatches.cs#L893-L933)
 
 UI Fixes attempts a swap in the four-argument `WeaponModdingManipulation.Select` when a slot is occupied. HarmonyX can run both prefixes on that method even when one has already handled the swap. Lootprint handles live replacements in the dropdown’s availability check and click handler, before they call that method. Empty-slot installs and explicit removal still use EFT’s selector. If either item has lost its inventory address, hover and click report the stale row before EFT reads its parent. The November 28 client log recorded this case for an AKS-74U DC and a Pilgrim during row refresh. [Live Modding patches](../Client/Selectors.cs) · [UI Fixes swap](https://github.com/tyfon7/UIFixes/blob/v6.0.4/src/Patches/WeaponModdingPatches.cs#L324)
 
@@ -408,7 +408,7 @@ The installed WTT-CAG 1.1.0 data for the **Velmet Perun-6 SOF LC (MaWka)** carri
 
 ## Automated test suite
 
-Run `./build.ps1 -Test -SPTPath $sptPath` in PowerShell 7.6 or later with `$sptPath` pointing to an SPT 4.1.6 installation. To run the DLL compatibility checks alone, use `pwsh -NoProfile -File ./Tests/Test-Contracts.ps1 -SPTPath $sptPath`. The script round-trips a profile with SPT’s serializer and checks EFT’s selector signatures, private field bindings, and callback order using Mono.Cecil.
+Run `./build.ps1 -Test -SPTPath $sptPath` in PowerShell 7.6 or later with `$sptPath` pointing to an SPT 4 installation compatible with the project’s [build targets](../Directory.Build.props). To run the DLL compatibility checks alone, use `pwsh -NoProfile -File ./Tests/Test-Contracts.ps1 -SPTPath $sptPath`. The script round-trips a profile with SPT’s serializer and checks EFT’s selector signatures, private field bindings, and callback order using Mono.Cecil.
 
 The NUnit suite under `Tests/` drives the stock inventory queue, placement, trader assort, sale, and save handlers with read-only SPT data and temporary profiles. Client tests record submitted commands and supply delayed, lost, or rejected acknowledgements. The coverage below describes the behavior each layer is responsible for.
 

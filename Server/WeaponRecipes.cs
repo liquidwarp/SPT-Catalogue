@@ -139,7 +139,7 @@ internal sealed class WeaponRecipes(TemplateTable templates, GearDefinitions gea
         foreach (var filter in slot.Properties?.Filters ?? [])
         {
             if (filter?.Filter == null || !gear.MatchesFilter(parts[child].Template, filter.Filter)) return false;
-            // SPT 4.1 carries attachment-slot ExcludedFilter through its JSON extension data.
+            // The attachment slot filter stores ExcludedFilter in its JSON extension data.
             if (!filter.TryGetExtensionData(out var extra) || !extra!.TryGetValue("ExcludedFilter", out var value) ||
                 value == null) continue;
             JsonElement excluded;
