@@ -7,6 +7,8 @@ description: Start and remotely operate a Windows SPT 4 player client for intera
 
 Take the case IDs, starting inventory and expected results from the project's interactive test plan. Use the Windows player desktop and an SPT test installation with the mod combination the cases require.
 
+Keep automated sessions in the menus. Before sending game input, mark any requested case that requires a live PMC, Scav or shared Fika raid as **Skipped** with the reason **Human raid required**. This includes observing an existing raid and checking a transfer or payout screen that requires an extraction. Leave the raid and its follow-up checks to a human tester. If the client is already in a raid, leave it under human control.
+
 ## Start and identify the PMC
 
 Use the installation identified by the user's request or the current test session. When resuming a run, its `test-profile.json` records the installation path in `instance`. If the target is still unclear, ask the user which SPT installation to test. Offer known matching paths when available and wait for their choice before preparing a profile or starting tests.
@@ -35,6 +37,16 @@ Open **Character** and match the nickname to the run before changing inventory o
 
 Locate each click, drag or key target in the current window. Recapture after dialogs, screen changes and remote desktop resizing. If input seems lost, reselect the window and inspect the stash, balance or counter before repeating a transaction. Record the screenshot and exact input error for an unsupported gesture, and continue independent assertions.
 
+## Supply fixture gear
+
+While the test server is running, request gear directly from a second PowerShell session on the game host. Pass the runner’s session folder and one or more item template IDs. Each ID produces a separate unclaimed system delivery. The optional `-Quantity` applies to each ID and defaults to one. [Gear helper](scripts/Send-UiTestGear.ps1)
+
+```powershell
+& (Join-Path $skillDir 'scripts/Send-UiTestGear.ps1') -RunDirectory $runDir -TemplateId '557ff21e4bdc2d89578b4586','591c4e1186f77410354b316e'
+```
+
+The helper checks the disposable account against the run record, sends the stock Commando request and reads back the new attachment and quantity. Keep EFT on the screen under test. Use Messenger to type a command only for a case that explicitly tests that interaction. Claiming mail, collecting a craft, purchasing gear or issuing it from a picker still uses the game window when the case measures that action. If a request is interrupted, check the confirmed deliveries and the PMC’s system mail before resending an item.
+
 ## Change or revisit a profile
 
 A suite can request a fresh Standard PMC at any case boundary. Record the case and run folder, exit through the game menu and wait for the runner to finish. For another fresh PMC in the same suite, repeat the command with `-OutputRoot (Split-Path -Parent $runDir)`. To revisit a seeded PMC, pass `-ResumeRun $runDir`. The runner checks the installation and account identity, loads the current save from SPT and adds a new session to the same report. Use this for reload assertions and A → B → A comparisons. Resuming an older run folder without a suite report starts a new report by default.
@@ -46,6 +58,8 @@ On a verified disposable test PMC, carry out the case's in-game confirmations, i
 ## Shut down and analyze logs
 
 Return to the main menu, choose **Exit** and confirm. If the controller loses the game window, request shutdown from the second host shell with `New-Item -ItemType File -Path (Join-Path $runDir 'stop.requested')`. While waiting for the menu or running cases, the helper watches that run's folder. A stop request closes the client window and ends its process if it still has not exited after 30 seconds. Prefer the game menu for cases that check persistence.
+
+Release desktop control as soon as the last UI action and screenshot are complete, including when a run fails, is stopped early, or is handed back to the user. Reset the same JavaScript session that controlled the desktop. For Windows Computer Use through `@oai/sky`, call `mcp__node_repl__js_reset`. If the controller was `cua_repl`, use its `js_reset` tool. Wait for the reset to finish and continue with logs and reporting from the shell. This releases the session that owns the desktop control indicator and overlay. Report a reset failure if cleanup cannot be confirmed.
 
 Let the helper close its launcher, signal its own server with Ctrl+C and export the logs. Each session stores `test-profile.json` for resume, copies the verified account’s full save into `profile-before.json` before play, and copies the last persisted save into `profile-after.json` after the server stops. Check the reported exit statuses. On a startup or shutdown failure, record the last screen and reported PID, and inspect the run folder before another launch.
 
