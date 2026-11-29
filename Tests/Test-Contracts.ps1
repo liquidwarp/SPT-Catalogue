@@ -167,6 +167,12 @@ try {
     foreach ($view in 'SelectableSlotItemView', 'TextOnlySelectableSlotItemView') {
         if ($views -cnotcontains "EFT.UI.DragAndDrop.$view") { throw "Missing equipment picker layout $view" }
     }
+    $textRow = $module.GetType('EFT.UI.DragAndDrop.TextOnlySelectableSlotItemView')
+    $factory = $textRow.Methods | Where-Object Name -ceq 'Create'
+    $bindSteps = $factory.Body.Instructions.Operand.Name | Where-Object { $_ -cin 'NewTextOnlySelectableSlotItemView', 'Init' }
+    if (($bindSteps -join ',') -cne 'NewTextOnlySelectableSlotItemView,Init') {
+        throw 'The text-row image must be restored after binding and before EFT initializes the view.'
+    }
     Write-Output 'PASS  The equipment picker has distinct icon and text row factories and native tag bindings.'
 
     $menuShow = $module.GetType('EFT.UI.WeaponModding.DropDownMenu').Methods | Where-Object Name -ceq 'Show'
@@ -325,7 +331,7 @@ if ($ClientAssembly) {
         return $tpl
     }
 
-    # Edit Build can show two distinct EFT items for the picker entry and the part fitted to the plan.
+    # Live Modding can offer a catalogue copy and a physical part with the same template.
     $template = [EFT.InventoryLogic.ModTemplate]::new()
     $template._id = [EFT.MongoID]'000000000000000000000011'
     $template.Width = $template.Height = $template.StackObjectsCount = $template.StackMaxSize = 1
@@ -337,7 +343,6 @@ if ($ClientAssembly) {
     $revision = $gear.GetField('_revision', $flags)
     $originalRevision = $revision.GetValue($null)
     $dropdown = $client.GetType("$namespace.ModdingDropdown")
-    $buildLabel = $dropdown.GetMethod('IsUnlockedBuildPart', $flags)
     $previewRows = $client.GetType("$namespace.PreviewRows")
     $cache = $previewRows.GetField('ByTemplate', $flags).GetValue($null)
     $harmony = [HarmonyLib.Harmony]::new('lootprint.tests.selectors')
@@ -435,7 +440,7 @@ public static class CatalogueHttpFixture
             $menu.InventoryController = $menuController
             $null = $gear.GetProperty('CurrentRead', $flags).GetValue($null).GetAwaiter().GetResult()
             $parts = $gear.GetProperty('WeaponBuilds', $flags).GetValue($null)[$weapon]
-            if (!$needsUnlock.Invoke($null, @($noRecipe))) { throw 'An eligible receiver absent from the spawnable catalogue must show NU, even if examined.' }
+            if (!$needsUnlock.Invoke($null, @($noRecipe))) { throw 'An eligible receiver absent from the spawnable catalogue must show U, even if examined.' }
             if (![object]::ReferenceEquals($gear.GetProperty('Inventory', $flags).GetValue($null), $menuController) -or
                 !$unlocks.SetEquals([string[]]@($weapon, $optic)) -or $parts.Count -ne 2 -or $parts[1].TemplateId -ne $optic) {
                 throw 'Both menu reads must leave the current inventory with its earned templates and weapon recipe.'
@@ -515,23 +520,11 @@ public sealed class TransferFrame : System.Threading.SynchronizationContext
         }
         $earlierRead.SetResult($true)
         $null = $afterBuy.GetAwaiter().GetResult()
-        if ($needsUnlock.Invoke($null, @($purchase))) { throw 'The newly spawnable purchase still showed NU.' }
+        if ($needsUnlock.Invoke($null, @($purchase))) { throw 'The newly spawnable purchase still showed U.' }
         if ($requests.Count -ne 3 -or ($requests[2][1] | ConvertFrom-Json).knownRevision -ne 2 -or !$unlocks.Contains($purchase.StringTemplateId)) {
             throw 'The first purchase did not refresh the catalogue after the earlier read.'
         }
         Write-Output 'PASS  A gear purchase refreshes the catalogue after an earlier read finishes.'
-        # Acceptance creates a counter even when the catalogue revision stays the same.
-        $objectivePatch = $client.GetType("$namespace.CirculateObjective")
-        $questCondition = [EFT.Quests.ConditionSellItemToTrader]::new()
-        $questCondition.id = $objectivePatch.GetField('ConditionId', $flags).GetValue($null)
-        $counters = [Collections.Generic.Dictionary[EFT.MongoID,EFT.Quests.TaskConditionCounter]]::new()
-        $counters.Add($questCondition.id, [EFT.Quests.TaskConditionCounter]::new($null, $questCondition))
-        [EFT.Profile].GetField('TaskConditionCounters').SetValue($pmc, $counters)
-        [CatalogueHttpFixture]::Reply = '{"data":{"revision":3,"circulateProgress":12,"receipt":{"sequence":1}}}'
-        $objectivePatch.GetMethod('Postfix', $flags).Invoke($null, @($questCondition, $menuController))
-        $null = $gear.GetProperty('CurrentRead', $flags).GetValue($null).GetAwaiter().GetResult()
-        if ($counters[$questCondition.id].Value -ne 12) { throw 'Opening Circulate missed the retroactive quest progress.' }
-        Write-Output 'PASS  A newly accepted Circulate objective receives its unlock count at the same catalogue revision.'
 
         $flush = [EFT.ClientBackendSession].GetMethod('FlushOperationQueue')
         $flushStub = [HarmonyLib.HarmonyMethod]::new([PurchaseFixture].GetMethod('Flush'))
@@ -627,12 +620,12 @@ public sealed class TransferFrame : System.Threading.SynchronizationContext
             $queue.SetResult([Comfort.Common.SuccessfulResult]::New)
             $frame.Advance()
             if ($requests.Count -ne $beforeClaim + 1 -or $needsUnlock.Invoke($null, @($mailed)) -or
-                !$needsUnlock.Invoke($null, @($noRecipe))) { throw 'The mail claim did not refresh NU in place from one confirmed catalogue read.' }
+                !$needsUnlock.Invoke($null, @($noRecipe))) { throw 'The mail claim did not refresh U in place from one confirmed catalogue read.' }
             $fleaItem = [EFT.InventoryLogic.Item]::new('000000000000000000000062',
                 (New-SaleTemplate '000000000000000000000061' $magazine.Parent))
             $otherOfferItem = [EFT.InventoryLogic.Item]::new('000000000000000000000063', $fleaItem.Template)
             $beforeFlea = $requests.Count
-            if (!$needsUnlock.Invoke($null, @($otherOfferItem))) { throw 'The other flea offer should start marked NU.' }
+            if (!$needsUnlock.Invoke($null, @($otherOfferItem))) { throw 'The other flea offer should start marked U.' }
             $full.revision++
             $full.templates += $fleaItem.StringTemplateId
             [CatalogueHttpFixture]::Reply = @{ data = $full } | ConvertTo-Json -Depth 8 -Compress
@@ -641,7 +634,7 @@ public sealed class TransferFrame : System.Threading.SynchronizationContext
             $menuController.SafeAddItemEventInvoke($delivered)
             $frame.Advance()
             if ([PurchaseFixture]::FlushCalls -ne 1 -or $requests.Count -ne $beforeFlea + 1 -or $needsUnlock.Invoke($null, @($otherOfferItem)) -or
-                !$needsUnlock.Invoke($null, @($noRecipe))) { throw 'Flea delivery must clear NU after one read without flushing the queue.' }
+                !$needsUnlock.Invoke($null, @($noRecipe))) { throw 'Flea delivery must clear U after one read without flushing the queue.' }
             $menuController.SafeAddItemEventInvoke($delivered)
             $frame.Advance()
             if ($requests.Count -ne $beforeFlea + 1) { throw 'Buying the same unlocked flea gear requested another catalogue read.' }
@@ -669,8 +662,8 @@ public sealed class TransferFrame : System.Threading.SynchronizationContext
             [Threading.SynchronizationContext]::SetSynchronizationContext($beforeFrame)
             $harmony.Unpatch($flush, $flushStub.method)
         }
-        Write-Output 'PASS  Confirmed mail moves clear NU after the queue flush and controller changes discard stale events.'
-        Write-Output 'PASS  A confirmed flea purchase updates NU on other offers of the newly unlocked item.'
+        Write-Output 'PASS  Confirmed mail moves clear U after the queue flush and controller changes discard stale events.'
+        Write-Output 'PASS  A confirmed flea purchase updates U on other offers of the newly unlocked item.'
 
         $backend._session = $null
         $menu.InventoryController = $menuController
@@ -1013,20 +1006,6 @@ public static class ModdingTransactionFixture
         }
         $null = $cache.Remove($mountId)
         $null = $unlocks.Remove($mountId)
-        foreach ($screenType in [EFT.UI.EditBuildScreen], [EFT.UI.WeaponModding.WeaponModdingScreen]) {
-            $screen = [Runtime.CompilerServices.RuntimeHelpers]::GetUninitializedObject($screenType)
-            $context = [EFT.InventoryLogic.ModdingSelectableItemContext]::new($screen)
-            foreach ($earned in $false, $true) {
-                if ($earned) { $null = $unlocks.Add($pickerItem.StringTemplateId) }
-                else { $null = $unlocks.Remove($pickerItem.StringTemplateId) }
-                foreach ($part in $pickerItem, $fittedItem) {
-                    $actual = $buildLabel.Invoke($null, @($context, $part))
-                    if ($actual -ne ($earned -and $screenType -eq [EFT.UI.EditBuildScreen])) {
-                        throw "Wrong unlock label on $($screenType.Name) for $($part.Id) (earned=$earned)"
-                    }
-                }
-            }
-        }
     } finally {
         $harmony.UnpatchSelf()
         [Comfort.Common.Singleton[EFT.ClientApplication[EFT.IEftSession]]]::Instance = $null
@@ -1035,7 +1014,6 @@ public static class ModdingTransactionFixture
         $null = $unlocks.Remove($pickerItem.StringTemplateId)
         $revision.SetValue($null, $originalRevision)
     }
-    Write-Output 'PASS  An earned template labels both Edit Build item instances and leaves ordinary Modding rows alone.'
     Write-Output 'PASS  The first menu entry loads the catalogue. Reentry sends its revision and preserves its templates and weapon recipe.'
     Write-Output 'PASS  Only the exact preview click in live Modding requires a ready catalogue.'
     Write-Output 'PASS  A conflicting attachment blocks preview hover and click with the stash error, and removing it permits a move or swap.'
@@ -1248,7 +1226,7 @@ public static class ModdingTransactionFixture
         throw 'The tab must clear the mastery bar only when it crosses the tab at mid-left.'
     }
     if ($tabType.GetField('Hint', $flags).GetRawConstantValue() -cne 'This item or one of its attachments is not yet unlocked!') {
-        throw 'Unexpected NU tooltip.'
+        throw 'Unexpected U tooltip.'
     }
     $rigTemplate = [EFT.InventoryLogic.CompoundItemTemplate]::new()
     $rigTemplate._id = [EFT.MongoID]'000000000000000000000068'
@@ -1262,7 +1240,7 @@ public static class ModdingTransactionFixture
     $nested = [EFT.InventoryLogic.CompoundItem]::new('000000000000000000000071', $rigTemplate)
     try {
         $revision.SetValue($null, -1)
-        if ($needsUnlock.Invoke($null, @($part))) { throw 'An unknown catalogue showed NU.' }
+        if ($needsUnlock.Invoke($null, @($part))) { throw 'An unknown catalogue showed U.' }
         $revision.SetValue($null, 0)
         if (!$needsUnlock.Invoke($null, @($rig)) -or !$needsUnlock.Invoke($null, @($part)) -or
             $needsUnlock.Invoke($null, @($round)) -or $needsUnlock.Invoke($null, @($questPart))) {
@@ -1289,7 +1267,7 @@ public static class ModdingTransactionFixture
         $revision.SetValue($null, $originalRevision)
         [Comfort.Common.Singleton[EFT.AbstractGame]]::Instance = $null
     }
-    Write-Output 'PASS  NU uses the cached PMC catalogue in raid, counts fitted parts recursively, and ignores packed contents.'
+    Write-Output 'PASS  U uses the cached PMC catalogue in raid, counts fitted parts recursively, and ignores packed contents.'
 
     $spares = $client.GetType("$namespace.SpareMagazines", $true)
     $binding = $spares.GetCustomAttributes([HarmonyLib.HarmonyPatch], $false)[0].info

@@ -81,6 +81,7 @@ internal static class PreviewRows
     internal static IEnumerable<Item> MissingMods(IEnumerable<Item> offered, Slot slot, Stash stash, bool editBuild)
     {
         var shown = new HashSet<string>();
+        if (editBuild && slot.ContainedItem != null) shown.Add(slot.ContainedItem.StringTemplateId);
         foreach (var item in offered)
         {
             if (editBuild) shown.Add(item.StringTemplateId);
@@ -102,9 +103,7 @@ internal static class PreviewRows
         {
             if (shown.Contains(id)) continue;
             var item = Get(id);
-            if (item == null || !slot.CanAccept(item)) continue;
-            var equipped = slot.ContainedItem;
-            if (equipped?.TemplateId == item.TemplateId && (!equipment || PresetItems.SameBuild(item, equipped))) continue;
+            if (item == null || !slot.CanAccept(item) || PresetItems.SameBuild(item, slot.ContainedItem)) continue;
             if (equipment && item is Weapon weapon)
             {
                 using var missing = weapon.MissingVitalParts.GetEnumerator();
@@ -238,21 +237,14 @@ internal static class EquipSelectionPatch
 [HarmonyPatch(typeof(ModdingScreenSlotView), nameof(ModdingScreenSlotView.Show))]
 internal static class EquippedModdingSlotPatch
 {
-    private static void Postfix(ModdingScreenSlotView __instance, ModdingSelectableItemContext itemContext,
-        IItemObserverScreen moddingScreen, CompoundItem item, Slot slot, bool ____locked)
+    private static void Postfix(ModdingScreenSlotView __instance, IItemObserverScreen moddingScreen,
+        CompoundItem item, Slot slot, bool ____locked)
     {
         // Show disables pointer input on every equipped vital slot, even when the
         // inventory context menu allowed this weapon to be opened for modding.
         if (____locked && moddingScreen is WeaponModdingScreen && item is Weapon && !slot.Locked &&
             !(item.CurrentAddress is SlotItemAddress address && address.Slot.Locked) && GearClient.OutOfRaid)
             __instance.SetLockedStatus(false);
-
-        // EFT and Trader Modding have finished binding the fitted view by the end of Show.
-        var container = __instance._moddingItemContainer;
-        if (slot.ContainedItem is { } fitted && container.childCount > 0 &&
-            container.GetChild(container.childCount - 1).TryGetComponent(out ModdingSelectableItemView view) &&
-            ReferenceEquals(view.Item, fitted))
-            ModdingDropdown.Mark(itemContext, view);
     }
 }
 
@@ -388,7 +380,7 @@ internal static class InstallPatch
 
 internal static class ModdingDropdown
 {
-    private const string BadgeName = "Unlocked gear badge";
+    private const string BadgeName = "Spawn gear badge";
     private static readonly AccessTools.FieldRef<ModdingScreenSlotView, DropDownMenu> SlotMenu =
         AccessTools.FieldRefAccess<ModdingScreenSlotView, DropDownMenu>("_menu");
     private static readonly AccessTools.FieldRef<ModdingScreenSlotView, InventoryController> SlotInventory =
@@ -416,40 +408,24 @@ internal static class ModdingDropdown
             for (int i = 0; i < container.childCount; i++)
             {
                 if (!container.GetChild(i).TryGetComponent(out ItemView row) || row.Item == null) continue;
-                if (row is ModdingSelectableItemView moddingRow) Mark(context, moddingRow);
                 yield return row.Item;
             }
         }
         foreach (var preview in PreviewRows.MissingMods(Offered(), context.Slot, inventory.Inventory.Stash, editBuild))
         {
             menu.CreateDropdownModdingItemView(context, preview, inventory, container);
-            if (container.childCount > 0 && container.GetChild(container.childCount - 1).TryGetComponent(out ModdingSelectableItemView row) &&
-                ReferenceEquals(row.Item, preview)) Mark(context, row);
+            if (!editBuild && container.childCount > 0 &&
+                container.GetChild(container.childCount - 1).TryGetComponent(out ModdingSelectableItemView row) &&
+                ReferenceEquals(row.Item, preview)) MarkSpawnRow(row);
         }
     }
 
-    internal static void Mark(SelectableItemContext context, ModdingSelectableItemView view)
+    private static void MarkSpawnRow(ModdingSelectableItemView view)
     {
-        var item = view.Item;
-        if ((!IsUnlockedBuildPart(context, item) && !PreviewRows.IsPreview(item)) || view.Caption == null) return;
-
-        // Choo² owns these objects and their cleanup. Same-frame pool reuse can leave
-        // both the previous price (pending destruction) and the current one under this icon.
-        var stats = view.ItemViewStats;
-        if (stats != null && stats._modTypeIcon != null)
-        {
-            var icon = stats._modTypeIcon.transform;
-            for (var i = 0; i < icon.childCount; i++)
-            {
-                var child = icon.GetChild(i).gameObject;
-                var name = child.name;
-                if (name == "ItemPriceTag" || name == "ItemPriceTagBG2") child.SetActive(false);
-            }
-        }
-
+        var caption = view.Caption;
+        if (caption == null) return;
         var label = GetBadge(view.transform);
         var badge = (RectTransform)label.rectTransform.parent;
-        var caption = view.Caption;
         badge.offsetMax = new Vector2(-1, 1 + Mathf.Ceil(caption.fontSize * 1.3f));
         label.font = caption.font;
         label.fontSizeMax = caption.fontSize;
@@ -495,10 +471,6 @@ internal static class ModdingDropdown
 
         return label;
     }
-
-    internal static bool IsUnlockedBuildPart(SelectableItemContext context, Item item) =>
-        context is ModdingSelectableItemContext { ModdingSelectionContext: EditBuildScreen } &&
-        GearClient.Ready && GearClient.IsUnlocked(item);
 }
 
 public sealed class SelectorRefresh : MonoBehaviour

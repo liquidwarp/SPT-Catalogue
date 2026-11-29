@@ -1,0 +1,65 @@
+using HarmonyLib;
+using Liquidwarp.Lootprint.Server;
+using Microsoft.AspNetCore.Http;
+using NUnit.Framework;
+using SPTarkov.Server.Core.Callbacks;
+using SPTarkov.Server.Core.Controllers;
+using SPTarkov.Server.Core.Models.Eft.Common;
+using SPTarkov.Server.Core.Models.Eft.HttpResponse;
+using SPTarkov.Server.Core.Models.Spt.Servers;
+using SPTarkov.Server.Core.Routers;
+using SPTarkov.Server.Core.Routers.Static;
+
+namespace Liquidwarp.Lootprint.Tests;
+
+public sealed class ProfileLoadTests : ServerFixture
+{
+    [SetUp]
+    public Task Patch() => new Mod(Service, TestLog.For<Mod>()).OnLoadAsync();
+
+    [TearDown]
+    public void Unpatch() => new Harmony(MyModInfo.MOD_GUID).UnpatchSelf();
+
+    [Test]
+    public async Task ProfileListDiscoversExistingHoldings()
+    {
+        Items.Add(NewItem(Magazine, Inventory.Stash!.Value, "hideout"));
+        Assert.That((await ReadProfileList()).Id, Is.EqualTo(Session));
+        Assert.That(UnlockLedger.Read(Profile).Templates, Does.Contain(Magazine));
+    }
+
+    private async Task<PmcData> ReadProfileList(Action? beforeStockAction = null)
+    {
+        var controller = new ProfileController(TestLog.For<ProfileController>(), Saves, null!, null!, null!, Profiles);
+        var callbacks = new ProfileCallbacks(Http, new(), controller, Profiles);
+        var stock = new ProfileStaticRouter(callbacks, Json);
+        if (beforeStockAction != null) stock.OnBeforeAction += (_, _) => beforeStockAction();
+        // A later Lootprint route returning a string would erase SPT's streamed response.
+        var router = new HttpRouter([stock, new CatalogueRouter(Json, Http, Service)], []);
+        var request = new DefaultHttpContext().Request;
+        request.Path = "/client/game/profile/list";
+        var response = await router.GetResponseObjectAsync(request, Session, null);
+        Assert.That(response, Is.TypeOf<StreamedJsonBody>());
+        var body = (GetBodyResponseData<List<PmcData>>)((StreamedJsonBody)response!).Payload!;
+        return body.Data![0];
+    }
+
+    [Test]
+    public async Task ProfileListWaitsForInventoryAndStillLoadsAfterDiscoveryFails()
+    {
+        new UnlockLedger { SchemaVersion = 99 }.Write(Profile);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gate = Service.Gate(Session);
+        await gate.WaitAsync();
+        Task<PmcData> pending;
+        try
+        {
+            pending = Task.Run(() => ReadProfileList(entered.SetResult));
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.That(pending.Wait(TimeSpan.FromMilliseconds(100)), Is.False);
+        }
+        finally { gate.Release(); }
+        Assert.That((await pending.WaitAsync(TimeSpan.FromSeconds(5))).Id, Is.EqualTo(Session));
+        Assert.That(gate.CurrentCount, Is.EqualTo(1));
+    }
+}

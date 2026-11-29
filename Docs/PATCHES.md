@@ -1,22 +1,16 @@
 # Harmony patch inventory
 
-Lootprint patches 34 runtime targets, 31 in the EFT client and 3 in the SPT server. Each row names the patch class, the original method, when the hook runs, and the feature it supports. A target with both a prefix and a postfix counts once. The two assemblies register their patches at startup. [Client registration](../Client/Plugin.cs) · [Server registration](../Server/Lifecycle.cs)
+Lootprint patches 34 runtime targets, 31 in the EFT client and 3 in the SPT server. Each row names the patch class, original method, hook and feature. A target with multiple hooks counts once. [Client registration](../Client/Plugin.cs) · [Server registration](../Server/Lifecycle.cs)
 
-## Server ownership scans and quest progression
+## Server ownership scans
 
 Gear earns unlocks when a scan finds it in the PMC’s equipment, stash, sorting table, or supported hideout displays, including nested contents. Each new unlock also examines the template for the PMC and Scav. Scav loot qualifies after transfer to the PMC. Catalogue reads also trigger a scan. The client checks that it is out of raid before sending a spawn request, and the server handles the grant through an SPT item-event route. [Lifecycle patches](../Server/Lifecycle.cs) · [Discovery](../Server/Discovery.cs) · [Gear service](../Server/GearService.cs) · [Routes](../Server/Routers.cs)
 
 | Patch | Target | Hook | Feature |
 | --- | --- | --- | --- |
-| `ProfilePatch` | `ProfileCallbacks.GetProfileData` | Prefix | Scans the PMC’s holdings and seeds the active Circulate counter before SPT clones the profile for the client. [Source](../Server/Lifecycle.cs) |
+| `ProfilePatch` | `ProfileCallbacks.GetProfileData` | Prefix | Scans the PMC’s holdings before SPT clones the profile for the client. [Source](../Server/Lifecycle.cs) |
 | `InventoryBatchPatch` | `ItemEventCallbacks.HandleEvents` | Prefix + postfix | Acquires the profile lock before an inventory command batch and releases it when the asynchronous batch finishes. Catalogue reads and other batches wait until the inventory changes are complete. |
-| `InventoryActionPatch` | `ItemEventRouter.HandleItemEvent` | Prefix + postfix | Scans ownership before each command and again after a warning-free result. Seeds Circulate on acceptance and associates spawn, cleanup and catalogue warnings with their commands. [Source](../Server/Lifecycle.cs) |
-
-## Client quest progress
-
-| Patch | Target | Hook | Feature |
-| --- | --- | --- | --- |
-| `CirculateObjective` | `QuestObjectiveView.Show` | Postfix | Refreshes the catalogue when EFT displays the replacement objective. The reply updates the native PMC quest counter even at the same catalogue revision. [Quest objective](../Client/CirculateObjective.cs) · [Catalogue refresh](../Client/GearClient.cs) |
+| `InventoryActionPatch` | `ItemEventRouter.HandleItemEvent` | Prefix + postfix | Scans ownership before each command and again after a warning-free result. Associates spawn, cleanup and catalogue warnings with their commands. [Source](../Server/Lifecycle.cs) |
 
 ## Client inventory unlock tabs, Workbench access, and spare magazines
 
@@ -24,8 +18,8 @@ The main menu loads the PMC’s catalogue for inventory tiles in and out of raid
 
 | Patch | Target | Hook | Feature |
 | --- | --- | --- | --- |
-| `MenuCataloguePatch` | `MainMenuShowOperation.InventoryController` setter | Postfix | Preloads the PMC catalogue and subscribes to inventory additions and screen changes. Editor entry binds the current dropdown and starts a catalogue read. Opening mail or receiving gear that could unlock refreshes visible **NU** tabs. An open non-Fence Buy tab waits for the delivery read. [Menu hook](../Client/ItemUnlockTab.cs) · [Catalogue refresh](../Client/GearClient.cs) |
-| `ItemUnlockTabPatch` | `GridItemView.UpdateInfo` | Postfix | Shows the gold **NU** tab when the item or a fitted part has an eligible template missing from the PMC’s spawnable catalogue. [Source](../Client/ItemUnlockTab.cs) |
+| `MenuCataloguePatch` | `MainMenuShowOperation.InventoryController` setter | Postfix | Preloads the PMC catalogue and subscribes to inventory additions and screen changes. Editor entry binds the current dropdown and starts a catalogue read. Opening mail or receiving gear that could unlock refreshes visible **U** tabs. An open non-Fence Buy tab waits for the delivery read. [Menu hook](../Client/ItemUnlockTab.cs) · [Catalogue refresh](../Client/GearClient.cs) |
+| `ItemUnlockTabPatch` | `GridItemView.UpdateInfo` | Postfix | Shows the gold **U** tab when the item or a fitted part has an eligible template missing from the PMC’s spawnable catalogue. [Source](../Client/ItemUnlockTab.cs) |
 | `ItemUnlockTabPatch.Mastery` | `SlotItemView.ValidateMastering` | Postfix | Repositions the tab after layout when the equipment slot shows or hides its weapon mastery bar. [Source](../Client/ItemUnlockTab.cs) |
 | `WeaponModificationBonusPatch` | `BonusController.HasBonus` | Postfix | With early access enabled, grants the weapon-modification bonus for the stash context menu, making Modding and Edit Build available before Workbench construction. |
 | `EditBuildTaskBarPatch` | `MenuTaskBar.BonusChangedHandler` | Prefix | Supplies the same active bonus to the taskbar’s separate event handler so the bottom-menu Edit Build button is available. |
@@ -40,16 +34,17 @@ The picker displays a catalogue entry as a preview. Selecting it requests a real
 | `StashPatch` | `InventoryScreen.Show(InventoryScreenController)` | Postfix | Refreshes the catalogue on entry. Places the **Discard unlocked gear** trash-can tab directly below Lock in the accessible out-of-raid PMC stash and updates its visibility when the F12 setting changes. [Stash hook](../Client/Selectors.cs) · [Discard tab](../Client/StashDiscardButton.cs) |
 | `EquipRowsPatch` | `EquipItemWindow.GetAvailableItems` | Postfix | Refreshes the catalogue when opening the picker. Adds a compatible unlocked preview unless the item already in the selected slot or an offered stash item matches its tree. An owned round in an unspecified chamber satisfies the match. Weapons use their standard build. [Row filter](../Client/Selectors.cs) · [Matcher](../Client/PresetItems.cs) |
 | `EquipPreviewTagPatch` | `EquipItemWindow.RefreshItemViews` | Postfix | Shows **Unlckd** in the existing tag panel on catalogue previews and hides the empty-list message when previews are available. [Source](../Client/Selectors.cs) |
+| `TextOnlyPickerRowPatch` | `TextOnlySelectableSlotItemView.NewTextOnlySelectableSlotItemView` | Prefix + finalizer | Supplies an inactive image while EFT binds a text row that lacks artwork. Clears the placeholder when binding exits. [Source](../Client/TextOnlyPickerRowPatch.cs) |
 | `EquipAvailabilityPatch` | `EquipItemWindow` implementation of `SelectableItemContext.ISelectionContext.IsActive` | Prefix | Enables preview selection when the catalogue is ready and shows **Spawn to stash and equip** on hover. |
 | `EquipSelectionPatch` | `EquipItemWindow.ItemSelectedHandler` | Prefix | Requests one copy, then passes it to EFT’s equip action if the window, slot, and previous item still match. An issued copy stays in the stash if equip fails. |
 
 ## Client Modding and Edit Build
 
-Live Modding fits a physical attachment. Edit Build lets the player plan a weapon and request missing unlocked parts for an owned body when they click **Assemble**. Both editors append compatible catalogue rows in EFT’s native dropdown-open event. [Selector patches](../Client/Selectors.cs) · [Assembly patches](../Client/BuildAssembly.cs)
+Live Modding fits a physical attachment. Edit Build lets the player plan a weapon and request missing unlocked parts for an owned body when they click **Assemble**. Both editors append compatible catalogue rows in EFT’s native dropdown-open event. Live Modding checks whether a fitted or offered stash item matches the catalogue build, including ammunition. Edit Build checks the template. [Selector patches](../Client/Selectors.cs) · [Assembly patches](../Client/BuildAssembly.cs)
 
 | Patch | Target | Hook | Feature |
 | --- | --- | --- | --- |
-| `EquippedModdingSlotPatch` | `ModdingScreenSlotView.Show` | Postfix | Restores hover and click on editable vital slots of equipped weapons. Labels unlocked fitted views in Edit Build after EFT creates them and any Trader Modding price tags are in place. [Source](../Client/Selectors.cs) |
+| `EquippedModdingSlotPatch` | `ModdingScreenSlotView.Show` | Postfix | Restores hover and click on editable vital slots of equipped weapons. [Source](../Client/Selectors.cs) |
 | `ReplaceModdingPartPatch` | `DropdownManipulation.SelectCheck(Item, Slot, out Error)` | Prefix | Checks live Modding rows for detached items and simulates replacements before EFT dispatches to its move/swap handler. Loaded magazines need stash space. [Source](../Client/Selectors.cs) |
 | `InstallPatch` | `DropdownManipulation.Select(Item, Slot, out Error)` | Prefix | Rejects stale rows, checks catalogue previews before issuing a copy, and submits one swap for an owned replacement. After success it stows loaded magazines and applies the discard setting to other displaced parts. [Source](../Client/Selectors.cs) |
 | `MissingBuildItemsPatch` | `EditBuildScreen.GetMissingBuildItems` | Postfix | Corrects shortage quantities for unlocked parts, accounting for installed parts, loose copies, and children fitted to those copies. Each physical part counts once. |

@@ -247,12 +247,8 @@ internal static class GearClient
         var data = await Fetch(GearProtocol.Catalogue, _revision);
         if (!ReferenceEquals(session, _session)) return;
         _requests.Resume(data.Receipt.Sequence);
-        var pmc = session.Profile;
-        // Accepting Circulate can create a counter while the catalogue revision stays the same.
-        if (data.CirculateProgress is int count && pmc?.TaskConditionCounters != null &&
-            pmc.TaskConditionCounters.TryGetValue(CirculateObjective.ConditionId, out var counter))
-            counter.Value = count;
         if (_revision == data.Revision) return;
+        var pmc = session.Profile;
         var scav = session.ProfileOfPet;
         foreach (MongoID id in data.Examined)
         {

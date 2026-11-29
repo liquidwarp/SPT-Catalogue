@@ -4,16 +4,16 @@
 
 Buy eligible gear, bring it back to your PMC, or claim it from mail to unlock it permanently. Each unlock automatically examines the item for your PMC and Scav, including standard weapon parts earned with a receiver. Automatic examination grants no XP or Intellect points. You can make free copies even after you lose the original.
 
-Claim mail gear individually or with **Receive All**. Its **NU** tag clears in place once the catalogue confirms the item and its eligible fitted parts are unlocked.
+Claim mail gear individually or with **Receive All**. Its **U** tag clears in place once the catalogue confirms the item and its eligible fitted parts are unlocked.
 
 Use EFT’s equipment picker, modding, builds and presets views to create free copies of unlocked equipment. The table describes the default settings.
 
 | In EFT | What you can do |
 | --- | --- |
-| Inventory and loot tiles | A gold **NU** tab midway down the left edge marks gear you can still unlock, including in PMC and Scav raids. Hover it for **This item or one of its attachments is not yet unlocked!** Fitted parts count, including nested optics and removable armor plates. Gear packed inside a backpack or rig has its own tile. |
+| Inventory and loot tiles | A gold **U** tab midway down the left edge marks gear you can still unlock, including in PMC and Scav raids. Hover it for **This item or one of its attachments is not yet unlocked!** Fitted parts count, including nested optics and removable armor plates. Gear packed inside a backpack or rig has its own tile. |
 | Main stash | Click the trash-can tab directly below Lock on the lower-left edge of the stash grid to **Discard unlocked gear**. It asks for confirmation, then removes gear you can spawn again. It also checks gear stored inside cases, rigs and backpacks. A chambered round goes with a discarded weapon. A loaded magazine, locked attachment or other non-replaceable content keeps its parent. |
 | Equipment slot | Select a row tagged **Unlckd** to create and equip a compatible item. Weapons use their standard build. |
-| Modding | Fit an owned part or choose **Unlckd** to create a copy. On weapons, armor, and other gear, swapping parts sends a loaded magazine to the stash with its rounds. Other replaced parts, including empty magazines, are discarded with their contents. Remove a part first to keep it. Hover over a blocked part to see the conflict. |
+| Modding | Fit an owned part or choose a row marked **Unlckd** to create and fit a free copy. On weapons, armor, and other gear, swapping parts sends a loaded magazine to the stash with its rounds. Other replaced parts, including empty magazines, are discarded with their contents. Remove a part first to keep it. Hover over a blocked part to see the conflict. |
 | Edit Build | Open an owned weapon and assemble a preset with your parts and free copies of missing unlocked parts. If you need a weapon, get its **Unlckd** copy from the equipment picker first. EFT stows unused parts and offers to buy any remaining locked shortages. |
 | Weapon context menu | Right-click an owned weapon and choose **Spawn spare magazines** to add empty copies of its fitted magazine to your main stash. A 1×1 magazine gives **3** spares, a 1×2 or 1×3 gives **2**, and every other shape gives **1**. A notification confirms how many arrived. |
 | Equipment presets | Equip reuses matching builds, down to the attachments, plates, and packed contents. Other builds stay intact. Missing unlocked gear is supplied automatically, and EFT offers to buy the remaining shortages. |
@@ -24,7 +24,7 @@ Use EFT’s equipment picker, modding, builds and presets views to create free c
 
 Stash cleanup respects EFT item locks. If a rig holds a loaded magazine, an empty unlocked magazine and an unlocked pistol, the rig and loaded magazine stay. The empty magazine and pistol are discarded. The notification reads **Discarded 2 items, skipped 2**. A whole build discarded together counts as one item. Equipped gear and the sorting table are outside the search.
 
-The equipment picker hides the **Unlckd** option when the item already in that slot matches the catalogue build. An equipped headset hides its duplicate. A helmet with a fitted face shield still leaves the bare helmet available unless the picker offers a matching stash copy. In both the equipment picker and live Modding, an offered stash copy with matching parts and contents also hides the **Unlckd** option.
+The equipment picker hides the **Unlckd** option when the item already in that slot matches the catalogue build. An equipped headset hides its duplicate. A helmet with a fitted face shield still leaves the bare helmet available unless the picker offers a matching stash copy. In both the equipment picker and live Modding, an offered stash copy with matching parts and contents also covers the free copy. In live Modding, a loaded fitted magazine leaves the empty catalogue magazine available until an empty copy is fitted or offered from the stash.
 
 If an inventory update removes an item while its Modding dropdown is open, the old row shows **This item is no longer available.** Reopen the dropdown to see the current choices.
 
@@ -32,15 +32,15 @@ An empty chamber in the catalogue or an equipment preset accepts a chambered rou
 
 The PMC sale restriction applies equally to looted, purchased and spawned copies of an unlocked, issuable model. Offers already on the flea can finish normally.
 
-For Ragman’s **Circulate** quest, unlock **50 different backpack or tactical rig models** from his list. Backpacks and rigs count toward one total. Models you unlocked before accepting count, even if you lost the last copy. Duplicates and free copies add no progress. At 50, the quest screen offers turn-in with Ragman. SPT handles completion and awards the usual rewards. If you already started the sale objective, your catalogue supplies your progress. A quest already ready to turn in stays ready.
+Ragman’s **Circulate** requires selling backpacks and tactical rigs. Lootprint’s default sale protection blocks those sales. To continue Ragman’s quest line, skip Circulate with [Skipper for SPT](https://sp-mod.com/mod/1343/skipper).
 
-Weapons use their published default build when one is available and usable. Otherwise the mod chooses the complete offer from a trader other than Fence with the fewest fitted parts, then the lowest loyalty level. A weapon with no complete offer can be issued bare if it already has every vital part. Earning a weapon also earns its standard parts, including on existing profiles. A receiver the catalogue cannot issue keeps its **NU** tab even after you earn it.
+Weapons use their published default build when one is available and usable. Otherwise the mod chooses the complete offer from a trader other than Fence with the fewest fitted parts, then the lowest loyalty level. A weapon with no complete offer can be issued bare if it already has every vital part. Earning a weapon also earns its standard parts, including on existing profiles. A receiver the catalogue cannot issue keeps its **U** tab even after you earn it.
 
-In Edit Build, **Unlckd** marks parts that Assemble can supply for free. Choo² Trader Modding’s **Quick Buy Items** makes a paid trader purchase. With WeaponBuilderSearch, newly earned parts appear the next time the slot list opens after a catalogue refresh.
+In Edit Build, selecting a part previews it. **Assemble** supplies missing unlocked parts for free. If you use Choo² Trader Modding, its price tags show the cost of **Quick Buy Items**, which makes a paid trader purchase. With WeaponBuilderSearch, newly earned parts appear the next time the slot list opens after a catalogue refresh.
 
 Modding and Edit Build are available from the stash before you construct the Workbench, including the Edit Build button on the bottom menu.
 
-The catalogue picks up gear in your PMC’s equipment and stash, including Scav loot you transfer, collected crafts, and purchases from Fence or the flea. After a flea purchase, **NU** clears from matching offers as soon as the catalogue confirms the item and its eligible fitted parts are unlocked. You can stay on the flea screen. A customized weapon unlocks its standard factory parts alongside the parts you recovered. If another mod changes the stash only on the server while a menu is open, reopen the equipment picker, editor or trader to refresh those unlocks.
+The catalogue picks up gear in your PMC’s equipment and stash, including Scav loot you transfer, collected crafts, and purchases from Fence or the flea. After a flea purchase, **U** clears from matching offers as soon as the catalogue confirms the item and its eligible fitted parts are unlocked. You can stay on the flea screen. A customized weapon unlocks its standard factory parts alongside the parts you recovered. If another mod changes the stash only on the server while a menu is open, reopen the equipment picker, editor or trader to refresh those unlocks.
 
 Each spawn request needs room in the main stash for the whole batch.
 
@@ -60,7 +60,7 @@ Open **F12 → Lootprint** on the player client. All five switches start **on**.
 | Prevent selling gear you can spawn | Sell and list gear through EFT’s ordinary trader and flea rules. The sale restriction is entirely local. Mods that submit trades directly to SPT follow SPT’s rules in either mode. |
 | Allow Modding and Edit Build before constructing the Workbench | Both editors follow EFT’s Workbench requirement. |
 
-Under **Debug**, confirm **Unlock all eligible gear** to unlock every eligible model, including modded gear, for the active PMC. **Reset catalogue to currently owned gear** forgets historical unlocks and rebuilds the catalogue from equipped gear, stash, sorting table, supported hideout displays and their contents. Both actions work out of raid and update Circulate progress. Reset preserves handbook examinations.
+Under **Debug**, confirm **Unlock all eligible gear** to unlock every eligible model, including modded gear, for the active PMC. **Reset catalogue to currently owned gear** forgets historical unlocks and rebuilds the catalogue from equipped gear, stash, sorting table, supported hideout displays and their contents. Both actions work out of raid. Reset preserves handbook examinations.
 
 ## Profile changes
 

@@ -52,8 +52,6 @@ public abstract class ServerFixture
     protected TemplateTable Templates = null!;
     protected GlobalTable Globals = null!;
     protected GearService Service = null!;
-    protected CirculateQuest Circulate = null!;
-    protected LocaleTable Locales = null!;
     protected SaveServer Saves = null!;
     protected MongoId Session;
     protected SptProfile Profile = null!;
@@ -127,9 +125,7 @@ public abstract class ServerFixture
     {
         Gear = new(Templates, Globals, TradersDb, ItemHelper);
         await Gear.OnLoadAsync();
-        Locales = new() { Global = [], Menu = [], Languages = [] };
-        Circulate = new(Templates, Locales, TestLog.For<CirculateQuest>());
-        Service = new(Profiles, Gear, Placement, Saves, Http, Circulate);
+        Service = new(Profiles, Gear, Placement, Saves, Http);
         return Gear;
     }
 

@@ -13,7 +13,7 @@ namespace Liquidwarp.Lootprint.Server;
 
 [Injectable(InjectionType.Singleton)]
 public sealed class GearService(ProfileHelper profiles, GearDefinitions gear, InventoryHelper inventory, SaveServer saves,
-    HttpResponseUtil http, CirculateQuest circulate)
+    HttpResponseUtil http)
 {
     private readonly ConcurrentDictionary<MongoId, SemaphoreSlim> _gates = new();
     private readonly ConcurrentDictionary<MongoId, byte> _pendingSaves = new();
@@ -60,10 +60,10 @@ public sealed class GearService(ProfileHelper profiles, GearDefinitions gear, In
     }
 
     private void StoreLedger(MongoId id, SptProfile profile, UnlockLedger previous, UnlockLedger current,
-        bool restored = false, bool refreshQuest = false)
+        bool restored = false)
     {
         var changed = !ReferenceEquals(previous, current);
-        if (!changed && !restored && !refreshQuest) return;
+        if (!changed && !restored) return;
         var gate = SaveLock(id);
         gate.Wait();
         try
@@ -76,23 +76,22 @@ public sealed class GearService(ProfileHelper profiles, GearDefinitions gear, In
                     profile.CharacterData?.PmcData?.Encyclopedia?.TryAdd(tpl, false);
                     profile.CharacterData?.ScavData?.Encyclopedia?.TryAdd(tpl, false);
                 }
-            if (changed || restored) current.Write(profile);
-            if (profile.CharacterData?.PmcData is { } pmc) circulate.Sync(pmc, current);
+            current.Write(profile);
         }
         finally { gate.Release(); }
     }
 
-    public void Observe(MongoId id, bool refreshQuest = false)
+    public void Observe(MongoId id)
     {
         var profile = profiles.GetFullProfile(id);
         if (profile?.CharacterData?.PmcData?.Inventory?.Items != null)
-            DiscoverOwned(id, profile, ReadLedger(id, profile), refreshQuest);
+            DiscoverOwned(id, profile, ReadLedger(id, profile));
     }
 
-    private UnlockLedger DiscoverOwned(MongoId id, SptProfile profile, UnlockLedger previous, bool refreshQuest = false)
+    private UnlockLedger DiscoverOwned(MongoId id, SptProfile profile, UnlockLedger previous)
     {
         var updated = previous.Discover(Discovery.Owned(profile.CharacterData?.PmcData?.Inventory), gear);
-        StoreLedger(id, profile, previous, updated, refreshQuest: refreshQuest);
+        StoreLedger(id, profile, previous, updated);
         return updated;
     }
 
@@ -120,8 +119,6 @@ public sealed class GearService(ProfileHelper profiles, GearDefinitions gear, In
                 state = updated;
             }
             var catalogue = new Catalogue { Revision = state.Revision, Receipt = state.Receipt };
-            if (profile.CharacterData?.PmcData is { } pmc)
-                catalogue.CirculateProgress = circulate.Progress(pmc, state);
             if (knownRevision == catalogue.Revision) return catalogue;
             if (profile.CharacterData?.PmcData?.Encyclopedia is { } encyclopedia)
                 catalogue.Examined = encyclopedia.Keys.Select(t => t.ToString()).Where(state.Templates.Contains).ToArray();

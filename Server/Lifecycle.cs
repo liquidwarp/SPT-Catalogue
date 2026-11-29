@@ -7,7 +7,6 @@ using SPTarkov.Server.Core.DI;
 using SPTarkov.Server.Core.DI.Routing;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.ItemEvent;
-using SPTarkov.Server.Core.Models.Enums;
 
 namespace Liquidwarp.Lootprint.Server;
 
@@ -26,9 +25,9 @@ public sealed class Mod(GearService service, ISptLogger<Mod> logger) : IOnLoad
     }
 
     // A discovery failure must not interrupt a vanilla action.
-    internal static void Observe(MongoId id, bool refreshQuest = false)
+    internal static void Observe(MongoId id)
     {
-        try { Gear.Observe(id, refreshQuest); }
+        try { Gear.Observe(id); }
         catch (Exception ex) { Log.Error($"Gear discovery failed: {ex}"); }
     }
 }
@@ -40,8 +39,7 @@ internal static class ProfilePatch
     {
         var gate = Mod.Gear.Gate(sessionID);
         gate.Wait();
-        // SPT clones the profile inside GetProfileData. Seed the counter before that copy.
-        try { Mod.Observe(sessionID, refreshQuest: true); }
+        try { Mod.Observe(sessionID); }
         finally { gate.Release(); }
     }
 }
@@ -85,7 +83,7 @@ internal static class InventoryActionPatch
     {
         var result = await pending;
         if (result.Warnings is not { Count: > 0 })
-            Mod.Observe(id, refreshQuest: action == ItemEventActions.QUEST_ACCEPT);
+            Mod.Observe(id);
         else if (action is GearProtocol.Action or GearProtocol.Discard or GearProtocol.UnlockAll or GearProtocol.ResetCatalogue)
             result.Warnings[^1].Index = index;
         return result;
