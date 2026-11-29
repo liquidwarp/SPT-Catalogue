@@ -408,7 +408,9 @@ The installed WTT-CAG 1.1.0 data for the **Velmet Perun-6 SOF LC (MaWka)** carri
 
 ## Automated test suite
 
-Run `./build.ps1 -Test -SPTPath $sptPath` in PowerShell 7.6 or later with `$sptPath` pointing to an SPT 4 installation compatible with the project’s [build targets](../Directory.Build.props). To run the DLL compatibility checks alone, use `pwsh -NoProfile -File ./Tests/Test-Contracts.ps1 -SPTPath $sptPath`. The script round-trips a profile with SPT’s serializer and checks EFT’s selector signatures, private field bindings, and callback order using Mono.Cecil.
+Run `./build.ps1 -Test -SPTPath $sptPath` with the .NET 10 SDK and a compatible SPT installation. The build restores PowerShell 7.6 as a local .NET tool and runs the client contract and equipment preset fixtures in separate processes. This keeps both on .NET 10 because SPT 4.1.6’s Harmony cannot patch methods on .NET 11. [Build targets](../Directory.Build.props) · [Test host version](../.config/dotnet-tools.json)
+
+To check the installed DLLs alone, run `dotnet tool restore` from the repository root, then `dotnet tool run pwsh -- -NoProfile -File ./Tests/Test-Contracts.ps1 -SPTPath $sptPath`. This round-trips a profile with SPT’s serializer and checks EFT’s selector signatures, private fields, and callback order using Mono.Cecil. Supply `-ClientAssembly` with the built client DLL to also exercise its Harmony patches.
 
 The NUnit suite under `Tests/` drives the stock inventory queue, placement, trader assort, sale, and save handlers with read-only SPT data and temporary profiles. Client tests record submitted commands and supply delayed, lost, or rejected acknowledgements. The coverage below describes the behavior each layer is responsible for.
 

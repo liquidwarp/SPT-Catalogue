@@ -39,8 +39,16 @@ if ($Test) {
     dotnet test "$PSScriptRoot\Tests\Lootprint.Tests.csproj" -c $Configuration -m:1 "-p:SPTPath=$SPTPath" "-p:NuGetAudit=false" -tl:off
     if ($LASTEXITCODE -ne 0) { throw "Mod tests failed ($LASTEXITCODE)" }
     $clientAssembly = Join-Path $PSScriptRoot "Client/bin/$Configuration/netstandard2.1/Liquidwarp-Lootprint.Client.dll"
-    pwsh -NoProfile -File "$PSScriptRoot\Tests\Test-Contracts.ps1" -SPTPath $SPTPath -ClientAssembly $clientAssembly
-    if ($LASTEXITCODE -ne 0) { throw "DLL contract checks failed ($LASTEXITCODE)" }
-    pwsh -NoProfile -File "$PSScriptRoot\Tests\Test-EquipmentPresets.ps1" -SPTPath $SPTPath -ClientAssembly $clientAssembly
-    if ($LASTEXITCODE -ne 0) { throw "Equipment preset checks failed ($LASTEXITCODE)" }
+    # SPT's Harmony needs .NET 10. Resolve the test host from the repository's tool manifest.
+    Push-Location -LiteralPath $PSScriptRoot
+    try {
+        dotnet tool restore
+        if ($LASTEXITCODE -ne 0) { throw "Test PowerShell restore failed ($LASTEXITCODE)" }
+        dotnet tool run pwsh -- -NoProfile -File ./Tests/Test-Contracts.ps1 -SPTPath $env:LOOTPRINT_TEST_SPT_PATH -ClientAssembly $clientAssembly
+        if ($LASTEXITCODE -ne 0) { throw "DLL contract checks failed ($LASTEXITCODE)" }
+        dotnet tool run pwsh -- -NoProfile -File ./Tests/Test-EquipmentPresets.ps1 -SPTPath $env:LOOTPRINT_TEST_SPT_PATH -ClientAssembly $clientAssembly
+        if ($LASTEXITCODE -ne 0) { throw "Equipment preset checks failed ($LASTEXITCODE)" }
+    } finally {
+        Pop-Location
+    }
 }
