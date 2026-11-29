@@ -1,6 +1,6 @@
 # Lootprint UI test plan
 
-Use NUnit and the managed client fixtures for routine testing. Run EFT only for an explicitly requested UI check, on a disposable SPT 4 installation with Lootprint’s server mod and player plugin. [Automated suite](DESIGN.md#automated-test-suite) · [Session runner and gear helper](../Skills/spt-ui-session/SKILL.md)
+Use NUnit and the managed client fixtures for routine testing. Run EFT only for an explicitly requested UI check, on a disposable SPT 4 installation with Lootprint’s server mod and player plugin. The session skill delegates the suite to one GPT-6.1 Terra worker at Medium effort from any calling model. [Automated suite](DESIGN.md#automated-test-suite) · [SPT UI session skill](../Skills/spt-ui-session/SKILL.md)
 
 ## Choose a run
 

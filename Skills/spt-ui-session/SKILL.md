@@ -9,6 +9,16 @@ Take the case IDs, starting inventory and expected results from the project's in
 
 Keep automated sessions in the menus. Before sending game input, mark any requested case that requires a live PMC, Scav or shared Fika raid as **Skipped** with the reason **Human raid required**. This includes observing an existing raid and checking a transfer or payout screen that requires an extraction. Leave the raid and its follow-up checks to a human tester. If the client is already in a raid, leave it under human control.
 
+## Delegate the UI suite
+
+If your task identifies you as the **UI suite worker**, continue at [Start and identify the PMC](#start-and-identify-the-pmc).
+
+When the user requests automated UI tests, the calling chat uses `collaboration.spawn_agent` once for the suite with `model="gpt-6.1-terra"`, `reasoning_effort="medium"` and `fork_turns="none"`. Pass these settings directly for smoke, focused checks and full regressions. If the host cannot start a worker with those settings, report the dispatch error and leave the suite unstarted.
+
+In the task message, identify the agent as the **UI suite worker**. Include the paths to this skill, the project and its test plan, the requested cases, and the user's constraints. Pass the selected installation and any existing client, PMC, report or resume folder when known.
+
+The UI suite worker follows the remaining sections directly and owns the runner, desktop input, cleanup and report for the whole suite. The calling chat forwards clarifications and stop requests to that worker, waits for completion, and returns the results and report path.
+
 ## Start and identify the PMC
 
 Use the installation identified by the user's request or the current test session. When resuming a run, its `test-profile.json` records the installation path in `instance`. If the target is still unclear, ask the user which SPT installation to test. Offer known matching paths when available and wait for their choice before preparing a profile or starting tests.
