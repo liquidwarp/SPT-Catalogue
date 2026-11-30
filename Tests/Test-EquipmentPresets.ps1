@@ -408,6 +408,45 @@ public static class EquipCalls
     $mounts[1].Slots[0].Add($optic)
     Assert-EditBuildOptics 1
     Write-Output 'PASS  Edit Build reuses the optic on the selected loose mount, counts it once, and ignores optics on unused spare mounts.'
+
+    $cartPlan = [Weapon]::new((New-ItemId), $body)
+    $editType.BaseType.GetField('Item', $fields).SetValue($edit, $cartPlan)
+    $cartTpl = New-Template ([ModTemplate]) (New-ItemId) '5448fe124bdc2da5018b4567'
+    $choice = [Mod]::new((New-ItemId), $cartTpl)
+    $stockCopy = [Mod]::new((New-ItemId), $cartTpl)
+    $traderStates = [Collections.Generic.Dictionary[EFT.MongoID,EEditBuildItemAvailability]]::new()
+    [EditBuildManipulation].GetField('_itemsAvailability', $fields).SetValue($manipulation, $traderStates)
+    $traderStates[$cartTpl._id] = 'AvailableFromMerchants'
+    $batchType = $client.GetType('Liquidwarp.Catalogue.Client.EditBuildCarts+Batch', $true)
+    $newBatch = $batchType.GetConstructors($fields)[0]
+    $availability = $batchType.GetMethod('Availability', $fields)
+    function Assert-Cart($batch, $slot, $option, [EEditBuildItemAvailability]$expected) {
+        $actual = $availability.Invoke($batch, @($slot, $option))
+        if ($actual -ne $expected) { throw "Expected $expected for $($slot.ID), got $actual." }
+    }
+    $batch = $newBatch.Invoke(@($edit, $cartPlan))
+    Assert-Cart $batch $cartPlan.Slots[0] $choice 'AvailableFromMerchants'
+    $null = $unlocked.Add([string]$cartTpl._id)
+    Assert-Cart $batch $cartPlan.Slots[0] $choice 'InInventory'
+    $null = $unlocked.Remove([string]$cartTpl._id)
+    Add-ToGrid $stash.Grid $stockCopy
+    $batch = $newBatch.Invoke(@($edit, $cartPlan))
+    Assert-Cart $batch $cartPlan.Slots[0] $choice 'InInventory'
+    $first = [Mod]::new((New-ItemId), $cartTpl)
+    $cartPlan.Slots[1].Add($first) # EFT visits this slot first in assembly order.
+    $batch = $newBatch.Invoke(@($edit, $cartPlan))
+    Assert-Cart $batch $cartPlan.Slots[1] $choice 'InInventory'
+    Assert-Cart $batch $cartPlan.Slots[0] $choice 'AvailableFromMerchants'
+    if ($null -ne $cartPlan.Slots[0].ContainedItem) { throw 'Browsing the alternative modified the build.' }
+    $cartPlan.Slots[0].Add([Mod]::new((New-ItemId), $cartTpl))
+    $batch = $newBatch.Invoke(@($edit, $cartPlan))
+    Assert-Cart $batch $cartPlan.Slots[1] $first 'InInventory'
+    Assert-Cart $batch $cartPlan.Slots[0] $choice 'AvailableFromMerchants'
+    $traderStates[$cartTpl._id] = 'InInventory'
+    Assert-Cart $batch $cartPlan.Slots[0] $choice 'NotAvailable'
+    $null = $unlocked.Add([string]$cartTpl._id)
+    Assert-Cart $batch $cartPlan.Slots[0] $choice 'InInventory'
+    Write-Output 'PASS  Edit Build carts distinguish trader and unavailable shortages, reserve one owned copy for one slot, and clear for unlocked parts.'
 } finally {
     $assignments.SetValue($null, $null)
     $harmony.UnpatchSelf()

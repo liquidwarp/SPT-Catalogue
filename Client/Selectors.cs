@@ -10,9 +10,7 @@ using EFT.UI.DragAndDrop;
 using EFT.UI.Screens;
 using EFT.UI.WeaponModding;
 using HarmonyLib;
-using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace Liquidwarp.Catalogue.Client;
 
@@ -185,9 +183,40 @@ internal static class EquipPreviewTagPatch
             label.text = GearClient.UnlockedLabel;
             label.gameObject.SetActive(true);
             var rect = view._tagColor.rectTransform;
-            rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, Mathf.Max(60f, label.preferredWidth + 12f));
+            PlacePreviewTag(view, rect, Mathf.Max(60f, label.preferredWidth + 12f));
             rect.gameObject.SetActive(true);
         }
+    }
+
+    private static void PlacePreviewTag(GridItemView view, RectTransform rect, float width)
+    {
+        var parent = rect.parent;
+        var sibling = rect.GetSiblingIndex();
+        var anchorMin = rect.anchorMin;
+        var anchorMax = rect.anchorMax;
+        var size = rect.sizeDelta;
+        var position = rect.anchoredPosition;
+        var height = rect.rect.height;
+
+        rect.SetParent(view.transform, false);
+        rect.SetAsLastSibling();
+        rect.SetInsetAndSizeFromParentEdge(RectTransform.Edge.Left, 1f, width);
+        rect.SetInsetAndSizeFromParentEdge(RectTransform.Edge.Bottom, 1f, height);
+
+        // EFT can lend this row and its native tag panel to an owned item next.
+        var binding = view.ItemContext;
+        void Restore()
+        {
+            binding.OnDisposed -= Restore;
+            if (rect == null || parent == null) return;
+            rect.SetParent(parent, false);
+            rect.SetSiblingIndex(sibling);
+            rect.anchorMin = anchorMin;
+            rect.anchorMax = anchorMax;
+            rect.sizeDelta = size;
+            rect.anchoredPosition = position;
+        }
+        binding.OnDisposed += Restore;
     }
 }
 
@@ -197,7 +226,7 @@ internal static class EquipAvailabilityPatch
     private static bool Prefix(ItemContext context, ref string tooltip, ref bool __result)
     {
         if (!PreviewRows.IsPreview(context.Item)) return true;
-        tooltip = "Spawn to stash and equip";
+        tooltip = null;
         __result = GearClient.Ready;
         return false;
     }
@@ -375,7 +404,6 @@ internal static class InstallPatch
 
 internal static class ModdingDropdown
 {
-    private const string BadgeName = "Spawn gear badge";
     private static readonly AccessTools.FieldRef<ModdingScreenSlotView, DropDownMenu> SlotMenu =
         AccessTools.FieldRefAccess<ModdingScreenSlotView, DropDownMenu>("_menu");
     private static readonly AccessTools.FieldRef<ModdingScreenSlotView, InventoryController> SlotInventory =
@@ -407,64 +435,7 @@ internal static class ModdingDropdown
             }
         }
         foreach (var preview in PreviewRows.MissingMods(Offered(), context.Slot, inventory.Inventory.Stash, editBuild))
-        {
             menu.CreateDropdownModdingItemView(context, preview, inventory, container);
-            if (!editBuild && container.childCount > 0 &&
-                container.GetChild(container.childCount - 1).TryGetComponent(out ModdingSelectableItemView row) &&
-                ReferenceEquals(row.Item, preview)) MarkSpawnRow(row);
-        }
-    }
-
-    private static void MarkSpawnRow(ModdingSelectableItemView view)
-    {
-        var caption = view.Caption;
-        if (caption == null) return;
-        var label = GetBadge(view.transform);
-        var badge = (RectTransform)label.rectTransform.parent;
-        badge.offsetMax = new Vector2(-1, 1 + Mathf.Ceil(caption.fontSize * 1.3f));
-        label.font = caption.font;
-        label.fontSizeMax = caption.fontSize;
-        label.fontSizeMin = Mathf.Min(6f, label.fontSizeMax);
-        badge.SetAsLastSibling();
-        badge.gameObject.SetActive(true);
-
-        // The row and its badge return to EFT's pool when the item binding is disposed.
-        var binding = view.ItemContext;
-        void Hide()
-        {
-            binding.OnDisposed -= Hide;
-            if (badge != null) badge.gameObject.SetActive(false);
-        }
-        binding.OnDisposed += Hide;
-    }
-
-    private static TextMeshProUGUI GetBadge(Transform row)
-    {
-        var cached = row.Find(BadgeName);
-        if (cached != null) return cached.GetChild(0).GetComponent<TextMeshProUGUI>();
-
-        var box = new GameObject(BadgeName, typeof(RectTransform), typeof(Image)).GetComponent<Image>();
-        box.transform.SetParent(row, false);
-        var rect = box.rectTransform;
-        rect.anchorMin = Vector2.zero;
-        rect.anchorMax = Vector2.right;
-        rect.offsetMin = new Vector2(1, 1);
-        box.color = new Color(0, 0, 0, 0.85f);
-        box.raycastTarget = false;
-
-        var label = new GameObject("Caption", typeof(RectTransform), typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
-        label.transform.SetParent(rect, false);
-        label.rectTransform.anchorMin = Vector2.zero;
-        label.rectTransform.anchorMax = Vector2.one;
-        label.rectTransform.offsetMin = new Vector2(1, 0);
-        label.rectTransform.offsetMax = new Vector2(-1, 0);
-        label.text = GearClient.UnlockedLabel;
-        label.enableAutoSizing = true;
-        label.enableWordWrapping = false;
-        label.alignment = TextAlignmentOptions.Center;
-        label.raycastTarget = false;
-
-        return label;
     }
 }
 

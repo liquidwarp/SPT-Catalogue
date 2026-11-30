@@ -1,6 +1,6 @@
 # Harmony patch inventory
 
-Catalogue patches up to **46 runtime targets** (including **4 mod compatibility patches**). The player plugin patches 40 EFT targets, including one for text-row compatibility, and 3 additional targets when Choo² Trader Modding is installed. The server patches 3 SPT targets. A target with multiple hooks counts once. Compatibility-only rows are marked **Mod compatibility**. [Client registration](../Client/Plugin.cs) · [Server registration](../Server/Lifecycle.cs)
+Catalogue patches up to **49 runtime targets** (including **4 mod compatibility patches**). The player plugin patches 43 EFT targets, including one for text-row compatibility, and 3 additional targets when Choo² Trader Modding is installed. The server patches 3 SPT targets. A target with multiple hooks counts once. Compatibility-only rows are marked **Mod compatibility**. [Client registration](../Client/Plugin.cs) · [Server registration](../Server/Lifecycle.cs)
 
 ## Server ownership scans
 
@@ -33,9 +33,9 @@ The picker displays a catalogue entry as a preview. Selecting it requests a real
 | --- | --- | --- | --- |
 | `StashPatch` | `InventoryScreen.Show(InventoryScreenController)` | Postfix | Refreshes the catalogue on entry. Places the **Discard unlocked gear** trash-can tab directly below Lock in the accessible out-of-raid PMC stash and updates its visibility when the F12 setting changes. [Stash hook](../Client/Selectors.cs) · [Discard tab](../Client/StashDiscardButton.cs) |
 | `EquipRowsPatch` | `EquipItemWindow.GetAvailableItems` | Postfix | Refreshes the catalogue when opening the picker. Appends compatible unlocked previews after all owned choices, including matching stash copies. A matching item already equipped in the selected slot hides its preview. Weapons use their standard build, and an equipped round may occupy an empty preview chamber. [Row filter](../Client/Selectors.cs) · [Matcher](../Client/PresetItems.cs) |
-| `EquipPreviewTagPatch` | `EquipItemWindow.RefreshItemViews` | Postfix | Shows **NLCKD** in the existing tag panel on catalogue previews and hides the empty-list message when previews are available. [Source](../Client/Selectors.cs) |
+| `EquipPreviewTagPatch` | `EquipItemWindow.RefreshItemViews` | Postfix | Places the **NLCKD** tag at the bottom left of grid and list previews, restores the tag panel when EFT releases the row, and hides the empty-list message when previews are available. [Source](../Client/Selectors.cs) |
 | `TextOnlyPickerRowPatch` | `TextOnlySelectableSlotItemView.NewTextOnlySelectableSlotItemView` | Prefix + finalizer | **Mod compatibility** (Foldables and other item-view hooks). Always registered on EFT. Supplies an inactive image to mod callbacks while EFT binds a text row that lacks artwork and clears it when binding exits. [Source](../Client/TextOnlyPickerRowPatch.cs) |
-| `EquipAvailabilityPatch` | `EquipItemWindow` implementation of `SelectableItemContext.ISelectionContext.IsActive` | Prefix | Enables preview selection when the catalogue is ready and shows **Spawn to stash and equip** on hover. |
+| `EquipAvailabilityPatch` | `EquipItemWindow` implementation of `SelectableItemContext.ISelectionContext.IsActive` | Prefix | Enables preview selection when the catalogue is ready and clears the availability tooltip for preview rows. [Source](../Client/Selectors.cs) |
 | `EquipSelectionPatch` | `EquipItemWindow.ItemSelectedHandler` | Prefix | Requests one copy, then passes it to EFT’s equip action if the window, slot, and previous item still match. An issued copy stays in the stash if equip fails. |
 
 ## Client Modding and Edit Build
@@ -45,6 +45,8 @@ Live Modding fits a physical attachment. Edit Build lets the player plan a weapo
 | Patch | Target | Hook | Feature |
 | --- | --- | --- | --- |
 | `EquippedModdingSlotPatch` | `ModdingScreenSlotView.Show` | Postfix | Restores hover and click on editable vital slots of equipped weapons. [Source](../Client/Selectors.cs) |
+| `EditBuildCarts.Draw` | `ItemObserveScreen<EditBuildScreenController, EditBuildScreen>.CreateModSlotViews` and `DropDownMenu.Show` | Prefix + finalizer | Shares one supply count across each batch of Edit Build rows and releases it when the draw ends. [Source](../Client/EditBuildCarts.cs) |
+| `EditBuildCarts` | `ModdingSelectableItemView.NewModdingSelectableItemView` | Postfix | Sets the green card or red cart only for short, locked attachments in Edit Build. Uses the same physical copies as Assemble. [Row binding](../Client/EditBuildCarts.cs) · [Supply count](../Client/BuildSupplies.cs) |
 | `ReplaceModdingPartPatch` | `DropdownManipulation.SelectCheck(Item, Slot, out Error)` | Prefix | Checks live Modding rows for detached items and simulates replacements before EFT dispatches to its move/swap handler. Loaded magazines need stash space. [Source](../Client/Selectors.cs) |
 | `InstallPatch` | `DropdownManipulation.Select(Item, Slot, out Error)` | Prefix | Rejects stale rows, checks catalogue previews before issuing a copy, and submits one swap for an owned replacement. After success it stows loaded magazines and applies the discard setting to other displaced parts. [Source](../Client/Selectors.cs) |
 | `MissingBuildItemsPatch` | `EditBuildScreen.GetMissingBuildItems` | Postfix | Corrects shortage quantities for unlocked parts, accounting for installed parts, loose copies, and children fitted to those copies. Each physical part counts once. |

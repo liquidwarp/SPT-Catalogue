@@ -166,6 +166,7 @@ internal static class GearClient
         if (EftScreenManager.Instance.CurrentScreenController is EditBuildScreen.EditBuildScreenController { Closed: false } editor &&
             ReadyFor(editor.InventoryController) && editor.Screen != null && editor.Screen.isActiveAndEnabled)
             editor.Screen.CheckForVitalParts();
+        TraderModding.RefreshEditor();
     }
 
     private static void ItemAdded(AddItemEventArgs change)

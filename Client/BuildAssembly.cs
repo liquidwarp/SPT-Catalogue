@@ -12,9 +12,9 @@ namespace Liquidwarp.Catalogue.Client;
 [HarmonyPatch(typeof(EditBuildScreen), nameof(EditBuildScreen.TryToAssembleBuild))]
 internal static class BuildAssembly
 {
-    private static readonly AccessTools.FieldRef<EditBuildScreen, Item> Target =
+    internal static readonly AccessTools.FieldRef<EditBuildScreen, Item> Target =
         AccessTools.FieldRefAccess<EditBuildScreen, Item>("_itemBody");
-    private static readonly AccessTools.FieldRef<EditBuildScreen, Item> Plan =
+    internal static readonly AccessTools.FieldRef<EditBuildScreen, Item> Plan =
         AccessTools.FieldRefAccess<EditBuildScreen, Item>("Item");
     private static readonly AccessTools.FieldRef<EditBuildScreen, List<Item>> PlayerItems =
         AccessTools.FieldRefAccess<EditBuildScreen, List<Item>>("_playerItems");
@@ -25,47 +25,8 @@ internal static class BuildAssembly
     internal static List<SpawnLine> Missing(EditBuildScreen screen, Weapon target)
     {
         if (Plan(screen) is not Weapon plan) return new();
-        var required = PartsInAssemblyOrder(plan);
-        foreach (var installed in PartsInAssemblyOrder(target)) required.Remove(installed);
-        if (required.Count == 0) return new();
-
-        var looseByTemplate = new Dictionary<string, Queue<Mod>>();
-        foreach (var template in required)
-            if (!looseByTemplate.ContainsKey(template)) looseByTemplate.Add(template, new Queue<Mod>());
-        foreach (var item in screen.InventoryController.Inventory.GetPlayerItems(EPlayerItems.Stash))
-            if (item is Mod mod && mod.Parent.Container.ParentItem.IsContainer &&
-                looseByTemplate.TryGetValue(mod.StringTemplateId, out var copies) && screen.IsAcceptableItem(mod))
-                copies.Enqueue(mod);
-
-        // EFT takes the first loose copy in stash order. Only that copy can supply its fitted children.
-        var selectedRoots = new List<string>();
-        for (var i = 0; i < required.Count; i++)
-        {
-            var copies = looseByTemplate[required[i]];
-            if (copies.Count == 0) continue;
-            selectedRoots.Add(required[i]);
-            UseFittedParts(copies.Dequeue(), required, i + 1);
-        }
-        return GearProtocol.Missing(required, selectedRoots);
-    }
-
-    private static List<string> PartsInAssemblyOrder(Weapon weapon)
-    {
-        var slots = new Stack<Slot>(weapon.Slots);
-        foreach (var chamber in weapon.Chambers) slots.Push(chamber);
-        return WeaponAssembler.ConvertSlotsLayerByLayer(slots, (mod, _) => mod.StringTemplateId);
-    }
-
-    private static void UseFittedParts(Mod parent, List<string> required, int startIndex)
-    {
-        foreach (var slot in parent.Slots)
-        {
-            if (slot.ContainedItem is not Mod child) continue;
-            var index = required.IndexOf(child.StringTemplateId, startIndex);
-            if (index < 0) continue;
-            required.RemoveAt(index);
-            UseFittedParts(child, required, startIndex);
-        }
+        var missing = new BuildSupplies(screen, target).Missing(plan);
+        return GearProtocol.Missing(missing.ConvertAll(part => part.StringTemplateId), Array.Empty<string>());
     }
 
     private static bool Prefix(EditBuildScreen __instance, UIParent ___UI)

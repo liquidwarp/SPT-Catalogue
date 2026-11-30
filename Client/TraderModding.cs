@@ -46,11 +46,10 @@ internal static class TraderModding
         {
             _shoppingList = shopping;
             _detachList = detach;
-            _clearLists = (Action)clear.CreateDelegate(typeof(Action));
             harmony.Patch(tag, prefix: new HarmonyMethod(typeof(TraderModding), nameof(ShowPrice)));
             harmony.Patch(classify, postfix: new HarmonyMethod(typeof(TraderModding), nameof(ExcludeUnlocked)));
             harmony.Patch(buy, prefix: new HarmonyMethod(typeof(TraderModding), nameof(AllowQuickBuy)));
-            GearClient.Updated += RefreshPrices;
+            _clearLists = (Action)clear.CreateDelegate(typeof(Action));
         }
         catch (Exception ex)
         {
@@ -96,21 +95,27 @@ internal static class TraderModding
         }
         var shopping = (List<MongoID>)_shoppingList.GetValue(null);
         if (!shopping.Exists(id => GearClient.Unlocked.Contains(id))) return true;
-        RefreshPrices();
+        RefreshEditor();
         GearClient.Warn("Build prices changed. Review the total and try Quick Buy again.");
         return false;
     }
 
-    private static void RefreshPrices()
+    internal static void RefreshEditor()
     {
         if (_deferred != null) _deferred._menu.OnMenuClosed -= MenuClosed;
         _deferred = null;
         if (Editor is not { Closed: false } editor || !GearClient.ReadyFor(editor.InventoryController)) return;
         var screen = editor.Screen;
         if (screen == null || !screen.isActiveAndEnabled) return;
+        if (_clearLists == null)
+        {
+            EditBuildCarts.RefreshVisible(screen, hideCoveredOnly: false);
+            return;
+        }
         // RefreshWeapon closes the dropdown. Let the player finish editing their search first.
         if (screen._menu.Open)
         {
+            EditBuildCarts.RefreshVisible(screen, hideCoveredOnly: true);
             _deferred = screen;
             screen._menu.OnMenuClosed += MenuClosed;
             return;
@@ -134,6 +139,6 @@ internal static class TraderModding
     {
         // Closing can also be part of selecting a part or leaving the editor.
         await Task.Yield();
-        if (ReferenceEquals(_deferred, screen)) RefreshPrices();
+        if (ReferenceEquals(_deferred, screen)) RefreshEditor();
     }
 }
