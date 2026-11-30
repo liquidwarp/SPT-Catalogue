@@ -43,7 +43,6 @@ internal sealed class StashDiscardButton
         _button.enabled = false;
         if (_broom == null) _broom = LoadBroom();
         _button._image.sprite = _broom;
-        _button._image.color = Color.white;
         _button._image.preserveAspect = true;
         _button._image.raycastTarget = false;
         _button._labelOn.GetComponent<Button>().onClick.AddListener(Ask);
