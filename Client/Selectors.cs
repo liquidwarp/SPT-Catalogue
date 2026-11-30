@@ -87,7 +87,15 @@ internal static class PreviewRows
     {
         var id = item.StringTemplateId;
         if (!shown.Contains(id) && GearClient.Unlocked.Contains(id) && item.IsChildOf(stash) &&
-            PresetItems.SameBuild(Get(id), item)) shown.Add(id);
+            MatchesPreview(Get(id), item, equipment: false)) shown.Add(id);
+    }
+
+    private static bool MatchesPreview(Item preview, Item owned, bool equipment)
+    {
+        if (!equipment && preview is ArmorPlate plate && owned is ArmorPlate other &&
+            (plate.Repairable?.Durability != other.Repairable?.Durability ||
+             plate.Repairable?.MaxDurability != other.Repairable?.MaxDurability)) return false;
+        return PresetItems.SameBuild(preview, owned);
     }
 
     private static IEnumerable<Item> Missing(Slot slot, HashSet<string> shown, bool equipment)
@@ -97,7 +105,7 @@ internal static class PreviewRows
             if (shown != null && shown.Contains(id)) continue;
             var item = Get(id);
             if (item == null || !slot.CanAccept(item)) continue;
-            if ((equipment || item is not Magazine) && PresetItems.SameBuild(item, slot.ContainedItem)) continue;
+            if ((equipment || item is not Magazine) && MatchesPreview(item, slot.ContainedItem, equipment)) continue;
             if (equipment && item is Weapon weapon)
             {
                 using var missing = weapon.MissingVitalParts.GetEnumerator();
@@ -224,11 +232,11 @@ internal static class EquipPreviewTagPatch
 [HarmonyPatch(typeof(EquipItemWindow), "EFT.InventoryLogic.SelectableItemContext.ISelectionContext.IsActive")]
 internal static class EquipAvailabilityPatch
 {
-    private static bool Prefix(ItemContext context, ref string tooltip, ref bool __result)
+    private static bool Prefix(ItemContext context, InventoryController ____inventoryController, ref string tooltip, ref bool __result)
     {
-        if (!PreviewRows.IsPreview(context.Item)) return true;
+        if (!PreviewRows.IsPreview(context.Item) || GearClient.ReadyFor(____inventoryController)) return true;
         tooltip = null;
-        __result = GearClient.Ready;
+        __result = false;
         return false;
     }
 }
@@ -239,10 +247,12 @@ internal static class EquipSelectionPatch
     private static readonly AccessTools.FieldRef<EquipItemWindow, Slot> CurrentSlot =
         AccessTools.FieldRefAccess<EquipItemWindow, Slot>("_slot");
 
-    private static bool Prefix(EquipItemWindow __instance, Item item)
+    private static bool Prefix(EquipItemWindow __instance, Slot ____slot, InventoryController ____inventoryController, Item item)
     {
         if (!PreviewRows.IsPreview(item)) return true;
-        GearClient.Run(Equip(__instance, CurrentSlot(__instance), item.TemplateId));
+        if (GearClient.ReadyFor(____inventoryController) &&
+            ItemManipulator.EquipItemInSlot(____slot, item, ____inventoryController, simulate: true).Succeeded)
+            GearClient.Run(Equip(__instance, ____slot, item.TemplateId));
         return false;
     }
 

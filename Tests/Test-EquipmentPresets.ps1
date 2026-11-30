@@ -125,6 +125,18 @@ public static class EquipCalls
     public static int Applications;
     public static int ShortageChecks;
     public static int WeaponAssemblies;
+    public static int PickerRequests;
+    public static bool DescribeBlockedSlot(ref string __result)
+    {
+        __result = "Slot is blocked";
+        return false;
+    }
+    public static bool CapturePickerRequest(ref System.Threading.Tasks.Task __result)
+    {
+        PickerRequests++;
+        __result = System.Threading.Tasks.Task.CompletedTask;
+        return false;
+    }
     public static void CountSimulation() { Simulations++; }
     public static bool CaptureApply() { Applications++; return false; }
     public static void CountShortages() { ShortageChecks++; }
@@ -232,6 +244,76 @@ public static class EquipCalls
         }
     }
     Write-Output 'PASS  The equipment picker offers a fresh rifle alongside the chambered stash rifle. The chambered launcher covers the live Modding preview.'
+
+    $pickerType = [EFT.UI.EquipItemWindow]
+    $picker = [Runtime.CompilerServices.RuntimeHelpers]::GetUninitializedObject($pickerType)
+    $armorSlot = $equipment.GetSlot('ArmorVest')
+    $rigSlot = $equipment.GetSlot('TacticalVest')
+    $pickerType.GetField('_slot', $fields).SetValue($picker, $armorSlot)
+    $pickerType.GetField('_inventoryController', $fields).SetValue($picker, $controller)
+    $pickerType.GetField('_equipmentSlot', $fields).SetValue($picker, [EquipmentSlot]::ArmorVest)
+    $armorTpl = New-Template ([ArmorTemplate]) (New-ItemId) '5448e54d4bdc2dcc718b4568'
+    $armor = [Armor]::new((New-ItemId), $armorTpl)
+    $armorOwner = [ItemController]::new($armor, 'preview', 'Unlocked gear', $false, 'HideoutProduction')
+    $previews[$armor.StringTemplateId] = $armor
+    $armorContext = [SelectableItemContext]::new($armor, 'Search', $picker)
+    $isActive = $pickerType.GetMethod('EFT.InventoryLogic.SelectableItemContext.ISelectionContext.IsActive', $fields)
+    $null = $harmony.CreateClassProcessor($client.GetType('Liquidwarp.Catalogue.Client.EquipAvailabilityPatch')).Patch()
+    $selection = $client.GetType('Liquidwarp.Catalogue.Client.EquipSelectionPatch')
+    $null = $harmony.CreateClassProcessor($selection).Patch()
+    $null = $harmony.Patch($selection.GetMethod('Equip', $static), [HarmonyLib.HarmonyMethod]::new([EquipCalls].GetMethod('CapturePickerRequest')))
+    # The native error formatter loads Unity fonts when it first translates the tooltip.
+    $null = $harmony.Patch([Slot+SlotBlockedError].GetMethod('GetLocalizedDescription'), [HarmonyLib.HarmonyMethod]::new([EquipCalls].GetMethod('DescribeBlockedSlot')))
+    $blockingRigTpl = New-Template ([VestTemplate]) (New-ItemId) '5448e5284bdc2dcb718b4567'
+    [SearchableItemTemplate].GetField('BlocksArmorVest').SetValue($blockingRigTpl, $true)
+    $armoredRig = [Vest]::new((New-ItemId), $blockingRigTpl)
+    if (!$isActive.Invoke($picker, @($armorContext, $null))) { throw 'Body armor should be selectable with an empty rig slot.' }
+    if ($rigSlot.Add($armoredRig, $false).Failed) { throw 'Could not equip the blocking armored rig.' }
+    $hoverArgs = @($armorContext, $null)
+    if ($isActive.Invoke($picker, $hoverArgs) -or $hoverArgs[1] -ne 'Slot is blocked') { throw 'Expected a disabled SPAWN row with the slot conflict tooltip.' }
+    $picker.ItemSelectedHandler($armor)
+    if ([EquipCalls]::PickerRequests -ne 0) { throw 'Clicking the blocked body armor requested a copy.' }
+    $null = $rigSlot.RemoveItem()
+    $otherArmorTpl = New-Template ([ArmorTemplate]) (New-ItemId) '5448e54d4bdc2dcc718b4568'
+    $armorSlot.Add([Armor]::new((New-ItemId), $otherArmorTpl))
+    if (!$isActive.Invoke($picker, @($armorContext, $null))) { throw 'A compatible replacement should be selectable.' }
+    $picker.ItemSelectedHandler($armor)
+    if ([EquipCalls]::PickerRequests -ne 1 -or $armor.Owner -ne $armorOwner) { throw 'Expected one request with the preview still detached.' }
+    $null = $armorSlot.RemoveItem()
+    Write-Output 'PASS  An armored rig disables body armor previews and blocks stale clicks. Removing it permits a compatible replacement.'
+
+    $plateTpl = $plates[0]
+    foreach ($field in 'Durability', 'MaxDurability') { [ArmoredEquipmentTemplate].GetField($field).SetValue($plateTpl, 50) }
+    [ArmoredEquipmentTemplate].GetField('armorClass').SetValue($plateTpl, 4)
+    $previewPlate = [ArmorPlate]::new((New-ItemId), $plateTpl)
+    $fittedPlate = [ArmorPlate]::new((New-ItemId), $plateTpl)
+    $loosePlate = [ArmorPlate]::new((New-ItemId), $plateTpl)
+    $plateFilter = [ItemFilter]::new()
+    $plateFilter.Filter = [EFT.MongoID[]]@($previewPlate.TemplateId)
+    $plateSlot = [ArmorSlot]::new('Front_plate', [ItemFilter[]]@($plateFilter), $false, 'Merge')
+    $plateSlot.Add($fittedPlate)
+    Add-ToGrid $stash.Grid $loosePlate
+    $previews[$previewPlate.StringTemplateId] = $previewPlate
+    $null = $unlocked.Add($previewPlate.StringTemplateId)
+    $offered = [Item[]]@($loosePlate)
+    $loosePlate.Repairable.Durability = 20
+    foreach ($condition in @(@(50, 50), @(49.5, 50), @(45, 45))) {
+        $fittedPlate.Repairable.Durability, $fittedPlate.Repairable.MaxDurability = $condition
+        $rows = @($missingMods.Invoke($null, [object[]]@($offered, $plateSlot, $stash, $false)))
+        if ($condition[0] -eq 50) {
+            if ($rows.Count) { throw 'A fresh fitted plate should hide its catalogue duplicate.' }
+        } elseif ($rows.Count -ne 1 -or $rows[0] -ne $previewPlate) {
+            throw "Expected a fresh catalogue replacement for the fitted $($condition -join '/') plate."
+        }
+    }
+    $loosePlate.Repairable.Durability = 50
+    if (@($missingMods.Invoke($null, [object[]]@($offered, $plateSlot, $stash, $false))).Count) {
+        throw 'An offered fresh stash plate should cover the catalogue replacement.'
+    }
+    $null = $stash.Grid.Remove($loosePlate, $false)
+    $null = $unlocked.Remove($previewPlate.StringTemplateId)
+    $null = $previews.Remove($previewPlate.StringTemplateId)
+    Write-Output 'PASS  Live Modding offers a fresh plate for damaged and repair-worn copies. A fresh fitted or offered stash plate covers it.'
 
     $fittedMag = [Magazine]::new((New-ItemId), $magTpl)
     $looseMag = [Magazine]::new((New-ItemId), $magTpl)

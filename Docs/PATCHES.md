@@ -35,12 +35,12 @@ The picker displays a catalogue entry as a preview. Selecting it requests a real
 | `EquipRowsPatch` | `EquipItemWindow.GetAvailableItems` | Postfix | Refreshes the catalogue when opening the picker. Appends compatible unlocked previews after all owned choices, including matching stash copies. A matching item already equipped in the selected slot hides its preview. Weapons use their standard build, and an equipped round may occupy an empty preview chamber. [Row filter](../Client/Selectors.cs) · [Matcher](../Client/PresetItems.cs) |
 | `EquipPreviewTagPatch` | `EquipItemWindow.RefreshItemViews` | Postfix | Places the **SPAWN** tag at the bottom left of grid and list previews, restores the tag panel when EFT releases the row, and hides the empty-list message when previews are available. [Source](../Client/Selectors.cs) |
 | `TextOnlyPickerRowPatch` | `TextOnlySelectableSlotItemView.NewTextOnlySelectableSlotItemView` | Prefix + finalizer | **Mod compatibility** (Foldables and other item-view hooks). Always registered on EFT. Supplies an inactive image to mod callbacks while EFT binds a text row that lacks artwork and clears it when binding exits. [Source](../Client/TextOnlyPickerRowPatch.cs) |
-| `EquipAvailabilityPatch` | `EquipItemWindow` implementation of `SelectableItemContext.ISelectionContext.IsActive` | Prefix | Enables preview selection when the catalogue is ready and clears the availability tooltip for preview rows. [Source](../Client/Selectors.cs) |
-| `EquipSelectionPatch` | `EquipItemWindow.ItemSelectedHandler` | Prefix | Requests one copy, then passes it to EFT’s equip action if the window, slot, and previous item still match. An issued copy stays in the stash if equip fails. |
+| `EquipAvailabilityPatch` | `EquipItemWindow` implementation of `SelectableItemContext.ISelectionContext.IsActive` | Prefix | Disables previews until the catalogue is ready for this inventory. EFT checks equip availability and provides the conflict tooltip for ready previews. [Source](../Client/Selectors.cs) |
+| `EquipSelectionPatch` | `EquipItemWindow.ItemSelectedHandler` | Prefix | Rechecks catalogue readiness and simulates equipping the preview on click. A successful check requests one copy, then passes it to EFT’s equip action if the window, slot, and previous item still match. [Source](../Client/Selectors.cs) |
 
 ## Client Modding and Edit Build
 
-Live Modding fits a physical attachment. Edit Build lets the player plan a weapon and request missing unlocked parts for an owned body when they click **Assemble**. Both editors append compatible catalogue rows in EFT’s native dropdown-open event. Live Modding keeps EFT’s owned choices and skips a duplicate catalogue build when the fitted part or an offered stash copy matches it. Unlocked magazines always have an empty catalogue choice. Edit Build checks the template. [Selector patches](../Client/Selectors.cs) · [Assembly patches](../Client/BuildAssembly.cs)
+Live Modding fits a physical attachment. Edit Build lets the player plan a weapon and request missing unlocked parts for an owned body when they click **Assemble**. Both editors append compatible catalogue rows in EFT’s native dropdown-open event. Live Modding keeps EFT’s owned choices and skips a duplicate catalogue build when the fitted part or an offered stash copy matches it. For removable armor plates, a match requires both current and maximum durability to match the preview. Unlocked magazines always have an empty catalogue choice. Edit Build checks the template. [Selector patches](../Client/Selectors.cs) · [Assembly patches](../Client/BuildAssembly.cs)
 
 | Patch | Target | Hook | Feature |
 | --- | --- | --- | --- |
@@ -113,6 +113,7 @@ Trader sales and flea listings each have a default-on switch. Each enabled switc
 
 ## Test-only hooks
 
+- Prefixes on `EquipSelectionPatch.Equip` and `Slot.SlotBlockedError.GetLocalizedDescription` count equipment picker requests and supply the blocked-slot tooltip in the managed fixture. [Equipment picker fixture](../Tests/Test-EquipmentPresets.ps1)
 - The trader fixture intercepts `SimpleTooltip.SetText` to capture the two-line hint. With Mod Source installed it also registers the trader tooltip transpiler and display postfix from Mod Source to check compatibility. [Contract tests](../Tests/Test-Contracts.ps1)
 - With Choo² installed, the managed fixture registers the three production compatibility hooks against its DLL. It checks price and purchase decisions, detach eligibility, and Quick Buy with current, stale and pending quotes. The shared `GearClient.Warn` test prefix captures refusals. [Contract tests](../Tests/Test-Contracts.ps1)
 
