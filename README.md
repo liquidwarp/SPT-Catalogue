@@ -4,6 +4,8 @@
 
 Buy eligible gear, bring it back to your PMC, or claim it from mail to unlock it permanently. Each unlock automatically examines the item for your PMC and Scav, including standard weapon parts earned with a receiver. Automatic examination grants no XP or Intellect points. You can make free copies even after you lose the original.
 
+Special weapons are excluded from Catalogue unlocks. In stock SPT this covers the ZiD SP-81 signal pistol, every RSP-30 and ROP-30 handheld flare, and the RShG-2 rocket launcher.
+
 Claim mail gear individually or with **Receive All**. Its **+** tag clears in place once the catalogue confirms the item and its eligible fitted parts are unlocked.
 
 Use EFT’s equipment picker, modding, builds and presets views to create free copies of unlocked equipment. The table describes the default settings.
@@ -13,7 +15,7 @@ Use EFT’s equipment picker, modding, builds and presets views to create free c
 | Inventory and loot tiles | Hover the gold **+** to see **Unlocked** or **Not yet unlocked** for the item. If any fitted attachments still need unlocking, their count appears below, for example **3 attachments not yet unlocked**. Nested optics and removable armor plates count. Gear packed inside a backpack or rig has its own tile. This also works in PMC and Scav raids. |
 | Main stash | Click the white broom tab directly below Lock on the lower-left edge of the stash grid to **Discard unlocked gear**. It asks for confirmation, then removes gear you can spawn again. It also checks gear stored inside cases, rigs and backpacks. Built-in panels go with their armor, including the four soft panels in a PACA. A chambered round goes with a discarded weapon. A loaded magazine, attachment you have yet to unlock or other non-replaceable content keeps its parent. |
 | Equipment slot | A bottom-left **SPAWN** tag marks items you can spawn in both grid and list views. These rows have no spawn tooltip. Select one to create and equip the item. Weapons use their standard build. |
-| Modding | Choose an attachment from the slot dropdown to fit it. If you select an unlocked part offered by the catalogue, it creates and fits a free copy. On weapons, armor, and other gear, swapping parts sends a loaded magazine to the stash with its rounds. Other replaced parts, including empty magazines, are discarded with their contents. Remove a part first to keep it. Hover over a blocked part to see the conflict. |
+| Modding | Choose an attachment from the slot dropdown to fit it. If you select an unlocked part offered by the catalogue, it creates and fits a free copy. Replacing a part or choosing **NONE** discards the fitted part and its contents. A loaded magazine goes to storage with its rounds. Hover over a blocked part to see the conflict. |
 | Edit Build | Open an owned weapon and assemble a preset with your parts and free copies of missing unlocked parts. A green card marks a missing copy listed by a trader at your loyalty level. A red cart marks a missing copy without such a listing. Unlocked parts and copies the build can use have neither icon. If you need a weapon, select **SPAWN** in the equipment picker first. EFT stows unused parts and offers to buy any remaining parts you have yet to unlock. |
 | Weapon context menu | Right-click an owned weapon and choose **Spawn spare magazines** to add empty copies of its fitted magazine to your main stash. A 1×1 magazine gives **3** spares, a 1×2 or 1×3 gives **2**, and every other shape gives **1**. A notification confirms how many arrived. |
 | Equipment presets | Equip reuses matching builds, down to the attachments, plates, and packed contents. Other builds stay intact. Missing unlocked gear is supplied automatically, and EFT offers to buy the remaining shortages. |
@@ -26,7 +28,7 @@ Use EFT’s equipment picker, modding, builds and presets views to create free c
 
 Stash cleanup respects EFT item locks. If a rig holds a loaded magazine, an empty unlocked magazine and an unlocked pistol, the rig and loaded magazine stay. The empty magazine and pistol are discarded. The notification reads **Discarded 2 items, skipped 2**. A whole build discarded together counts as one item. Equipped gear and the sorting table are outside the search.
 
-In the equipment picker, choose a stash weapon to equip that copy, or choose **SPAWN** to equip a fresh standard build. To make several, move each equipped copy into the stash and select **SPAWN** again. A matching item already equipped in the selected slot hides its duplicate row. In live Modding, a matching fitted or offered stash attachment hides the free option. A loaded fitted magazine still leaves the empty catalogue magazine available if the stash offers no empty copy.
+In the equipment picker, choose a stash weapon to equip that copy, or choose **SPAWN** to equip a fresh standard build. To make several, move each equipped copy into the stash and select **SPAWN** again. A matching item already equipped in the selected slot hides its duplicate row. Live Modding shows compatible stash copies of the fitted model, including copies with different attachments. If the fitted part or an offered stash copy matches the catalogue build, it covers the free option. Magazines have their own rule. Each offered magazine keeps its own row, and an unlocked model also has a free empty copy.
 
 If an inventory update removes an item while its Modding dropdown is open, the old row shows **This item is no longer available.** Reopen the dropdown to see the current choices.
 
@@ -61,7 +63,7 @@ Open **F12 → Catalogue** on the player client. All eight switches start **on**
 | Turn this switch off | What changes |
 | --- | --- |
 | Show stash discard button | Hides **Discard unlocked gear** in the main stash and dismisses its open confirmation. Find this switch under **Stash**. |
-| Automatically discard replaced parts | Live Modding stows the part you replace. You need room to keep it. |
+| Automatically discard replaced parts | Live Modding stows the fitted part when you replace it or choose **NONE**. You need room to keep it. |
 | Prevent buying unlocked gear from traders | Buy freely issuable gear for the trader’s normal cash or barter price. |
 | Prevent buying unlocked gear on the flea market | Buy unlocked gear from any flea seller at the listed price. The **+** badge still marks missing unlocks. |
 | Prevent selling gear you can spawn to traders | Sell spawnable gear to traders who buy it, including Fence. |

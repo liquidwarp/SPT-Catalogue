@@ -131,6 +131,24 @@ public sealed class IntegrationTests : ServerFixture
     }
 
     [Test]
+    public async Task SpecialWeaponsCannotBeEarnedOrIssued()
+    {
+        var specials = Templates.Items.Values.Where(t => t.Properties?.WeapClass == "specialWeapon")
+            .Select(t => t.Id.ToString()).ToArray();
+        Assert.That(specials, Does.Contain("66d9f1abb16d9aacf5068468")); // Special Yellow, outside the handbook category.
+        foreach (var id in specials) Items.Add(NewItem(id, Inventory.Stash!.Value, "hideout"));
+
+        Items.Add(NewItem(Magazine, Inventory.Stash!.Value, "hideout"));
+        var catalogue = await ReadCatalogue();
+        Assert.That(catalogue.Templates, Is.EquivalentTo(new[] { Magazine }));
+
+        Assert.That(UnlockLedger.Read(Profile).Templates, Is.EquivalentTo(new[] { Magazine }));
+        foreach (var id in specials)
+            Assert.That((await Issue(1, (id, 1))).Warnings, Is.Not.Empty, id);
+        Assert.That(Gear.Eligible("6275303a9f372d6ea97f9ec7"), Is.True); // M32A1 grenade launcher.
+    }
+
+    [Test]
     public async Task DebugActionsRebuildOnlyTheCatalogueAndPreserveSpawnReceipts()
     {
         Award(Magazine);
@@ -142,6 +160,7 @@ public sealed class IntegrationTests : ServerFixture
         var all = await ReadCatalogue(before.Revision);
         Assert.That(all.Templates, Does.Contain(Optic));
         Assert.That(all.Templates, Does.Not.Contain(Ammo));
+        Assert.That(UnlockLedger.Read(Profile).Templates, Does.Not.Contain("620109578d82e67e7911abf2")); // SP-81
         Assert.That(Items.Any(i => i.Template == Magazine), Is.False);
         var box = NewItem("5c127c4486f7745625356c13", Inventory.Stash!.Value, "hideout");
         Items.AddRange([box, NewItem(Optic, box.Id, "main")]);

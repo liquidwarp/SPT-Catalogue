@@ -10,6 +10,7 @@ namespace Liquidwarp.Catalogue;
 internal static class GearCategories
 {
     internal const int MaxDepth = 64;
+    internal const string SpecialWeaponClass = "specialWeapon";
 
     internal static readonly HashSet<TemplateId> Families =
     [

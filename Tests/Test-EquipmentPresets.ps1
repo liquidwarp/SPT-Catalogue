@@ -255,19 +255,21 @@ public static class EquipCalls
     }
     $emptyMag = [Magazine]::new((New-ItemId), $magTpl)
     Add-ToGrid $stash.Grid $emptyMag
-    if (@($missingMods.Invoke($null, [object[]]@([Item[]]@($looseMag, $emptyMag), $magSlot, $stash, $false))).Count) {
-        throw 'Live Modding offered a duplicate of the empty stash magazine.'
+    $rows = @($missingMods.Invoke($null, [object[]]@([Item[]]@($looseMag, $emptyMag), $magSlot, $stash, $false)))
+    if ($rows.Count -ne 1 -or $rows[0] -ne $previewMag) {
+        throw 'An empty stash magazine hid the catalogue magazine in live Modding.'
     }
     $null = $stash.Grid.Remove($emptyMag, $false)
     $null = $magSlot.RemoveItemWithoutRestrictions()
     $magSlot.Add($emptyMag)
-    if (@($missingMods.Invoke($null, [object[]]@($offered, $magSlot, $stash, $false))).Count) {
-        throw 'Live Modding offered a duplicate of the empty fitted magazine.'
+    $rows = @($missingMods.Invoke($null, [object[]]@($offered, $magSlot, $stash, $false)))
+    if ($rows.Count -ne 1 -or $rows[0] -ne $previewMag) {
+        throw 'An empty fitted magazine hid the catalogue magazine in live Modding.'
     }
     $null = $stash.Grid.Remove($looseMag, $false)
     $null = $unlocked.Remove($previewMag.StringTemplateId)
     $null = $previews.Remove($previewMag.StringTemplateId)
-    Write-Output 'PASS  An empty catalogue magazine appears alongside loaded magazines and is covered by an empty fitted or stash copy.'
+    Write-Output 'PASS  Loaded and empty magazines in the slot and stash leave one catalogue magazine available.'
 
     function New-PackedRig($runs) {
         $rig = [Vest]::new((New-ItemId), $rigTpl)

@@ -59,7 +59,7 @@ public sealed record UnlockLedger
         return next == null ? this : WithTemplates(next);
     }
 
-    public UnlockLedger ReconcileWeaponParts(GearDefinitions definitions)
+    public UnlockLedger ReconcileWeapons(GearDefinitions definitions)
     {
         HashSet<string>? next = null;
         foreach (var id in Templates)

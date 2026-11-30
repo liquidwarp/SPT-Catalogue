@@ -1047,7 +1047,7 @@ public static class ModdingTransactionFixture
             $mountTemplate._id = [EFT.MongoID]'000000000000000000000023'
             $mountTemplate.Width = $mountTemplate.Height = $mountTemplate.StackMaxSize = $mountTemplate.StackObjectsCount = 1
             $mountTemplate.ConflictingItems = [string[]]@()
-            $mountTemplate.Slots = @([EFT.InventoryLogic.Slot]::new('mod_scope', $filters, $false, 'Merge'))
+            $mountTemplate.Slots = @([EFT.InventoryLogic.Slot]::new('mod_scope', $filters, $false, 'DontMerge'))
             $oldMount = [EFT.InventoryLogic.Mod]::new('000000000000000000000022', $mountTemplate)
             $oldMount.Slots[0].Add($oldSight)
             $slot.Add($oldMount)
@@ -1087,12 +1087,30 @@ public static class ModdingTransactionFixture
                 ([ModdingTransactionFixture]::Operations -join ',') -cne 'SwapResult,DiscardResult') {
                 throw 'A successful Modding swap must install the selected copy and discard the old tree.'
             }
+            $discardSwitch.Value = $false
             if (!$live.Select($null, $slot, [ref]$reason) -or $null -ne $slot.ContainedItem -or
                 [ModdingTransactionFixture]::NativeSelections -ne 1 -or [ModdingTransactionFixture]::Sounds -ne 2 -or
                 $fittedItem.CurrentAddress.Container -ne $stash.Grid -or [ModdingTransactionFixture]::Operations[-1] -ne 'MoveResult') {
-                throw 'Explicitly clearing a slot must return the fitted item to storage.'
+                throw 'Clearing a slot with automatic discard disabled must return the fitted item to storage.'
             }
-            Write-Output 'PASS  Live Modding discards the replaced tree after a successful swap and keeps explicitly removed parts.'
+            $discardSwitch.Value = $true
+            $slot.Add($oldMount)
+            $oldSight.PinLockState = 'Locked'
+            $beforeClear = [ModdingTransactionFixture]::Operations.Count
+            foreach ($action in 'SelectCheck', 'Select') {
+                if ($live.$action($null, $slot, [ref]$reason) -or $null -eq $reason -or $slot.ContainedItem -ne $oldMount) {
+                    throw 'Clearing a mount with a locked sight must fail and leave it fitted.'
+                }
+            }
+            $oldSight.PinLockState = 'Free'
+            if (!$live.SelectCheck($null, $slot, [ref]$reason) -or $slot.ContainedItem -ne $oldMount -or
+                [ModdingTransactionFixture]::Operations.Count -ne $beforeClear) { throw 'Hovering NONE changed the inventory.' }
+            if (!$live.Select($null, $slot, [ref]$reason) -or $null -ne $slot.ContainedItem -or
+                $null -ne $oldMount.CurrentAddress -or $oldMount.Slots[0].ContainedItem -ne $oldSight -or
+                [ModdingTransactionFixture]::Operations.Count -ne $beforeClear + 1 -or
+                [ModdingTransactionFixture]::Operations[-1] -ne 'DiscardResult' -or
+                [ModdingTransactionFixture]::Sounds -ne 3) { throw 'Selecting NONE must discard the mounted tree once.' }
+            Write-Output 'PASS  Selecting NONE respects locked contents and the live Modding discard setting.'
 
             # The assembler temporarily detaches a wanted optic while removing its old mount.
             $weaponTemplate = [EFT.InventoryLogic.WeaponTemplate]::new()
@@ -1182,6 +1200,7 @@ public static class ModdingTransactionFixture
                         if ($live.SelectCheck($pickerItem, $magSlot, [ref]$reason)) {
                             throw 'A preview swap accepted a loaded magazine with no stash space.'
                         }
+                        if ($live.Select($null, $magSlot, [ref]$reason)) { throw 'Clearing a loaded magazine needs storage.' }
                         if ($magSlot.ContainedItem -ne $mag -or $mag.Count -ne 1) { throw 'A failed placement disturbed the loaded magazine.' }
                     }
                     if (!$live.Select($fittedItem, $magSlot, [ref]$reason) -or $magSlot.ContainedItem -ne $fittedItem) {
@@ -1201,6 +1220,17 @@ public static class ModdingTransactionFixture
                         if ($mag.CurrentAddress.Container -ne $stash.Grid) { throw 'Disabling automatic discard lost an empty magazine.' }
                         $null = $stash.Grid.Remove($mag, $false)
                     }
+                    $magSlot.Add($mag)
+                    if (!$live.Select($null, $magSlot, [ref]$reason) -or $null -ne $magSlot.ContainedItem) {
+                        throw "Could not clear the magazine slot: $reason"
+                    }
+                    if ($loaded -or !$discardSwitch.Value) {
+                        if ($mag.CurrentAddress.Container -ne $stash.Grid -or
+                            ($loaded -and ($mag.Count -ne 1 -or $round.Parent.Container.ParentItem -ne $mag))) {
+                            throw 'Clearing the slot must stow the magazine with its rounds.'
+                        }
+                        $null = $stash.Grid.Remove($mag, $false)
+                    } elseif ($null -ne $mag.CurrentAddress) { throw 'Clearing the slot must discard the empty magazine.' }
                 }
             }
             $null = $stash.Grid.Remove($magWeapon, $false)
@@ -1241,10 +1271,14 @@ public static class ModdingTransactionFixture
         $equipmentRows = $previewRows.GetMethod('Equipment', $flags)
         foreach ($equipped in $bareMount, $otherMount) {
             $pickerSlot.Add($equipped)
-            $rows = @($equipmentRows.Invoke($null, [object[]]@([EFT.InventoryLogic.Item[]]@(), $pickerSlot)))
-            if ($equipped -eq $bareMount -and $rows.Count -ne 0) { throw 'The equipment picker offered a duplicate of the equipped mount.' }
-            if ($equipped -eq $otherMount -and ($rows.Count -ne 1 -or $rows[0] -ne $emptyMount)) {
-                throw 'The equipment picker hid the bare mount while the equipped mount had an optic.'
+            $noOffers = [EFT.InventoryLogic.Item[]]@()
+            foreach ($equipmentPicker in $false, $true) {
+                $rows = @(if ($equipmentPicker) { $equipmentRows.Invoke($null, [object[]]@($noOffers, $pickerSlot)) }
+                    else { $missingMods.Invoke($null, [object[]]@($noOffers, $pickerSlot, $stash, $false)) })
+                if ($equipped -eq $bareMount -and $rows.Count) { throw 'The fitted bare mount already covers the catalogue build.' }
+                if ($equipped -eq $otherMount -and ($rows.Count -ne 1 -or $rows[0] -ne $emptyMount)) {
+                    throw "The fitted optic hid the bare catalogue mount (equipment picker=$equipmentPicker)."
+                }
             }
             $null = $pickerSlot.RemoveItemWithoutRestrictions()
         }
@@ -1458,6 +1492,17 @@ public static class ModdingTransactionFixture
     Write-Output 'PASS  Currency conversion and purchase recheck the current offer only on the active non-Fence Buy tab.'
 
     $family = New-SaleTemplate '5448fe124bdc2da5018b4567' $null
+    $covers = $client.GetType("$namespace.GearSales").GetMethod('CoversTemplate', $flags)
+    foreach ($class in 'specialWeapon', 'grenadeLauncher') {
+        $launcher = [EFT.InventoryLogic.WeaponTemplate]::new()
+        $launcher._type = [EFT.InventoryLogic.NodeType]::Item
+        $launcher.Parent = New-SaleTemplate '5422acb9af1c889c16000029' $null
+        $launcher.Width = $launcher.Height = 1
+        $launcher.weapClass = $class
+        if ($covers.Invoke($null, @($launcher)) -ne ($class -eq 'grenadeLauncher')) {
+            throw "Unexpected client catalogue eligibility for $class."
+        }
+    }
     $partTemplate = New-SaleTemplate '000000000000000000000061' $family
     $part = [EFT.InventoryLogic.Item]::new('000000000000000000000062', $partTemplate)
     $questTemplate = New-SaleTemplate '000000000000000000000063' $family

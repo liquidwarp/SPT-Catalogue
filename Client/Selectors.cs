@@ -74,11 +74,11 @@ internal static class PreviewRows
     internal static IEnumerable<Item> MissingMods(IEnumerable<Item> offered, Slot slot, Stash stash, bool editBuild)
     {
         var shown = new HashSet<string>();
-        if (editBuild && slot.ContainedItem != null) shown.Add(slot.ContainedItem.StringTemplateId);
+        if (editBuild && slot.ContainedItem is Item fitted) shown.Add(fitted.StringTemplateId);
         foreach (var item in offered)
         {
             if (editBuild) shown.Add(item.StringTemplateId);
-            else RememberStashCopy(shown, item, stash);
+            else if (item is not Magazine) RememberStashCopy(shown, item, stash);
         }
         return Missing(slot, shown, equipment: false);
     }
@@ -96,7 +96,8 @@ internal static class PreviewRows
         {
             if (shown != null && shown.Contains(id)) continue;
             var item = Get(id);
-            if (item == null || !slot.CanAccept(item) || PresetItems.SameBuild(item, slot.ContainedItem)) continue;
+            if (item == null || !slot.CanAccept(item)) continue;
+            if ((equipment || item is not Magazine) && PresetItems.SameBuild(item, slot.ContainedItem)) continue;
             if (equipment && item is Weapon weapon)
             {
                 using var missing = weapon.MissingVitalParts.GetEnumerator();
@@ -291,9 +292,20 @@ internal static class ReplaceModdingPartPatch
             result = false;
             return false;
         }
-        if (previous == null || item == null || item == previous) return true;
+        if (previous == null || item == previous) return true;
 
         var controller = live.InventoryController;
+        var keep = !Settings.DiscardParts.Value || previous is Magazine { Count: > 0 };
+        if (item == null)
+        {
+            if (keep) return true;
+            var discard = ItemManipulator.Discard(previous, controller, simulate: true);
+            error = discard.Error;
+            result = discard.Succeeded;
+            if (!simulate && result) GearClient.Run(SubmitDiscard(controller, discard));
+            return false;
+        }
+
         if (ItemManipulator.HasLockedContent(previous, out var locked))
         {
             error = locked;
@@ -302,7 +314,6 @@ internal static class ReplaceModdingPartPatch
         }
 
         var inventory = controller.Inventory;
-        var keep = !Settings.DiscardParts.Value || previous is Magazine { Count: > 0 };
         var source = item.CurrentAddress as GridItemAddress;
         // A loaded magazine goes straight to the stash, including the cell freed by the incoming part.
         var destination = keep ? null : inventory.SortingTable?.Grid.FindLocationForItem(previous);
@@ -344,7 +355,11 @@ internal static class ReplaceModdingPartPatch
             if (stored.Failed) GearClient.Warn($"Could not move the loaded magazine to your stash: {stored.Error}");
             return;
         }
-        var discard = ItemManipulator.Discard(part, controller, simulate: true);
+        await SubmitDiscard(controller, ItemManipulator.Discard(part, controller, simulate: true));
+    }
+
+    private static async Task SubmitDiscard(InventoryController controller, OperationResult discard)
+    {
         var result = await controller.TryRunNetworkTransaction(discard);
         if (result.Failed) GearClient.Warn($"Could not discard the removed part: {result.Error}");
     }
@@ -364,8 +379,13 @@ internal static class InstallPatch
         if (__instance is not WeaponModdingManipulation live) return true;
         if (!PreviewRows.IsPreview(item))
         {
+            var previous = slot.ContainedItem;
             if (ReplaceModdingPartPatch.UseNativeSelection(live, item, slot, false, ref error, ref __result)) return true;
-            if (__result) DropdownManipulation.PlayInstallationSound(item);
+            if (__result)
+            {
+                if (item == null) DropdownManipulation.PlayUseSound(previous);
+                else DropdownManipulation.PlayInstallationSound(item);
+            }
             return false;
         }
         if (!GearClient.Ready)

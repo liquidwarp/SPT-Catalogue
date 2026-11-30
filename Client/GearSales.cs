@@ -17,6 +17,7 @@ internal static class GearSales
 
     private static StrongBox<bool> Classify(ItemTemplate template)
     {
+        if (template is WeaponTemplate { weapClass: GearCategories.SpecialWeaponClass }) return new(false);
         var included = false;
         if (template._type == NodeType.Item && !template.QuestItem && template.Width > 0 && template.Height > 0)
         {

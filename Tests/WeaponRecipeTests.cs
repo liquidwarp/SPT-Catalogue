@@ -229,7 +229,7 @@ public sealed class WeaponRecipeTests : ServerFixture
                 foreach (var child in children[parent.Id.ToString()])
                     if (Gear.Eligible(child.Template)) Walk(child, path + "/" + child.SlotId);
             }
-            Walk(root, "");
+            if (Gear.Eligible(root.Template)) Walk(root, "");
             var actual = new List<(string Path, MongoId Template)>();
             foreach (var part in Gear.Recipe(root.Template))
                 actual.Add((part.ParentIndex < 0 ? "" : actual[part.ParentIndex].Path + "/" + part.Slot, part.Template));

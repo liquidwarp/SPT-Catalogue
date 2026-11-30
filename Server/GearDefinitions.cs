@@ -35,7 +35,7 @@ public sealed class GearDefinitions(TemplateTable templates, GlobalTable globals
 
     private bool IsEligible(MongoId tpl) =>
         templates.Items.TryGetValue(tpl, out var item) && item?.Type == "Item" &&
-        item.Properties is { QuestItem: not true, Width: > 0, Height: > 0 } &&
+        item.Properties is { QuestItem: not true, Width: > 0, Height: > 0, WeapClass: not GearCategories.SpecialWeaponClass } &&
         MatchesFilter(tpl, GearCategories.Families) && !MatchesFilter(tpl, GearCategories.Exclusions);
 
     public RecipePart[] Recipe(MongoId id) => _recipes.GetOrAdd(id, static (tpl, self) => self.MakeStandaloneRecipe(tpl), this);

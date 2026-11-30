@@ -52,7 +52,7 @@ public sealed class GearService(ProfileHelper profiles, GearDefinitions gear, In
         if (restored)
         {
             // A receipt read can be the first access to an old profile after a server restart.
-            var updated = ledger.ReconcileWeaponParts(gear);
+            var updated = ledger.ReconcileWeapons(gear);
             StoreLedger(id, profile, ledger, updated, restored: true);
             return updated;
         }
@@ -114,7 +114,7 @@ public sealed class GearService(ProfileHelper profiles, GearDefinitions gear, In
             state = DiscoverOwned(id, profile, state);
             if (!knownRevision.HasValue)
             {
-                var updated = state.ReconcileWeaponParts(gear);
+                var updated = state.ReconcileWeapons(gear);
                 StoreLedger(id, profile, state, updated);
                 state = updated;
             }
