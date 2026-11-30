@@ -9,6 +9,7 @@
 
     <ItemGroup>
         <Compile Include="..\Shared\*.cs" />
+        <EmbeddedResource Include="Assets\Broom.png" LogicalName="Broom.png" />
         <Reference Include="Comfort"><HintPath>$(SPTPath)\EscapeFromTarkov_Data\Managed\Comfort.dll</HintPath></Reference>
         <Reference Include="Unity.TextMeshPro"><HintPath>$(SPTPath)\EscapeFromTarkov_Data\Managed\Unity.TextMeshPro.dll</HintPath></Reference>
         <Reference Include="0Harmony">
@@ -35,6 +36,7 @@
         <Reference Include="UnityEngine.CoreModule">
             <HintPath>$(SPTPath)\EscapeFromTarkov_Data\Managed\UnityEngine.CoreModule.dll</HintPath>
         </Reference>
+        <Reference Include="UnityEngine.ImageConversionModule"><HintPath>$(SPTPath)\EscapeFromTarkov_Data\Managed\UnityEngine.ImageConversionModule.dll</HintPath></Reference>
         <Reference Include="UnityEngine.UI">
             <HintPath>$(SPTPath)\EscapeFromTarkov_Data\Managed\UnityEngine.UI.dll</HintPath>
         </Reference>

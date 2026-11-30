@@ -1,7 +1,7 @@
 using System;
+using System.IO;
 using System.Threading.Tasks;
 using EFT.UI;
-using EFT.Utilities;
 using UnityEngine;
 using UnityEngine.UI;
 using Object = UnityEngine.Object;
@@ -13,6 +13,7 @@ internal sealed class StashDiscardButton
     private const string Title = "Discard unlocked gear";
     private const string Confirmation = "This will discard all gear that you have unlocked and can spawn again for free on the equipment, modding and preset views. Are you sure?";
     private static StashDiscardButton _current;
+    private static Sprite _broom;
     private static bool _sending;
     private readonly ToggleButton _button;
     private readonly InventoryScreen.InventoryScreenController _controller;
@@ -40,10 +41,21 @@ internal sealed class StashDiscardButton
         // Use the tab's normal face as a momentary button.
         _button.SetValueSilently(false);
         _button.enabled = false;
-        _button._image.sprite = ResourcesCache.Pop<Sprite>("modding screen icons/icon_trash");
+        if (_broom == null) _broom = LoadBroom();
+        _button._image.sprite = _broom;
+        _button._image.color = Color.white;
+        _button._image.preserveAspect = true;
         _button._image.raycastTarget = false;
         _button._labelOn.GetComponent<Button>().onClick.AddListener(Ask);
         _button.GetComponent<HoverTooltipArea>().SetMessageText(Title, true);
+    }
+
+    private static Sprite LoadBroom()
+    {
+        using var reader = new BinaryReader(typeof(StashDiscardButton).Assembly.GetManifestResourceStream("Broom.png"));
+        var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+        texture.LoadImage(reader.ReadBytes((int)reader.BaseStream.Length), markNonReadable: true);
+        return Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), new Vector2(0.5f, 0.5f));
     }
 
     private bool Current() => _current == this && _button != null && _button.transform.parent.gameObject.activeInHierarchy &&

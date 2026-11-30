@@ -82,6 +82,46 @@ public sealed class StashCleanupTests : ServerFixture
     }
 
     [Test]
+    public async Task DiscardsUnlockedStockPacaWithItsIssuedPanels()
+    {
+        const string paca = "5648a7494bdc2d9d488b4583";
+        Award(paca);
+        var preset = Globals.ItemPresets.Values.First(p => p.Encyclopedia == paca);
+        var armor = preset.Items!.Single(i => i.ParentId == null) with { ParentId = Inventory.Stash, SlotId = "hideout" };
+        var panels = preset.Items!.Where(i => i.ParentId == armor.Id.ToString()).ToArray();
+        Assert.That(panels, Has.Length.EqualTo(4));
+        Items.Add(armor);
+        Items.AddRange(panels);
+
+        var reply = await Send(Callbacks(new SpawnRouter(Service)), Request(1));
+        Assert.That(reply.ProfileChanges[Session].Items!.DeletedItems.Select(i => i.Id), Is.EqualTo(new[] { armor.Id }));
+        Assert.That(Items.Select(i => i.Id), Is.EqualTo(new[] { Inventory.Stash!.Value }));
+        Assert.That(UnlockLedger.Read(Profile).Discard.Skipped, Is.Zero);
+    }
+
+    [TestCase("locked")]
+    [TestCase("wrong slot")]
+    [TestCase("wrong insert")]
+    public async Task ProtectsArmorWithLockedOrNonMatchingPanels(string condition)
+    {
+        const string paca = "5648a7494bdc2d9d488b4583";
+        Award(paca);
+        var armor = Gear.Create(paca);
+        armor[0].ParentId = Inventory.Stash;
+        armor[0].SlotId = "hideout";
+        var front = armor.Single(i => i.SlotId == "Soft_armor_front");
+        if (condition == "locked") front.Upd!.PinLockState = PinLockState.Locked;
+        if (condition == "wrong slot") front.SlotId = "main";
+        if (condition == "wrong insert") front.Template = armor.Single(i => i.SlotId == "Soft_armor_back").Template;
+        Items.AddRange(armor);
+
+        var reply = await Send(Callbacks(new SpawnRouter(Service)), Request(1));
+        Assert.That(reply.Warnings, Is.Empty);
+        Assert.That(Items.Skip(1), Is.EquivalentTo(armor));
+        Assert.That(UnlockLedger.Read(Profile).Discard.Skipped, Is.EqualTo(1));
+    }
+
+    [Test]
     public async Task RetainedRigAndCustomStorageYieldTheirSafeGridContents()
     {
         // Give a non-gear template an inventory without inheriting a case class.

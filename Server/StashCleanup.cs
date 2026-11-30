@@ -30,7 +30,8 @@ internal static class StashCleanup
                 if (item.Upd?.PinLockState == PinLockState.Locked) return false;
                 foreach (var child in children[item.Id.ToString()])
                 {
-                    if (!Issuable(child) && !gear.IsChamberedAmmo(item, child)) return false;
+                    if (!Issuable(child) && !gear.IsChamberedAmmo(item, child) && !gear.IsIssuedIntegralInsert(item, child))
+                        return false;
                     pending.Push(child);
                 }
             }

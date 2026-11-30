@@ -50,6 +50,10 @@ public sealed class GearDefinitions(TemplateTable templates, GlobalTable globals
         MatchesFilter(child.Template, BaseClasses.AMMO) && templates.Items.TryGetValue(parent.Template, out var item) &&
         item.Properties?.Chambers?.Any(c => c?.Name == child.SlotId) == true;
 
+    internal bool IsIssuedIntegralInsert(Item parent, Item child) =>
+        MatchesFilter(child.Template, BaseClasses.BUILT_IN_INSERTS) &&
+        Recipe(parent.Template).Any(part => part.ParentIndex == 0 && part.Template == child.Template && part.Slot == child.SlotId);
+
     private RecipePart[] MakeStandaloneRecipe(MongoId id)
     {
         if (!Eligible(id) || (IsWeapon(id) && WeaponRecipes.NeedsPart(templates.Items[id], []))) return [];
