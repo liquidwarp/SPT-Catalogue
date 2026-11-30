@@ -299,6 +299,10 @@ if ($ClientAssembly) {
             if ($menuCalls) { throw "$($type.FullName) controls the attachment dropdown." }
         }
         $traderUi = $plugin.GetType("$namespace.TraderPurchases")
+        $offerHover = $traderUi.NestedTypes | Where-Object Name -ceq 'OfferTooltip'
+        if ($offerHover.Methods.Body.Instructions.Operand.Name -ccontains 'Show') {
+            throw 'Showing a second tooltip clears the Mod Source tab attached to the original.'
+        }
         if ($traderUi.Methods.Body.Instructions.Operand.FullName -ccontains 'System.Void EFT.Trading.Assortment::SelectItem(EFT.InventoryLogic.Item)') {
             throw 'Refreshing trader prices must preserve the native offer selection.'
         }
@@ -406,8 +410,30 @@ if ($ClientAssembly) {
             }
         }
         $traderHover = [EFT.UI.DragAndDrop.TradingItemView].GetMethod('ShowTooltip')
-        if ($traderHover -and [HarmonyLib.Harmony]::GetPatchInfo($traderHover).Owners -contains $harmony.Id) {
-            throw 'Trader hover should use the native tooltip.'
+        $hoverHooks = [HarmonyLib.Harmony]::GetPatchInfo($traderHover)
+        if ($hoverHooks.Postfixes.owner -notcontains $harmony.Id -or $hoverHooks.Prefixes.owner -contains $harmony.Id) {
+            throw 'Catalogue must let the trader build its tooltip and Mod Source tab before editing the hint.'
+        }
+        $sourcePlugin = Join-Path $installDir 'BepInEx/plugins/ModSource/ModSource.dll'
+        if (Test-Path -LiteralPath $sourcePlugin) {
+            $sourceAssembly = [Reflection.Assembly]::LoadFrom($sourcePlugin)
+            $sourceHooks = [HarmonyLib.Harmony]::new('catalogue.tests.modsource')
+            try {
+                foreach ($hook in 'TradingItemTooltipPatch', 'SimpleTooltipShowPatch') {
+                    $null = $sourceHooks.CreateClassProcessor($sourceAssembly.GetType("ModSource.$hook", $true)).Patch()
+                }
+                $calls = [HarmonyLib.PatchProcessor]::GetCurrentInstructions($traderHover).operand |
+                    Where-Object { $_ -is [Reflection.MethodInfo] }
+                $origin = [array]::IndexOf($calls.Name, 'ForOffer')
+                $show = [EFT.UI.SimpleTooltip].GetMethod('Show', [Reflection.BindingFlags]'DeclaredOnly, Public, Instance')
+                if ($origin -lt 0 -or $origin -ge [array]::IndexOf($calls.Name, 'Show') -or
+                    [HarmonyLib.Harmony]::GetPatchInfo($show).Postfixes.owner -notcontains $sourceHooks.Id) {
+                    throw 'Mod Source must identify the trader offer before the tooltip opens and its origin tab is drawn.'
+                }
+                Write-Output 'PASS  Mod Source and Catalogue preserve the trader offer lookup and the origin-tab display hook.'
+            } finally {
+                $sourceHooks.UnpatchSelf()
+            }
         }
         $tags = [HarmonyLib.Harmony]::GetPatchInfo([EFT.UI.EquipItemWindow].GetMethod('RefreshItemViews')).Postfixes | Where-Object owner -eq $harmony.Id
         if ($tags.priority -notcontains [HarmonyLib.Priority]::Last) {
@@ -506,9 +532,22 @@ public static class PurchaseFixture
     public static int FlushCalls;
     public static int FleaDialogs, FleaPayments;
     public static string LastWarning;
+    public static object HintedButton;
+    public static string HoverText;
+    public static bool DrawTooltip(string text)
+    {
+        HoverText = text;
+        return false;
+    }
     public static bool SkipDrawing() => false;
+    public static bool DrawBlockedHint(object __0)
+    {
+        HintedButton = __0;
+        return false;
+    }
     public static bool SetButtonInteractable(bool value, ref bool ____unavailable)
     {
+        HintedButton = null;
         ____unavailable = !value;
         return false;
     }
@@ -719,12 +758,16 @@ public sealed class TransferFrame : System.Threading.SynchronizationContext
             }
             $null = $harmony.Patch($buttonType.GetProperty('Interactable').SetMethod,
                 [HarmonyLib.HarmonyMethod]::new([PurchaseFixture].GetMethod('SetButtonInteractable')))
+            $drawHint = $client.GetType("$namespace.TraderPurchases").GetMethod('SetBlockedHint', $flags)
+            $stubHint = [HarmonyLib.HarmonyMethod]::new([PurchaseFixture].GetMethod('DrawBlockedHint'))
+            $null = $harmony.Patch($drawHint, $stubHint)
             $buttonType.GetMethod('SetHeaderText', [type[]]@([string], [int])).Invoke($button, @('PURCHASE', 16))
             $paintButton = $client.GetType("$namespace.FleaPurchases+Button", $true).GetMethod('UpdateButton', $flags)
             function Assert-FleaButton($offer, [bool]$allowed) {
                 $paintButton.Invoke($null, @($button, $offer.Item))
-                $expected = if ($allowed) { 'PURCHASE' } else { 'Unlckd' }
+                $expected = if ($allowed) { 'PURCHASE' } else { 'NLCKD' }
                 if ($buttonType.GetProperty('Interactable').GetValue($button) -ne $allowed -or
+                    [object]::ReferenceEquals($button, [PurchaseFixture]::HintedButton) -eq $allowed -or
                     $buttonType.GetProperty('HeaderText').GetValue($button) -cne $expected -or
                     $buttonType.GetField('_rawText').GetValue($button) -eq $allowed) {
                     throw "Flea row expected '$expected', interactable=$allowed at line $($MyInvocation.ScriptLineNumber)."
@@ -1226,6 +1269,16 @@ public static class ModdingTransactionFixture
         foreach ($patch in 'Exchange', 'Purchase') {
             $null = $harmony.CreateClassProcessor($client.GetType("$namespace.TraderPurchases+$patch")).Patch()
         }
+        $null = $harmony.Patch($drawHint, $stubHint)
+        $dealButton = [Runtime.CompilerServices.RuntimeHelpers]::GetUninitializedObject([EFT.UI.DefaultUIButton])
+        [EFT.UI.TraderDealScreen].GetField('_dealButton').SetValue($screen, $dealButton)
+        $dealHint = $client.GetType("$namespace.TraderPurchases+DealTooltip").GetMethod('Postfix', $flags)
+        $offerHint = $client.GetType("$namespace.TraderPurchases+OfferTooltip").GetMethod('Postfix', $flags)
+        $uiContext = [Runtime.CompilerServices.RuntimeHelpers]::GetUninitializedObject([EFT.UI.ItemUiContext])
+        $simpleTooltip = [Runtime.CompilerServices.RuntimeHelpers]::GetUninitializedObject([EFT.UI.SimpleTooltip])
+        [EFT.UI.ItemUiContext].GetField('_simpleTooltip').SetValue($uiContext, $simpleTooltip)
+        $setText = [EFT.UI.SimpleTooltip].GetMethod('SetText')
+        $null = $harmony.Patch($setText, [HarmonyLib.HarmonyMethod]::new([PurchaseFixture].GetMethod('DrawTooltip')))
         # Last-priority fixtures stand in for EFT spending or buying if the mod allows the call.
         $exchangeStub = [HarmonyLib.HarmonyMethod]::new([PurchaseFixture].GetMethod('Exchange'))
         $exchangeStub.priority = [HarmonyLib.Priority]::Last
@@ -1269,6 +1322,19 @@ public static class ModdingTransactionFixture
             $assort._selectedItem = $outputItem
             $viewItem.SetValue($stockView, $outputItem)
             Assert-DealGuards $assort $exchange (!$blocked)
+            # Even an otherwise disabled Deal should show the hint only for a catalogue restriction.
+            [EFT.UI.InteractableElement].GetField('_unavailable').SetValue($dealButton, $true)
+            [PurchaseFixture]::HintedButton = $null
+            $dealHint.Invoke($null, @($screen))
+            if ([object]::ReferenceEquals($dealButton, [PurchaseFixture]::HintedButton) -ne $blocked) {
+                throw "Wrong Deal tooltip for $($outputItem.Id)."
+            }
+            [PurchaseFixture]::HoverText = $null
+            $offerHint.Invoke($null, @($stockView, $assort, $uiContext, $true, $true))
+            $expectedHint = if ($blocked) { "Already unlocked`nSpawn it from equipment or modding screens" } else { '' }
+            if ([string][PurchaseFixture]::HoverText -cne $expectedHint) {
+                throw "Wrong trader offer tooltip for $($outputItem.Id)."
+            }
             if ($marked.Invoke($null, @($stockView, $assort)) -ne $blocked -or
                 ![object]::ReferenceEquals($assort.SelectedItem, $outputItem) -or (& $canDeal) -eq $blocked) {
                 throw "Expected the selected offer $($outputItem.Id) to stay selected, with Deal blocked = $blocked, for payment $paymentTemplate."

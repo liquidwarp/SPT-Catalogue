@@ -1,6 +1,6 @@
 # Harmony patch inventory
 
-Catalogue patches 41 runtime targets, 38 in the EFT client and 3 in the SPT server. Each row names the patch class, original method, hook and feature. A target with multiple hooks counts once. [Client registration](../Client/Plugin.cs) · [Server registration](../Server/Lifecycle.cs)
+Catalogue patches 43 runtime targets, 40 in the EFT client and 3 in the SPT server. Each row names the patch class, original method, hook and feature. A target with multiple hooks counts once. [Client registration](../Client/Plugin.cs) · [Server registration](../Server/Lifecycle.cs)
 
 ## Server ownership scans
 
@@ -33,7 +33,7 @@ The picker displays a catalogue entry as a preview. Selecting it requests a real
 | --- | --- | --- | --- |
 | `StashPatch` | `InventoryScreen.Show(InventoryScreenController)` | Postfix | Refreshes the catalogue on entry. Places the **Discard unlocked gear** trash-can tab directly below Lock in the accessible out-of-raid PMC stash and updates its visibility when the F12 setting changes. [Stash hook](../Client/Selectors.cs) · [Discard tab](../Client/StashDiscardButton.cs) |
 | `EquipRowsPatch` | `EquipItemWindow.GetAvailableItems` | Postfix | Refreshes the catalogue when opening the picker. Appends compatible unlocked previews after all owned choices, including matching stash copies. A matching item already equipped in the selected slot hides its preview. Weapons use their standard build, and an equipped round may occupy an empty preview chamber. [Row filter](../Client/Selectors.cs) · [Matcher](../Client/PresetItems.cs) |
-| `EquipPreviewTagPatch` | `EquipItemWindow.RefreshItemViews` | Postfix | Shows **Unlckd** in the existing tag panel on catalogue previews and hides the empty-list message when previews are available. [Source](../Client/Selectors.cs) |
+| `EquipPreviewTagPatch` | `EquipItemWindow.RefreshItemViews` | Postfix | Shows **NLCKD** in the existing tag panel on catalogue previews and hides the empty-list message when previews are available. [Source](../Client/Selectors.cs) |
 | `TextOnlyPickerRowPatch` | `TextOnlySelectableSlotItemView.NewTextOnlySelectableSlotItemView` | Prefix + finalizer | Supplies an inactive image while EFT binds a text row that lacks artwork. Clears the placeholder when binding exits. [Source](../Client/TextOnlyPickerRowPatch.cs) |
 | `EquipAvailabilityPatch` | `EquipItemWindow` implementation of `SelectableItemContext.ISelectionContext.IsActive` | Prefix | Enables preview selection when the catalogue is ready and shows **Spawn to stash and equip** on hover. |
 | `EquipSelectionPatch` | `EquipItemWindow.ItemSelectedHandler` | Prefix | Requests one copy, then passes it to EFT’s equip action if the window, slot, and previous item still match. An issued copy stays in the stash if equip fails. |
@@ -68,12 +68,14 @@ With buy protection enabled, the price label, Deal validation, currency exchange
 | Patch | Target | Hook | Feature |
 | --- | --- | --- | --- |
 | `TraderPurchases` | `TraderDealScreen.Show` | Prefix + postfix | Establishes which open shop the sale checks apply to, including Fence. Watches catalogue changes and refreshes sell quotes. With buy protection on, repaints non-Fence offers and updates Deal for the selected item. |
-| `TraderPurchases.Price` | `TradingItemView.SetPrice` | Postfix | Replaces the cash price or barter requirement on a freely issuable offer with **Unlckd**. |
+| `TraderPurchases.Price` | `TradingItemView.SetPrice` | Postfix | Replaces the cash price or barter requirement on a freely issuable offer with **NLCKD**. [Source](../Client/TraderPurchases.cs) |
+| `TraderPurchases.OfferTooltip` | `TradingItemView.ShowTooltip` | Postfix | Writes the spawn hint into the open tooltip for blocked stock and clears the price. Preserves the Mod Source origin tab. [Source](../Client/TraderPurchases.cs) |
+| `TraderPurchases.DealTooltip` | `TraderDealScreen.UpdateDealButton` | Postfix | Applies the same hover hint to disabled Deal for a blocked selection. [Source](../Client/TraderPurchases.cs) |
 | `TraderPurchases.Validate` | `TraderDealScreen.IsValidDeal` | Prefix | Disables Deal and automatic exchange while the relevant catalogue read is pending, the selection is empty, or the selected offer is unlocked. |
 | `TraderPurchases.Exchange` | `AutoExchange.ExchangeCurrency` | Prefix | Refuses conversion on the active non-Fence Buy tab if the catalogue read is pending or the selected offer is empty or unlocked. |
 | `TraderPurchases.Purchase` | `Assortment.Purchase` | Prefix | Rechecks the active Buy assortment immediately before submitting a purchase. [Source](../Client/TraderPurchases.cs) |
 | `FleaPurchases` | `RagfairScreen.Show` | Postfix | Refreshes the catalogue on entry, binds the screen’s currency converter, and repaints visible offers on catalogue or F12 changes. [Flea purchase patches](../Client/FleaPurchases.cs) |
-| `FleaPurchases.Button` | `OfferView.AvailableOfferStatus` | Postfix | Marks an otherwise available purchase button **Unlckd** for a fully unlocked offer. Restores the native caption and control on reuse. |
+| `FleaPurchases.Button` | `OfferView.AvailableOfferStatus` | Postfix | Marks an otherwise available purchase button **NLCKD** for a fully unlocked offer. Shows the spawn hint on the disabled button. Restores the native caption, control and hover behavior on reuse. [Source](../Client/FleaPurchases.cs) |
 | `FleaPurchases.OpenPurchase` | `RagfairScreen.OfferPurchaseHandler` | Prefix | Checks every selected offer before opening EFT’s cash or barter dialog. |
 | `FleaPurchases.Exchange` | `AutoExchange.ExchangeCurrency` | Prefix | Rechecks the goods in the flea cash dialog immediately before its converter spends roubles. |
 | `FleaPurchases.Purchase` | `RagfairScreen.PerformPurchase` | Prefix | Rechecks the final offers before the screen submits payment for either kind of deal. |
@@ -99,6 +101,8 @@ Trader sales and flea listings each have a default-on switch. Each enabled switc
 | `SkipInsuranceScreenPatch` | `InsuranceScreenController.ShowScreen(EScreenState)` (inherited) | Prefix | Advances past the insurance screen when the switch is on. Other controllers proceed normally. [Source](../Client/Insurance.cs) |
 
 ## Test-only hooks
+
+- The trader fixture intercepts `SimpleTooltip.SetText` to capture the two-line hint. With Mod Source installed it also registers the trader tooltip transpiler and display postfix from Mod Source to check compatibility. [Contract tests](../Tests/Test-Contracts.ps1)
 
 - `ItemController.TryRunNetworkTransaction` executes transactions against an in-memory inventory for the live Modding replacement checks. [Contract tests](../Tests/Test-Contracts.ps1)
 - Prefixes on `WeaponModdingManipulation.Select`, `DropdownManipulation.PlayUseSound` and `PlayInstallationSound` count native selections and sound requests. The audio prefixes skip playback in the fixture. [Contract tests](../Tests/Test-Contracts.ps1)

@@ -75,6 +75,7 @@ internal static class FleaPurchases
                 Marked.Add(button, new Caption(button));
                 button.SetRawText(GearClient.UnlockedLabel, button.HeaderSize);
                 button.Interactable = false;
+                TraderPurchases.SetBlockedHint(button);
             }
         }
     }

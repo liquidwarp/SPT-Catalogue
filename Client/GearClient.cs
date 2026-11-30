@@ -22,7 +22,7 @@ internal static class GearClient
         [JsonProperty("data")] public CatalogueResponse Data { get; set; }
     }
 
-    internal const string UnlockedLabel = "Unlckd";
+    internal const string UnlockedLabel = "NLCKD";
     internal static readonly HashSet<string> Unlocked = new HashSet<string>();
     internal static Dictionary<string, WeaponBuildPart[]> WeaponBuilds { get; private set; } = new();
     internal static InventoryController Inventory { get; private set; }

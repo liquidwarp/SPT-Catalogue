@@ -12,6 +12,7 @@ namespace Liquidwarp.Catalogue.Client;
 [HarmonyPatch(typeof(TraderDealScreen), nameof(TraderDealScreen.Show))]
 internal sealed class TraderPurchases
 {
+    internal const string BlockedHint = "Already unlocked\nSpawn it from equipment or modding screens";
     private const string FenceId = "579dc571d53a0658a154fbec";
     private static TraderPurchases _current;
     private static readonly AccessTools.FieldRef<TraderDealScreen, Trader> ScreenTrader =
@@ -130,6 +131,45 @@ internal sealed class TraderPurchases
             __instance._schemeIcon.gameObject.SetActive(false);
             __instance._price.text = GearClient.UnlockedLabel;
             __instance._price.gameObject.SetActive(true);
+        }
+    }
+
+    [HarmonyPatch(typeof(TradingItemView), nameof(TradingItemView.ShowTooltip))]
+    private static class OfferTooltip
+    {
+        private static void Postfix(TradingItemView __instance, Assortment ____traderAssortment, ItemUiContext ___ItemUiContext,
+            bool ___ModSlotView, bool __runOriginal)
+        {
+            if (!__runOriginal || !Marked(__instance, ____traderAssortment)) return;
+            // Mod Source attaches its origin tab during Show. Edit the tooltip EFT already opened.
+            if (___ModSlotView)
+            {
+                ___ItemUiContext.Tooltip.SetText(BlockedHint);
+                return;
+            }
+            var tooltip = ___ItemUiContext.PriceTooltip;
+            tooltip.SetText(BlockedHint);
+            tooltip._currencyIcon.gameObject.SetActive(false);
+            tooltip._price.text = string.Empty;
+        }
+    }
+
+    // EFT restores the button's own tooltip whenever it assigns Interactable.
+    internal static void SetBlockedHint(DefaultUIButton button)
+    {
+        var area = button.TooltipArea;
+        area.SetMessageText(BlockedHint, rawText: true);
+        area.enabled = true;
+    }
+
+    [HarmonyPatch(typeof(TraderDealScreen), nameof(TraderDealScreen.UpdateDealButton))]
+    private static class DealTooltip
+    {
+        private static void Postfix(TraderDealScreen __instance)
+        {
+            if (BuyTab is { } shop && ReferenceEquals(__instance, shop._screen) && !__instance._dealButton.Interactable &&
+                GearClient.IsOfferUnlocked(shop.Trader.CurrentAssortment?.SelectedItem))
+                SetBlockedHint(__instance._dealButton);
         }
     }
 
