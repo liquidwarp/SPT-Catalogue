@@ -133,9 +133,9 @@ For these comparisons, treat an empty chamber in the catalogue preview or saved 
 
 ## Inventory tabs for gear still to unlock
 
-A small gold **U** tab midway down an inventory tile’s left edge means an eligible item or one of its eligible fitted attachments is missing from the PMC’s spawnable catalogue. This applies to loot in PMC and Scav raids regardless of Found in Raid status. The equipment picker and protected trader offers use **Unlckd** for gear the PMC can obtain for free. An **Unlckd** row in live Modding creates and fits a copy. [Unlock rules](#what-earns-an-unlock)
+A small gold **+** tab midway down an inventory tile’s left edge means an eligible item or one of its eligible fitted attachments is missing from the PMC’s spawnable catalogue. This applies to loot in PMC and Scav raids regardless of Found in Raid status. The equipment picker and protected trader offers use **Unlckd** for gear the PMC can obtain for free. An **Unlckd** row in live Modding creates and fits a copy. [Unlock rules](#what-earns-an-unlock)
 
-| Item on the tile | Show U? |
+| Item on the tile | Show **+**? |
 | --- | --- |
 | Eligible loose item or bare receiver | Yes until the template appears in the PMC’s spawnable catalogue. |
 | Unlocked rifle with an unlocked mount and a fitted optic the PMC has yet to unlock | Yes. Removing the optic clears the rifle’s badge if every other fitted part is earned. A fitted magazine counts, including when empty. |
@@ -145,7 +145,7 @@ A small gold **U** tab midway down an inventory tile’s left edge means an elig
 
 ### Placement and hover
 
-Center the tab vertically on the left edge of the tile’s info panel, two UI units inside the tile. Use gold **U** lettering on a compact dark backing, about the size of EFT’s Found in Raid checkmark. Keep the lettering upright when the item rotates. This leaves the corners available for names, hotkeys, wishlist and Found in Raid indicators, and the perimeter for EFT’s insurance, wishlist and trader selection borders.
+Center the tab vertically on the left edge of the tile’s info panel, two UI units inside the tile. Use a gold plus sign on a compact dark backing, about the size of EFT’s Found in Raid checkmark. Keep the symbol upright when the item rotates. This leaves the corners available for names, hotkeys, wishlist and Found in Raid indicators, and the perimeter for EFT’s insurance, wishlist and trader selection borders.
 
 The equipment-slot prefab includes a weapon mastery bar (`slot_layout`, `MasteringContainer/MasteringSlider`). If the visible bar overlaps the tab, place the tab two UI units to the right of the bar at the same height. Use the bar’s bounds after layout and restore the usual inset when it clears. Reserve the same space for the tab’s hover target as for its backing.
 
@@ -154,9 +154,9 @@ Hovering the tab shows **Unlocked** if the item is in the catalogue, or **Not ye
 ### Implementation
 
 - Test the displayed instance, starting at its own template and recursively following occupied attachment slots. Tab visibility can stop at the first missing eligible template. Hover counts every missing eligible fitted part, including those nested under a parent the PMC has yet to unlock. Skip packed contents, ammunition and integral inserts. [Slot traversal](../Client/GearClient.cs) · [Client eligibility](../Client/GearSales.cs) · [Gear categories](../Shared/GearCategories.cs)
-- The tab waits for the first catalogue snapshot, including a valid empty one. The server lists only issuable unlocks in `Templates`, so an earned receiver with no usable build still shows **U**. The client uses `Examined` for handbook synchronization. [Response filter](../Server/GearService.cs) · [Client cache](../Client/GearClient.cs)
+- The tab waits for the first catalogue snapshot, including a valid empty one. The server lists only issuable unlocks in `Templates`, so an earned receiver with no usable build still shows **+**. The client uses `Examined` for handbook synchronization. [Response filter](../Server/GearService.cs) · [Client cache](../Client/GearClient.cs)
 - `GridItemView.UpdateInfo` binds the indicator to the native info panel. EFT calls it from `CheckSlot` after fitted parts change. Visible panels refresh on catalogue changes and drop their subscription when pooled or hidden. The main menu preloads the PMC snapshot for raids. Outside raids, opening inventory and receiving gear can refresh it. Tile draws and hovers use only cached data. [Unlock tab and preload](../Client/ItemUnlockTab.cs) · [Inventory refresh](../Client/Selectors.cs)
-- The client subscribes to successful inventory additions when the main menu supplies the PMC’s controller. Opening the mail transfer screen refreshes the catalogue so a server-side grant can be visible before the first claim. Individual mail claims and **Receive All** raise the add event before EFT queues the transfer. The listener defers the read, flushes queued mail moves, then requests the catalogue so stationary tiles can clear **U** while the transfer screen is open. [Menu binding](../Client/ItemUnlockTab.cs) · [Catalogue refresh](../Client/GearClient.cs)
+- The client subscribes to successful inventory additions when the main menu supplies the PMC’s controller. Opening the mail transfer screen refreshes the catalogue so a server-side grant can be visible before the first claim. Individual mail claims and **Receive All** raise the add event before EFT queues the transfer. The listener defers the read, flushes queued mail moves, then requests the catalogue so stationary tiles can clear **+** while the transfer screen is open. [Menu binding](../Client/ItemUnlockTab.cs) · [Catalogue refresh](../Client/GearClient.cs)
 - Trader and flea purchases deliver item trees through EFT’s profile update handler. The same inventory subscription groups eligible additions from a delivery into one read after any earlier read finishes. It holds the open trader’s next Deal as soon as the items arrive, before EFT completes the purchase callback. A fresh catalogue updates all visible offers for that model, including other sellers’ copies. [Catalogue refresh](../Client/GearClient.cs) · [Visible tabs](../Client/ItemUnlockTab.cs)
 
 ### Acceptance checks
@@ -165,7 +165,7 @@ Hovering the tab shows **Unlocked** if the item is in the catalogue, or **Not ye
 - Open mail after a server-side grant and verify its catalogue change is visible before claiming. Claim one marked attachment by mail and leave a different unearned model in the message. Keep the transfer screen open and the stash item stationary. Its tab should clear while the unclaimed model stays marked. Use **Receive All** for the rest and repeat with a nearly full stash so only some transfers succeed.
 - Buy one marked attachment from a flea offer with stock remaining. Keep the results open and check that its tab and the tabs on identical offers clear. A rifle fitted with that attachment and another part the PMC has yet to unlock should stay marked. Repeat with a rejected purchase and verify its tab stays visible.
 - The stock UI run checks that a claimed mail item's badge clears while the transfer stays open. A flea refresh change warrants the same observation on surviving offers. The client fixtures exercise delayed catalogue reads. An unknown catalogue must never mark the whole inventory. A human tester runs UI-14 for the cached PMC catalogue and fitted-versus-packed raid loot. [Test plan](TESTING.md) · [Client contracts](../Tests/Test-Contracts.ps1)
-- Check a 1×1 attachment with its mod-type and Found in Raid icons. Turn off **Disable insurance**, toggle wishlist and insurance on the item and verify the gold **U** tab stays at mid-left while each native indicator remains legible. Rotate a rifle, then compare its stash tile with its equipment slot while the mastery bar is visible. The tab should stay upright and move inward only where the bar overlaps. Check a selected trader offer and an out-of-stock offer at supported UI scales.
+- Check a 1×1 attachment with its mod-type and Found in Raid icons. Turn off **Disable insurance**, toggle wishlist and insurance on the item and verify the gold **+** tab stays at mid-left while each native indicator remains legible. Rotate a rifle, then compare its stash tile with its equipment slot while the mastery bar is visible. The tab should stay upright and move inward only where the bar overlaps. Check a selected trader offer and an out-of-stock offer at supported UI scales.
 - Hover the tab, move to the item art, then hover the Found in Raid checkmark. Verify each shows its own tooltip, including the exact unlock message on the tab. Drag and right-click from the tab and check that both act on the item.
 - Inspect items before and after unlocking them with localized EFT descriptions. **Optional if Item Valuation is installed.** Its addition to the description remains visible. [Contract tests](../Tests/Test-Contracts.ps1) · [Patch inventory](PATCHES.md)
 
@@ -191,7 +191,7 @@ Each newly earned template that requires examination gets an unread entry in the
 
 | Where | Player interaction |
 | --- | --- |
-| Inventory and loot tiles | A gold **U** tab marks an eligible missing unlock on the item or its fitted parts. [Visibility and examples](#inventory-tabs-for-gear-still-to-unlock) |
+| Inventory and loot tiles | A gold **+** tab marks an eligible missing unlock on the item or its fitted parts. [Visibility and examples](#inventory-tabs-for-gear-still-to-unlock) |
 | Equipment slot | Keep the existing choices for owned items. Show an **Unlckd** row for a compatible catalogue build unless the item in that slot or an offered stash copy matches. Selecting the row creates and equips the item. Weapons use their standard build. |
 | Modding | Choose an owned part or select an **Unlckd** row to create and fit a free copy. Replacing a loaded magazine returns it to the main stash with its rounds. Other replaced parts are discarded with their contents. Removing the part on its own returns it to storage. A blocked row shows EFT’s conflict on hover. Clicking it creates nothing. |
 | Edit Build | Editing, previewing, and saving a weapon preset only change the plan. Assemble requires a physical weapon body. With a body selected, it reuses available parts, requests missing unlocked parts, and offers to buy the remaining locked shortages. EFT fits the build and stows unused parts. |
@@ -235,7 +235,7 @@ On click, the client rechecks the fitted model and requests the batch through th
 
 ## Trader purchase controls
 
-On the **Buy** tab of any trader other than Fence, including modded traders, check the actual item the trader delivers for each cash or barter offer. Show **Unlckd** and disable **Deal** only when the root is in the PMC’s spawnable catalogue and every eligible fitted part is individually unlocked. Use the same occupied slots and eligibility rules as the **U** tab. A nested optic or removable plate can keep an offer purchasable. Packed cargo, ammunition, integral inserts and barter payment do not affect this check. The player can select and inspect any offer. Fence uses EFT’s prices and purchase controls.
+On the **Buy** tab of any trader other than Fence, including modded traders, check the actual item the trader delivers for each cash or barter offer. Show **Unlckd** and disable **Deal** only when the root is in the PMC’s spawnable catalogue and every eligible fitted part is individually unlocked. Use the same occupied slots and eligibility rules as the **+** tab. A nested optic or removable plate can keep an offer purchasable. Packed cargo, ammunition, integral inserts and barter payment do not affect this check. The player can select and inspect any offer. Fence uses EFT’s prices and purchase controls.
 
 If the optic is the only missing unlock on a scoped rifle, the player pays the full listed price or barter cost for the build. Buying it credits the delivered receiver, its eligible fitted parts, and the eligible parts of its standard build. A separate offer for just that receiver also shows **Unlckd** if the PMC can spawn the weapon’s standard build. When the chosen build is a functional bare weapon, the grant delivers the bare receiver. An earned receiver classed as an attachment can be issued as a loose part and gets the same label.
 
@@ -268,7 +268,7 @@ EFT handles approval, repeated clicks, and completion. A refused conversion ends
 
 ## Flea purchase controls
 
-**Prevent buying unlocked gear on the flea market** is on by default under **F12 → Trading**. The flea switch covers every offer bought through the flea, including offers from SPT’s simulated sellers and offers listed by traders. A Fence listing also uses the flea switch if one is available. Buying directly from a trader uses the existing trader switch and its Fence exception. With the flea switch off, EFT handles flea purchases normally and the **U** badge still shows available unlocks. [Existing settings](../Client/Settings.cs)
+**Prevent buying unlocked gear on the flea market** is on by default under **F12 → Trading**. The flea switch covers every offer bought through the flea, including offers from SPT’s simulated sellers and offers listed by traders. A Fence listing also uses the flea switch if one is available. Buying directly from a trader uses the existing trader switch and its Fence exception. With the flea switch off, EFT handles flea purchases normally and the **+** badge still shows available unlocks. [Existing settings](../Client/Settings.cs)
 
 Use the trader’s purchase rule on the actual item offered. Block a paid purchase only when the active PMC can already spawn the base item and has unlocked every eligible part fitted to that copy, including nested attachments. Both cash and barter deals use this rule. Packed cargo, loaded rounds and items given as payment do not affect it. Both screens use the same offer check. [Flea purchase guards](../Client/FleaPurchases.cs) · [Trader purchase guards](../Client/TraderPurchases.cs) · [Fitted-part traversal](../Client/GearClient.cs)
 
@@ -278,7 +278,7 @@ Use the trader’s purchase rule on the actual item offered. Block a paid purcha
 | A spawnable rifle with a still-locked optic on an unlocked mount | Allow the whole rifle at the listed price. |
 | The same rifle with an already-unlocked optic | Block purchase and show **Unlckd**. |
 | A spawnable rig with a still-locked magazine packed inside | Block purchase. A still-locked plate fitted to the rig would allow it. |
-| Loose ammo or a medkit, including a barter paid with unlocked gear | Allow under EFT’s usual rules. These items can lack a **U** badge and still be purchasable. |
+| Loose ammo or a medkit, including a barter paid with unlocked gear | Allow under EFT’s usual rules. These items can lack a **+** badge and still be purchasable. |
 
 Keep restricted offers visible and inspectable, with their price or barter requirements visible. Disable the purchase control and show **Unlckd** as the reason. Preserve EFT’s existing availability checks for permitted offers. Refresh visible rows on catalogue changes and clear any old restriction when EFT reuses a row for another offer.
 

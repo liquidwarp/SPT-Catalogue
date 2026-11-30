@@ -486,7 +486,7 @@ public static class CatalogueHttpFixture
             $menu.InventoryController = $menuController
             $null = $gear.GetProperty('CurrentRead', $flags).GetValue($null).GetAwaiter().GetResult()
             $parts = $gear.GetProperty('WeaponBuilds', $flags).GetValue($null)[$weapon]
-            if (!$needsUnlock.Invoke($null, @($noRecipe))) { throw 'An eligible receiver absent from the spawnable catalogue must show U, even if examined.' }
+            if (!$needsUnlock.Invoke($null, @($noRecipe))) { throw 'An eligible receiver absent from the spawnable catalogue must show +, even if examined.' }
             if (![object]::ReferenceEquals($gear.GetProperty('Inventory', $flags).GetValue($null), $menuController) -or
                 !$unlocks.SetEquals([string[]]@($weapon, $optic)) -or $parts.Count -ne 2 -or $parts[1].TemplateId -ne $optic) {
                 throw 'Both menu reads must leave the current inventory with its earned templates and weapon recipe.'
@@ -590,7 +590,7 @@ public sealed class TransferFrame : System.Threading.SynchronizationContext
         }
         $earlierRead.SetResult($true)
         $null = $afterBuy.GetAwaiter().GetResult()
-        if ($needsUnlock.Invoke($null, @($purchase))) { throw 'The newly spawnable purchase still showed U.' }
+        if ($needsUnlock.Invoke($null, @($purchase))) { throw 'The newly spawnable purchase still showed +.' }
         if ($requests.Count -ne 3 -or ($requests[2][1] | ConvertFrom-Json).knownRevision -ne 2 -or !$unlocks.Contains($purchase.StringTemplateId)) {
             throw 'The first purchase did not refresh the catalogue after the earlier read.'
         }
@@ -690,7 +690,7 @@ public sealed class TransferFrame : System.Threading.SynchronizationContext
             $queue.SetResult([Comfort.Common.SuccessfulResult]::New)
             $frame.Advance()
             if ($requests.Count -ne $beforeClaim + 1 -or $needsUnlock.Invoke($null, @($mailed)) -or
-                !$needsUnlock.Invoke($null, @($noRecipe))) { throw 'The mail claim did not refresh U in place from one confirmed catalogue read.' }
+                !$needsUnlock.Invoke($null, @($noRecipe))) { throw 'The mail claim did not refresh + in place from one confirmed catalogue read.' }
             $fleaItem = [EFT.InventoryLogic.Item]::new('000000000000000000000062',
                 (New-SaleTemplate '000000000000000000000061' $magazine.Parent))
             $otherOfferItem = [EFT.InventoryLogic.Item]::new('000000000000000000000063', $fleaItem.Template)
@@ -759,7 +759,7 @@ public sealed class TransferFrame : System.Threading.SynchronizationContext
                 }
             }
             $beforeFlea = $requests.Count
-            if (!$needsUnlock.Invoke($null, @($otherOfferItem))) { throw 'The other flea offer should start marked U.' }
+            if (!$needsUnlock.Invoke($null, @($otherOfferItem))) { throw 'The other flea offer should start marked +.' }
             Assert-FleaBuy $simulated $true
             Assert-FleaButton $simulated $true
             $full.revision++
@@ -771,7 +771,7 @@ public sealed class TransferFrame : System.Threading.SynchronizationContext
             Assert-FleaBuy $traderOffer $false # Repeat while the delivery read is pending.
             $frame.Advance()
             if ([PurchaseFixture]::FlushCalls -ne 1 -or $requests.Count -ne $beforeFlea + 1 -or $needsUnlock.Invoke($null, @($otherOfferItem)) -or
-                !$needsUnlock.Invoke($null, @($noRecipe))) { throw 'Flea delivery must clear U after one read without flushing the queue.' }
+                !$needsUnlock.Invoke($null, @($noRecipe))) { throw 'Flea delivery must clear + after one read without flushing the queue.' }
             Assert-FleaBuy $simulated $false
             Assert-FleaButton $simulated $false
             Assert-FleaButton $traderOffer $false
@@ -827,7 +827,7 @@ public sealed class TransferFrame : System.Threading.SynchronizationContext
             [Threading.SynchronizationContext]::SetSynchronizationContext($beforeFrame)
             $harmony.Unpatch($flush, $flushStub.method)
         }
-        Write-Output 'PASS  Confirmed mail moves clear U after the queue flush and controller changes discard stale events.'
+        Write-Output 'PASS  Confirmed mail moves clear + after the queue flush and controller changes discard stale events.'
         Write-Output 'PASS  Flea purchase dialogs and payment block repeat simulated and trader offers, including mixed carts, after delivery. The flea switch controls both independently.'
 
         $backend._session = $null
@@ -1441,7 +1441,7 @@ public static class ModdingTransactionFixture
     $nested = [EFT.InventoryLogic.CompoundItem]::new('000000000000000000000071', $rigTemplate)
     try {
         $revision.SetValue($null, -1)
-        if ($needsUnlock.Invoke($null, @($part))) { throw 'An unknown catalogue showed U.' }
+        if ($needsUnlock.Invoke($null, @($part))) { throw 'An unknown catalogue showed +.' }
         $revision.SetValue($null, 0)
         if (!$needsUnlock.Invoke($null, @($rig)) -or !$needsUnlock.Invoke($null, @($part)) -or
             $needsUnlock.Invoke($null, @($round)) -or $needsUnlock.Invoke($null, @($questPart))) {
@@ -1477,7 +1477,7 @@ public static class ModdingTransactionFixture
         $revision.SetValue($null, $originalRevision)
         [Comfort.Common.Singleton[EFT.AbstractGame]]::Instance = $null
     }
-    Write-Output 'PASS  U uses the cached PMC catalogue in raid, counts fitted parts recursively, and ignores packed contents.'
+    Write-Output 'PASS  + uses the cached PMC catalogue in raid, counts fitted parts recursively, and ignores packed contents.'
 
     $spares = $client.GetType("$namespace.SpareMagazines", $true)
     $binding = $spares.GetCustomAttributes([HarmonyLib.HarmonyPatch], $false)[0].info

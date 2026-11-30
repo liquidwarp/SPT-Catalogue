@@ -108,7 +108,7 @@ public sealed class ItemUnlockTab : MonoBehaviour
 
     private void CreateTab()
     {
-        var box = new GameObject("Catalogue U", typeof(RectTransform), typeof(Image), typeof(HoverTrigger));
+        var box = new GameObject("Catalogue unlock badge", typeof(RectTransform), typeof(Image), typeof(HoverTrigger));
         var image = box.GetComponent<Image>();
         image.color = new Color32(29, 24, 15, 230);
         _tab = image.rectTransform;
@@ -117,7 +117,7 @@ public sealed class ItemUnlockTab : MonoBehaviour
         _tab.sizeDelta = Size;
         _tab.anchoredPosition = Vector2.right * Inset;
 
-        var label = new GameObject("U", typeof(RectTransform), typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
+        var label = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
         var rect = label.rectTransform;
         rect.SetParent(_tab, false);
         rect.anchorMin = Vector2.zero;
@@ -129,7 +129,7 @@ public sealed class ItemUnlockTab : MonoBehaviour
         label.alignment = TextAlignmentOptions.Center;
         label.enableWordWrapping = false;
         label.raycastTarget = false;
-        label.text = "U";
+        label.text = "+";
         box.GetComponent<HoverTrigger>().Init(Enter, Exit);
     }
 
