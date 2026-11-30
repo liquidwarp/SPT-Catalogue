@@ -13,7 +13,7 @@ namespace Liquidwarp.Catalogue.Server;
 
 [Injectable(InjectionType.Singleton)]
 public sealed class GearService(ProfileHelper profiles, GearDefinitions gear, InventoryHelper inventory, SaveServer saves,
-    HttpResponseUtil http)
+    HttpResponseUtil http, ServerSettings settings)
 {
     private readonly ConcurrentDictionary<MongoId, SemaphoreSlim> _gates = new();
     private readonly ConcurrentDictionary<MongoId, byte> _pendingSaves = new();
@@ -144,7 +144,8 @@ public sealed class GearService(ProfileHelper profiles, GearDefinitions gear, In
             if (saves.IsProfileInvalidOrUnloadable(id)) throw new SpawnRejected("Unable to save this profile.");
             var profile = profiles.GetFullProfile(id);
             var ledger = ReadLedger(id, profile);
-            var batch = SpawnBatch.Stage(request.Sequence, request.Lines, ledger.Receipt, gear, inventory, pmc, id);
+            var batch = SpawnBatch.Stage(request.Sequence, request.Lines, ledger.Receipt, gear, inventory, pmc, id,
+                settings.SpawnedGearFoundInRaid);
             if (batch.Additions.Count > 0)
             {
                 var saveLock = SaveLock(id);

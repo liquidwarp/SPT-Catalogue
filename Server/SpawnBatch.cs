@@ -15,7 +15,7 @@ public sealed class SpawnRejected(string message, BackendErrorCodes code = Backe
 public sealed record SpawnBatch(SpawnReceipt Receipt, List<Item> Additions)
 {
     public static SpawnBatch Stage(long sequence, SpawnLine[]? lines, SpawnReceipt previous, GearDefinitions gear,
-        InventoryHelper inventory, PmcData pmc, MongoId session)
+        InventoryHelper inventory, PmcData pmc, MongoId session, bool foundInRaid)
     {
         if (sequence < 1 || lines is not { Length: > 0 })
             throw new SpawnRejected("Invalid spawn request.");
@@ -50,7 +50,7 @@ public sealed record SpawnBatch(SpawnReceipt Receipt, List<Item> Additions)
                 var tree = gear.Create(line.TemplateId, line.BareWeapon);
                 var expectedCount = additions.Count + tree.Count;
                 inventory.AddItemToStash(session,
-                    new() { ItemWithModsToAdd = tree, FoundInRaid = false, UseSortingTable = false }, staged, scratch);
+                    new() { ItemWithModsToAdd = tree, FoundInRaid = foundInRaid, UseSortingTable = false }, staged, scratch);
                 if (scratch.Warnings is { Count: > 0 } || additions.Count != expectedCount)
                     throw new SpawnRejected("Not enough stash space.", BackendErrorCodes.NotEnoughSpace);
                 roots.Add(tree[0].Id.ToString());

@@ -1,3 +1,4 @@
 {
-  "disableTraderCurrencyRequirements": true
+  "disableTraderCurrencyRequirements": true,
+  "spawnedGearFoundInRaid": false
 }

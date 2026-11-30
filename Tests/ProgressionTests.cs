@@ -11,6 +11,31 @@ namespace Liquidwarp.Catalogue.Tests;
 public sealed class ProgressionTests : ServerFixture
 {
     [Test]
+    public async Task FoundInRaidSettingAppliesToNewGearAndItsFittedParts()
+    {
+        Award(Rifle, Magazine);
+        await Settings.OnLoadAsync();
+        var first = await Issue(1, (Magazine, 1));
+        var earlier = first.ProfileChanges[Session].Items!.NewItems!.Single();
+        Assert.That(earlier.Upd!.SpawnedInSession, Is.False);
+
+        var path = $"{Session}.json";
+        File.WriteAllText(path, """{"spawnedGearFoundInRaid":true,"disableTraderCurrencyRequirements":false}""");
+        Settings.Apply(path);
+        var result = await Issue(2, (Rifle, 1), (Magazine, 2));
+        Assert.That(result.Warnings, Is.Empty);
+        var added = result.ProfileChanges[Session].Items!.NewItems!;
+        Assert.That(added.Count, Is.EqualTo(Gear.Recipe(Rifle).Length + 2));
+        Assert.That(added.Any(i => i.ParentId != Inventory.Stash!.Value.ToString()), Is.True);
+        Assert.That(added.All(i => i.Upd!.SpawnedInSession == true), Is.True);
+
+        var saved = Json.DeserializeFromFile<SptProfile>($"user/profiles/{Session}.json")!;
+        var items = saved.CharacterData!.PmcData!.Inventory!.Items!.ToDictionary(i => i.Id);
+        Assert.That(added.All(i => items[i.Id].Upd!.SpawnedInSession == true), Is.True);
+        Assert.That(items[earlier.Id].Upd!.SpawnedInSession, Is.False);
+    }
+
+    [Test]
     public async Task MagazineThroughItemEventHasStashDeltaAndDurableReceipt()
     {
         Award(Magazine);

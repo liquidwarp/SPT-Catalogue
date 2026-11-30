@@ -20,16 +20,32 @@ public sealed class TraderLoyaltyTests : ServerFixture
         Assert.That(registration?.TypePriority, Is.GreaterThan(OnLoadOrder.PostLoad));
     }
 
-    [TestCase(null, true)]
+    [Test]
+    public void MissingSettingsFileThrows()
+    {
+        var path = Path.Combine(Environment.CurrentDirectory, Session + ".json");
+        Assert.That(() => Settings.Apply(path), Throws.TypeOf<FileNotFoundException>()
+            .With.Property(nameof(FileNotFoundException.FileName)).EqualTo(path));
+    }
+
+    [TestCase("{")]
+    [TestCase("null")]
+    [TestCase("[]")]
+    [TestCase("""{"disableTraderCurrencyRequirements":"false"}""")]
+    public void MalformedSettingsThrowWithFilePath(string json)
+    {
+        var path = Path.Combine(Environment.CurrentDirectory, Session + ".json");
+        File.WriteAllText(path, json);
+        Assert.That(() => Settings.Apply(path), Throws.TypeOf<InvalidDataException>().With.Message.Contains(path));
+    }
+
     [TestCase("{}", true)]
     [TestCase("""{"disableTraderCurrencyRequirements":true}""", true)]
     [TestCase("""{"disableTraderCurrencyRequirements":false}""", false)]
-    [TestCase("""{"disableTraderCurrencyRequirements":"false"}""", false)]
-    public void ServerSettingAppliesOnlyToTurnover(string? json, bool waiveTurnover)
+    public void ServerSettingAppliesOnlyToTurnover(string json, bool waiveTurnover)
     {
         var path = Path.Combine(Environment.CurrentDirectory, Session + ".json");
-        if (json != null) File.WriteAllText(path, json);
-        var settings = new ServerSettings(TradersDb, new(null!, Json), TestLog.For<ServerSettings>());
+        File.WriteAllText(path, json);
         // Content mods can register new IDs after Catalogue's services are constructed.
         var customId = new MongoId();
         TradersDb[customId] = Offer(customId, Magazine);
@@ -43,8 +59,8 @@ public sealed class TraderLoyaltyTests : ServerFixture
         TradersDb[Traders.REF].Base.LoyaltyLevels = null;
         var expected = rows.Select(row => row with { MinSalesSum = waiveTurnover ? 0 : row.MinSalesSum }).ToArray();
 
-        settings.Apply(path);
-        settings.Apply(path);
+        Settings.Apply(path);
+        Settings.Apply(path);
 
         Assert.That(rows, Is.EqualTo(expected));
         Assert.That(TradersDb[Traders.FENCE].Base.LoyaltyLevels, Is.Empty);
@@ -74,7 +90,7 @@ public sealed class TraderLoyaltyTests : ServerFixture
         Assert.That(info.LoyaltyLevel, Is.EqualTo(1));
         Assert.That(offers.StripLockedLoyaltyAssort(Pmc, id, Cloner.Clone(assort)!).Items, Is.Empty);
 
-        await new ServerSettings(TradersDb, new(null!, Json), TestLog.For<ServerSettings>()).OnLoadAsync();
+        await Settings.OnLoadAsync();
         var returned = helper.GetAllTraders(Session).Single();
         Assert.That(returned.LoyaltyLevels!.All(row => row.MinSalesSum == 0), Is.True);
         Assert.That(info.LoyaltyLevel, Is.EqualTo(2));

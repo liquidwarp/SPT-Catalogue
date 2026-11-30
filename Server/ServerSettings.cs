@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using SPTarkov.Common.Models.Logging;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.DI;
 using SPTarkov.Server.Core.Helpers.Server;
@@ -8,14 +7,19 @@ using SPTarkov.Server.Core.Models.Spt.Tables;
 
 namespace Liquidwarp.Catalogue.Server;
 
-[Injectable(TypePriority = int.MaxValue)]
-public sealed class ServerSettings(TradersTable traders, ModHelper mods, ISptLogger<ServerSettings> log) : IOnLoad
+[Injectable(InjectionType.Singleton, TypePriority = int.MaxValue)]
+public sealed class ServerSettings(TradersTable traders, ModHelper mods) : IOnLoad
 {
     private sealed record Options
     {
         [JsonPropertyName("disableTraderCurrencyRequirements")]
         public bool DisableTraderCurrencyRequirements { get; init; } = true;
+
+        [JsonPropertyName("spawnedGearFoundInRaid")]
+        public bool SpawnedGearFoundInRaid { get; init; } = false;
     }
+
+    internal bool SpawnedGearFoundInRaid { get; private set; }
 
     public Task OnLoadAsync(CancellationToken ct = default)
     {
@@ -32,16 +36,12 @@ public sealed class ServerSettings(TradersTable traders, ModHelper mods, ISptLog
             using var file = File.OpenRead(path);
             settings = JsonSerializer.Deserialize<Options>(file) ?? throw new JsonException("Expected a settings object.");
         }
-        catch (FileNotFoundException)
+        catch (JsonException ex)
         {
-            settings = new();
-        }
-        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
-        {
-            log.Warning($"Could not read {path}. Keeping the loaded trader requirements. {ex.Message}");
-            return;
+            throw new InvalidDataException($"Invalid Catalogue settings in '{path}'. {ex.Message}", ex);
         }
 
+        SpawnedGearFoundInRaid = settings.SpawnedGearFoundInRaid;
         if (!settings.DisableTraderCurrencyRequirements) return;
         foreach (var trader in traders.Values)
         {

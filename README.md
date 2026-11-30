@@ -48,6 +48,10 @@ Each spawn request needs room in the main stash for the whole batch.
 
 ## Server settings
 
+The SPT server stops during startup if Catalogue’s `settings.json` is missing, unreadable, or malformed. Restore the packaged file or correct the reported error, then restart. A valid empty object (`{}`) uses both defaults.
+
+To mark newly spawned Catalogue gear as **Found in Raid**, set `spawnedGearFoundInRaid` to `true` in `SPT_Runtime/user/mods/Liquidwarp-Catalogue/settings.json` and restart the SPT server. It defaults to `false`. The setting covers all players and applies to each new copy, including fitted parts and spare magazines. Gear you already own keeps its status.
+
 The server waives trader loyalty spending requirements by default. To use the spending thresholds supplied by SPT and your other mods, set `disableTraderCurrencyRequirements` to `false` in `SPT_Runtime/user/mods/Liquidwarp-Catalogue/settings.json` and restart the SPT server. This applies to every PMC on the server, including Fika players. SPT tracks actual turnover in both modes. A trader’s loyalty level can drop after a restart if the reinstated minimum exceeds your turnover. [Default settings file](Server/settings.json)
 
 ## F12 settings

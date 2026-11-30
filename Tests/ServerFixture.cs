@@ -52,6 +52,7 @@ public abstract class ServerFixture
     protected TemplateTable Templates = null!;
     protected GlobalTable Globals = null!;
     protected GearService Service = null!;
+    protected ServerSettings Settings = null!;
     protected SaveServer Saves = null!;
     protected MongoId Session;
     protected SptProfile Profile = null!;
@@ -118,6 +119,7 @@ public abstract class ServerFixture
         Placement = new(TestLog.For<InventoryHelper>(), Http, null!, Profiles, ItemHelper, Localizer, InventoryConfig, Cloner);
         Outputs = new(Profiles, new(), Cloner);
         TradersDb = new();
+        Settings = new(TradersDb, new(null!, Json));
         await LoadGear();
     }
 
@@ -125,7 +127,7 @@ public abstract class ServerFixture
     {
         Gear = new(Templates, Globals, TradersDb, ItemHelper);
         await Gear.OnLoadAsync();
-        Service = new(Profiles, Gear, Placement, Saves, Http);
+        Service = new(Profiles, Gear, Placement, Saves, Http, Settings);
         return Gear;
     }
 
