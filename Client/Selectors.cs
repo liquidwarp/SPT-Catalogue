@@ -358,7 +358,7 @@ internal static class ReplaceModdingPartPatch
         await SubmitDiscard(controller, ItemManipulator.Discard(part, controller, simulate: true));
     }
 
-    private static async Task SubmitDiscard(InventoryController controller, OperationResult discard)
+    internal static async Task SubmitDiscard(InventoryController controller, OperationResult discard)
     {
         var result = await controller.TryRunNetworkTransaction(discard);
         if (result.Failed) GearClient.Warn($"Could not discard the removed part: {result.Error}");

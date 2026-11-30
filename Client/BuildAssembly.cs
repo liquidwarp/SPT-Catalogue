@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using EFT;
 using EFT.InventoryLogic;
 using EFT.UI;
+using EFT.UI.Screens;
 using HarmonyLib;
 
 namespace Liquidwarp.Catalogue.Client;
@@ -105,6 +106,56 @@ internal static class BuildAssembly
                     _ => { if (Current()) screen.FindBuildParts(true, installed); });
         }
         finally { _assembling = false; }
+    }
+}
+
+[HarmonyPatch(typeof(WeaponAssembler), nameof(WeaponAssembler.Assemble))]
+internal static class DiscardUnfittedParts
+{
+    private static void Prefix(Weapon itemBody, InventoryController inventoryController, out List<Mod> __state)
+    {
+        __state = null;
+        if (!Settings.DiscardParts.Value || !GearClient.OutOfRaid ||
+            EftScreenManager.Instance.CurrentScreenController is not EditBuildScreen.EditBuildScreenController editor ||
+            editor.Closed || editor.Item != itemBody || editor.InventoryController != inventoryController) return;
+
+        __state = BuildSupplies.Parts(itemBody);
+        // EFT can empty a cylinder while stowing it. Remember that it was loaded.
+        __state.RemoveAll(part => part is Magazine { Count: > 0 });
+    }
+
+    private static void Postfix(InventoryController inventoryController, List<Mod> __state, ref Task<bool> __result)
+    {
+        if (__state is { Count: > 0 }) __result = DiscardAfter(__result, inventoryController, __state);
+    }
+
+    private static async Task<bool> DiscardAfter(Task<bool> assembly, InventoryController inventory, List<Mod> fitted)
+    {
+        if (!await assembly) return false;
+        try
+        {
+            var stash = inventory.Inventory.Stash.Grid;
+            foreach (var part in fitted)
+            {
+                if (part.CurrentAddress?.Container != stash || !OnlyFittedParts(part, fitted) ||
+                    ItemManipulator.HasLockedContent(part, out _)) continue;
+                await ReplaceModdingPartPatch.SubmitDiscard(inventory, ItemManipulator.Discard(part, inventory, simulate: true));
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.LogError(ex);
+            GearClient.Warn("The weapon was assembled, but cleanup could not finish. Check your stash.");
+        }
+        return true;
+    }
+
+    private static bool OnlyFittedParts(Mod part, List<Mod> fitted)
+    {
+        // Discard removes the entire tree. Protect anything added or loaded since the snapshot.
+        foreach (var item in part.GetAllItems())
+            if (item is not Mod mod || !fitted.Contains(mod) || mod is Magazine { Count: > 0 }) return false;
+        return true;
     }
 }
 

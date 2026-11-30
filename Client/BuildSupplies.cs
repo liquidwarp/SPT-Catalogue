@@ -53,7 +53,7 @@ internal sealed class BuildSupplies
         return required;
     }
 
-    private static List<Mod> Parts(Weapon weapon, Slot changedSlot = null, Mod candidate = null)
+    internal static List<Mod> Parts(Weapon weapon, Slot changedSlot = null, Mod candidate = null)
     {
         var slots = new Stack<Slot>(weapon.Slots);
         foreach (var chamber in weapon.Chambers) slots.Push(chamber);

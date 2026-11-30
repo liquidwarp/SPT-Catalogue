@@ -398,10 +398,8 @@ if ($ClientAssembly) {
         }
         $insuranceSwitch.BoxedValue = $true
         Write-Output 'PASS  Both insurance eligibility checks and the pre-raid screen follow the local F12 switch.'
-        foreach ($method in 'Assemble', 'AssembleAsync') {
-            $hooks = [HarmonyLib.Harmony]::GetPatchInfo([EFT.InventoryLogic.WeaponAssembler].GetMethod($method))
-            if ($hooks.Owners -contains $harmony.Id) { throw "Catalogue must leave WeaponAssembler.$method to EFT." }
-        }
+        $planner = [EFT.InventoryLogic.WeaponAssembler].GetMethod('AssembleAsync')
+        if ([HarmonyLib.Harmony]::GetPatchInfo($planner).Owners -contains $harmony.Id) { throw 'Catalogue must leave the assembly planner to EFT.' }
         $inspectHooks = [HarmonyLib.Harmony]::GetPatchInfo([EFT.UI.ItemSpecificationPanel].GetMethod('method_1'))
         if ($inspectHooks.Owners -contains $harmony.Id) { throw 'The mod still modifies the inspect description.' }
         foreach ($native in @([EFT.Trading.Assortment].GetMethod('SelectItem'), [EFT.UI.EditBuildScreen].GetMethod('CheckForVitalParts'))) {
@@ -1021,6 +1019,8 @@ public static class ModdingTransactionFixture
 {
     public static readonly System.Collections.Generic.List<string> Operations = new();
     public static int NativeSelections, Sounds;
+    public static TaskCompletionSource<bool> Assembly;
+    public static bool HoldAssembly(ref Task<bool> __result) { __result = Assembly.Task; return false; }
     public static void CountSelection() { NativeSelections++; }
     public static bool PlaySound() { Sounds++; return false; }
     public static bool Execute(OperationResult operationResult, ref Task<IResult> __result)
@@ -1036,6 +1036,11 @@ public static class ModdingTransactionFixture
         $runTransaction = [EFT.InventoryLogic.ItemController].GetMethod('TryRunNetworkTransaction')
         $fixture = [ModdingTransactionFixture].GetMethod('Execute')
         $null = $harmony.Patch($runTransaction, [HarmonyLib.HarmonyMethod]::new($fixture))
+        $assemble = [EFT.InventoryLogic.WeaponAssembler].GetMethod('Assemble')
+        $holdAssembly = [ModdingTransactionFixture].GetMethod('HoldAssembly')
+        $holdPrefix = [HarmonyLib.HarmonyMethod]::new($holdAssembly)
+        $holdPrefix.priority = [HarmonyLib.Priority]::Last
+        $null = $harmony.Patch($assemble, $holdPrefix)
         $nativeSelect = [EFT.InventoryLogic.WeaponModdingManipulation].GetMethod('Select', [Reflection.BindingFlags]'DeclaredOnly,Public,Instance')
         $null = $harmony.Patch($nativeSelect, [HarmonyLib.HarmonyMethod]::new([ModdingTransactionFixture].GetMethod('CountSelection')))
         foreach ($sound in 'PlayUseSound', 'PlayInstallationSound') {
@@ -1142,6 +1147,25 @@ public static class ModdingTransactionFixture
             $null = $stash.Grid.FindLocationForItem($donor).Add($donor, $false)
             $plan.Slots[0].Add([EFT.InventoryLogic.Mod]::new('000000000000000000000031', $donorTemplate))
             $sources = [EFT.InventoryLogic.Item[]]@($donor)
+            $assemblyEditor = [EFT.UI.EditBuildScreen+EditBuildScreenController]::new($null, $controller, $null)
+            $assemblyEditor.Item = $receiver
+            $assemblyEditor.Closed = $false
+            $screens._currentScreenController = $assemblyEditor
+            function Start-FixtureAssembly($weapon) {
+                [ModdingTransactionFixture]::Assembly = [Threading.Tasks.TaskCompletionSource[bool]]::new()
+                [EFT.InventoryLogic.WeaponAssembler]::Assemble($weapon, $plan, $controller, $sources)
+            }
+            $discardSwitch.Value = $false
+            $disabled = Start-FixtureAssembly $receiver
+            $disabledReply = [ModdingTransactionFixture]::Assembly
+            $discardSwitch.Value = $true
+            $failed = Start-FixtureAssembly $receiver
+            $failedReply = [ModdingTransactionFixture]::Assembly
+            $protected = Start-FixtureAssembly $receiver
+            $protectedReply = [ModdingTransactionFixture]::Assembly
+            $success = Start-FixtureAssembly $receiver
+            $successReply = [ModdingTransactionFixture]::Assembly
+            if ([object]::ReferenceEquals($success, $successReply.Task)) { throw 'The enabled Edit Build patch did not wrap the assembly task.' }
             $moves = [EFT.InventoryLogic.WeaponAssembler]::AssembleAsync($receiver, $plan, $controller, $sources, $true)
             if ($moves.Failed) { throw "Could not plan assembly: $($moves.Error)" }
             foreach ($move in $moves.Value) {
@@ -1153,8 +1177,24 @@ public static class ModdingTransactionFixture
                 $oldSight.CurrentAddress.Container -ne $stash.Grid) {
                 throw 'Assemble must reuse the optic and stow the displaced mount, donor child and unrelated sorting-table item.'
             }
-            Write-Output 'PASS  With live Modding discard enabled, Edit Build stows displaced parts and reuses the fitted optic.'
-            $null = $stash.Grid.Remove($oldMount, $false)
+            $disabledReply.SetResult($true)
+            $failedReply.SetResult($false)
+            if (!$disabled.GetAwaiter().GetResult() -or $failed.GetAwaiter().GetResult() -or
+                $oldMount.CurrentAddress.Container -ne $stash.Grid) { throw 'Failed or disabled assembly discarded a part.' }
+            $null = $stash.Grid.Remove($unused, $false)
+            $oldMount.Slots[0].Add($unused)
+            $protectedReply.SetResult($true)
+            if (!$protected.GetAwaiter().GetResult() -or $oldMount.CurrentAddress.Container -ne $stash.Grid -or
+                $oldMount.Slots[0].ContainedItem -ne $unused) { throw 'Cleanup discarded a mount containing a new attachment.' }
+            $null = $oldMount.Slots[0].RemoveItemWithoutRestrictions()
+            $null = $stash.Grid.FindLocationForItem($unused).Add($unused, $false)
+            $successReply.SetResult($true)
+            if (!$success.GetAwaiter().GetResult() -or $null -ne $oldMount.CurrentAddress -or
+                $receiver.Slots[1].ContainedItem -ne $fittedItem -or $unused.CurrentAddress.Container -ne $stash.Grid -or
+                $oldSight.CurrentAddress.Container -ne $stash.Grid) {
+                throw 'Cleanup must discard only the original loose mount and preserve the refitted optic and other stash arrivals.'
+            }
+            Write-Output 'PASS  Successful Edit Build cleanup discards only the displaced mount. Disabled and failed assembly keep it.'
             $null = $stash.Grid.Remove($unused, $false)
             $null = $receiver.Slots[1].RemoveItemWithoutRestrictions()
             $null = $stash.Grid.FindLocationForItem($fittedItem).Add($fittedItem, $false)
@@ -1231,12 +1271,28 @@ public static class ModdingTransactionFixture
                         }
                         $null = $stash.Grid.Remove($mag, $false)
                     } elseif ($null -ne $mag.CurrentAddress) { throw 'Clearing the slot must discard the empty magazine.' }
+
+                    $assemblyEditor.Item = $magWeapon
+                    $magSlot.Add($mag)
+                    $complete = Start-FixtureAssembly $magWeapon
+                    $null = $magSlot.RemoveItemWithoutRestrictions()
+                    $null = $stash.Grid.FindLocationForItem($mag).Add($mag, $false)
+                    if ($loaded -and $cylinder) { $null = $mag.Camoras[0].RemoveItemWithoutRestrictions() }
+                    if (!$loaded -and $cylinder) { $mag.PinLockState = 'Locked' }
+                    [ModdingTransactionFixture]::Assembly.SetResult($true)
+                    if (!$complete.GetAwaiter().GetResult()) { throw 'Cleanup changed the assembly result.' }
+                    if ($loaded -or $mag.PinLockState -eq 'Locked' -or !$discardSwitch.Value) {
+                        if ($mag.CurrentAddress.Container -ne $stash.Grid) { throw 'Assembly cleanup lost a protected magazine.' }
+                        $null = $stash.Grid.Remove($mag, $false)
+                    } elseif ($null -ne $mag.CurrentAddress) { throw 'Assembly cleanup kept an empty displaced magazine.' }
                 }
             }
             $null = $stash.Grid.Remove($magWeapon, $false)
             $discardSwitch.Value = $true
             Write-Output 'PASS  Live Modding keeps loaded magazines and cylinders together and applies the discard setting to empty ones.'
         } finally {
+            $screens._currentScreenController = $originalScreen
+            $harmony.Unpatch($assemble, $holdAssembly)
             $harmony.Unpatch($runTransaction, $fixture)
         }
         $id = $pickerItem.StringTemplateId

@@ -1,6 +1,6 @@
 # Harmony patch inventory
 
-Catalogue patches up to **49 runtime targets** (including **4 mod compatibility patches**). The player plugin patches 43 EFT targets, including one for text-row compatibility, and 3 additional targets when Choo² Trader Modding is installed. The server patches 3 SPT targets. A target with multiple hooks counts once. Compatibility-only rows are marked **Mod compatibility**. [Client registration](../Client/Plugin.cs) · [Server registration](../Server/Lifecycle.cs)
+Catalogue patches up to **50 runtime targets** (including **4 mod compatibility patches**). The player plugin patches 44 EFT targets, including one for text-row compatibility, and 3 additional targets when Choo² Trader Modding is installed. The server patches 3 SPT targets. A target with multiple hooks counts once. Compatibility-only rows are marked **Mod compatibility**. [Client registration](../Client/Plugin.cs) · [Server registration](../Server/Lifecycle.cs)
 
 ## Server ownership scans
 
@@ -51,6 +51,7 @@ Live Modding fits a physical attachment. Edit Build lets the player plan a weapo
 | `InstallPatch` | `DropdownManipulation.Select(Item, Slot, out Error)` | Prefix | Rejects stale rows, checks catalogue previews before issuing a copy, and submits one swap for an owned replacement. After a swap it stows loaded magazines and applies the discard setting to other displaced parts. Choosing **NONE** discards the fitted part directly when eligible. [Source](../Client/Selectors.cs) |
 | `MissingBuildItemsPatch` | `EditBuildScreen.GetMissingBuildItems` | Postfix | Corrects shortage quantities for unlocked parts, accounting for installed parts, loose copies, and children fitted to those copies. Each physical part counts once. |
 | `BuildAssembly` | `EditBuildScreen.TryToAssembleBuild` | Prefix + finalizer | Calculates shortages for a selected physical receiver. The native click can reuse that result once, and the finalizer clears it when the click ends. A delayed catalogue read or a successful grant triggers a fresh count. EFT handles body selection and assembly. [Source](../Client/BuildAssembly.cs) |
+| `DiscardUnfittedParts` | `WeaponAssembler.Assemble` | Prefix + postfix | Records attachments fitted to the selected Edit Build weapon when automatic discard is enabled. Awaits successful assembly before discarding eligible original parts left loose in the main stash. [Source](../Client/BuildAssembly.cs) |
 
 ### Choo² Trader Modding compatibility
 
@@ -115,7 +116,7 @@ Trader sales and flea listings each have a default-on switch. Each enabled switc
 - The trader fixture intercepts `SimpleTooltip.SetText` to capture the two-line hint. With Mod Source installed it also registers the trader tooltip transpiler and display postfix from Mod Source to check compatibility. [Contract tests](../Tests/Test-Contracts.ps1)
 - With Choo² installed, the managed fixture registers the three production compatibility hooks against its DLL. It checks price and purchase decisions, detach eligibility, and Quick Buy with current, stale and pending quotes. The shared `GearClient.Warn` test prefix captures refusals. [Contract tests](../Tests/Test-Contracts.ps1)
 
-- `ItemController.TryRunNetworkTransaction` executes transactions against an in-memory inventory for the live Modding replacement checks. [Contract tests](../Tests/Test-Contracts.ps1)
+- `ItemController.TryRunNetworkTransaction` executes transactions against an in-memory inventory for live Modding and Edit Build discards. A test prefix on `WeaponAssembler.Assemble` controls when assembly succeeds or fails while the fixture applies EFT’s planned moves. [Contract tests](../Tests/Test-Contracts.ps1)
 - Prefixes on `WeaponModdingManipulation.Select`, `DropdownManipulation.PlayUseSound` and `PlayInstallationSound` count native selections and sound requests. The audio prefixes skip playback in the fixture. [Contract tests](../Tests/Test-Contracts.ps1)
 - `RequestHandler.GetJsonAsync` and `RequestHandler.PostJsonAsync` record catalogue requests and return fixture replies. Prefixes on `Assortment.Purchase` and `AutoExchange.ExchangeCurrency` supply controlled outcomes when the trader guards allow the call. [Contract tests](../Tests/Test-Contracts.ps1)
 - `ClientBackendSession.FlushOperationQueue` holds the mail transfer acknowledgement until the fixture releases it. [Contract tests](../Tests/Test-Contracts.ps1)
