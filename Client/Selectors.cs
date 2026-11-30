@@ -180,7 +180,7 @@ internal static class EquipPreviewTagPatch
             // clear the tag the next time it lends this view to an owned item.
             if (view._tagColor == null && !label.transform.parent.TryGetComponent(out view._tagColor)) continue;
 
-            label.text = GearClient.UnlockedLabel;
+            label.text = "SPAWN";
             label.gameObject.SetActive(true);
             var rect = view._tagColor.rectTransform;
             PlacePreviewTag(view, rect, Mathf.Max(60f, label.preferredWidth + 12f));
