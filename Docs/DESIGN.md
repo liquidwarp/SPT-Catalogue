@@ -6,7 +6,7 @@ For example, extract with a customized rifle and the weapon-slot picker gains on
 
 ## F12 configuration
 
-The player’s F12 menu exposes seven switches, all **on** by default, and two one-shot Debug buttons. Feature descriptions below use the defaults. [Client settings](../Client/Settings.cs)
+The player’s F12 menu exposes eight switches, all **on** by default, and two one-shot Debug buttons. Feature descriptions below use the defaults. [Client settings](../Client/Settings.cs)
 
 ### Gameplay switches
 
@@ -19,8 +19,11 @@ The player’s F12 menu exposes seven switches, all **on** by default, and two o
 | Prevent selling gear you can spawn to traders | Block PMC sales to any trader, including Fence, when the item or any fitted or packed item is issuable. | Use the trader’s ordinary sale rules. |
 | Prevent listing gear you can spawn on the flea market | Block new flea listings containing any issuable gear, including fitted or packed items. | Use the flea market’s ordinary listing rules. |
 | Allow Modding and Edit Build before constructing the Workbench | Grant early access from the stash context menu and the bottom-menu Edit Build button. | Use EFT’s Workbench bonus for both entry points. |
+| Disable insurance | Treat every item as ineligible for new insurance and advance past the pre-raid insurance screen. | Use the usual eligibility checks and raid preparation flow. |
 
-All seven switches live in the player’s BepInEx config. Their values apply to every PMC played from that client installation. Each Fika player can choose their own settings. [Plugin](../Client/Plugin.cs)
+All switches live in the player’s BepInEx config. Their values apply to every PMC played from that client installation. Each Fika player can choose their own settings. [Plugin](../Client/Plugin.cs)
+
+Insurance follows FeatureTweaks’ client hooks. Both item eligibility overloads read the F12 setting on each call. The pre-raid prefix checks the controller type because EFT shares the inherited screen method. For the insurance controller, it calls `ShowNextScreen()` once and skips the original display when the switch is on. SPT processes existing policies and returns as usual. [Insurance patches](../Client/Insurance.cs)
 
 Stash button visibility and flea purchase controls update on their config entries’ change events. Players reopen the affected view for other switches. EFT reads the current setting when binding trader offers, quoting a sale, or checking Workbench access. Deal and sale submission also read the switch at click time. A live Modding swap uses the discard choice made at its start. Edit Build uses EFT’s storage rules in either mode. [Stash button](../Client/StashDiscardButton.cs) · [Live swaps](../Client/Selectors.cs) · [Trader UI](../Client/TraderPurchases.cs) · [Workbench hooks](../Client/WorkbenchAccess.cs)
 
@@ -39,6 +42,7 @@ Each Debug command runs on EFT’s inventory queue and saves the profile before 
 
 ### F12 verification
 
+- Use UI-16 to check an uninsured item’s **Insure** action and the pre-raid insurance quote with Catalogue’s restriction off. With the restriction on, the action is unavailable and raid preparation goes directly to the same screen that followed insurance in the first pass. [Focused insurance UI test](TESTING.md#ui-16--insurance)
 - Toggle **Show stash discard button** with the stash open, including while its confirmation is visible. Check that hiding dismisses the prompt without a deletion, showing restores one button, and the saved preference applies on reopening the stash.
 - Exercise both discard settings in live Modding with an owned and a catalogue replacement, a mount with an optic, a loaded magazine, a loaded cylinder, and a full stash. Assemble a preset under each setting and verify that EFT stows the unused parts both times.
 - Change the buy switch, reopen the trader and check pricing, selection, barter payment, Fence and post-purchase discovery. Check the stash context menu after reopening it and the taskbar shortcut after reloading the profile at Workbench levels zero and one.
@@ -161,7 +165,7 @@ Hovering the tab shows **Unlocked** if the item is in the catalogue, or **Not ye
 - Open mail after a server-side grant and verify its catalogue change is visible before claiming. Claim one marked attachment by mail and leave a different unearned model in the message. Keep the transfer screen open and the stash item stationary. Its tab should clear while the unclaimed model stays marked. Use **Receive All** for the rest and repeat with a nearly full stash so only some transfers succeed.
 - Buy one marked attachment from a flea offer with stock remaining. Keep the results open and check that its tab and the tabs on identical offers clear. A rifle fitted with that attachment and another part the PMC has yet to unlock should stay marked. Repeat with a rejected purchase and verify its tab stays visible.
 - The stock UI run checks that a claimed mail item's badge clears while the transfer stays open. A flea refresh change warrants the same observation on surviving offers. The client fixtures exercise delayed catalogue reads. An unknown catalogue must never mark the whole inventory. A human tester runs UI-14 for the cached PMC catalogue and fitted-versus-packed raid loot. [Test plan](TESTING.md) · [Client contracts](../Tests/Test-Contracts.ps1)
-- Check a 1×1 attachment with its mod-type and Found in Raid icons. Toggle wishlist and insurance and verify the gold **U** tab stays at mid-left while each native indicator remains legible. Rotate a rifle, then compare its stash tile with its equipment slot while the mastery bar is visible. The tab should stay upright and move inward only where the bar overlaps. Check a selected trader offer and an out-of-stock offer at supported UI scales.
+- Check a 1×1 attachment with its mod-type and Found in Raid icons. Turn off **Disable insurance**, toggle wishlist and insurance on the item and verify the gold **U** tab stays at mid-left while each native indicator remains legible. Rotate a rifle, then compare its stash tile with its equipment slot while the mastery bar is visible. The tab should stay upright and move inward only where the bar overlaps. Check a selected trader offer and an out-of-stock offer at supported UI scales.
 - Hover the tab, move to the item art, then hover the Found in Raid checkmark. Verify each shows its own tooltip, including the exact unlock message on the tab. Drag and right-click from the tab and check that both act on the item.
 - Inspect items before and after unlocking them with localized EFT descriptions. **Optional if Item Valuation is installed.** Its addition to the description remains visible. [Contract tests](../Tests/Test-Contracts.ps1) · [Patch inventory](PATCHES.md)
 

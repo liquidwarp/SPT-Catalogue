@@ -277,9 +277,10 @@ if ($ClientAssembly) {
     $traderSale = $config['Trading', 'Prevent selling gear you can spawn to traders']
     $fleaListing = $config['Trading', 'Prevent listing gear you can spawn on the flea market']
     $workbenchSwitch = $settings.GetField('EarlyWorkbench', $flags).GetValue($null)
+    $insuranceSwitch = $config['Insurance', 'Disable insurance']
     if (!$stashButton.BoxedValue -or !$discardSwitch.Value -or !$buySwitch.Value -or !$fleaSwitch.BoxedValue -or
-        !$traderSale.BoxedValue -or !$fleaListing.BoxedValue -or !$workbenchSwitch.Value -or $config.Count -ne 9) {
-        throw 'F12 must expose seven default-on switches and two debug actions.'
+        !$traderSale.BoxedValue -or !$fleaListing.BoxedValue -or !$workbenchSwitch.Value -or !$insuranceSwitch.BoxedValue -or $config.Count -ne 10) {
+        throw 'F12 must expose eight default-on switches and two debug actions.'
     }
     $stashButton.BoxedValue = $false
     if ($settings.GetField('ShowStashDiscard', $flags).GetValue($null).Value -or !$discardSwitch.Value) {
@@ -351,6 +352,48 @@ if ($ClientAssembly) {
     $harmony = [HarmonyLib.Harmony]::new('catalogue.tests.selectors')
     try {
         $harmony.PatchAll($client)
+        $company = [Runtime.CompilerServices.RuntimeHelpers]::GetUninitializedObject([EFT.UI.Insurance.InsuranceCompany])
+        $wrapped = [Runtime.CompilerServices.RuntimeHelpers]::GetUninitializedObject([EFT.UI.Insurance.InsuredItem])
+        $insuranceTemplate = New-SaleTemplate '000000000000000000000081' $null
+        $insuranceTemplate.IsAlwaysAvailableForInsurance = $true
+        $itemToInsure = [EFT.InventoryLogic.Item]::new('000000000000000000000082', $insuranceTemplate)
+        $wrapped.Item = $itemToInsure
+        # Exercise the same Insure command that EFT evaluates when opening an owned item's menu.
+        $owner = [EFT.InventoryLogic.ItemController]::new($itemToInsure, 'stash', 'Stash', $false, 'HideoutProduction')
+        $itemMenu = [Runtime.CompilerServices.RuntimeHelpers]::GetUninitializedObject([EFT.UI.ItemContextInteractionsSwitcher])
+        $itemMenu._itemController = $owner
+        $itemMenu._item = $itemToInsure
+        $itemMenu._insurance = $company
+        $company._insuredItems = [Diz.Binding.UpdatableBindableList[EFT.UI.Insurance.InsuredItem]]::new()
+        foreach ($disabled in $false, $true) {
+            $insuranceSwitch.BoxedValue = $disabled
+            foreach ($eligible in $true, $false) {
+                $insuranceTemplate.InsuranceDisabled = !$eligible
+                $expected = $eligible -and !$disabled
+                if ($company.ItemTypeAvailableForInsurance($itemToInsure) -ne $expected -or
+                    $company.ItemTypeAvailableForInsurance($wrapped) -ne $expected) {
+                    throw "Insurance eligibility mismatch for Disable insurance=$disabled and eligible=$eligible."
+                }
+                $action = $itemMenu.IsInteractive([EFT.InventoryLogic.EItemInfoButton]::Insure)
+                if ($action.Succeed -ne $expected) {
+                    throw "Unexpected stash Insure action for Disable insurance=$disabled and eligible=$eligible."
+                }
+            }
+        }
+        $insuranceScreen = [Runtime.CompilerServices.RuntimeHelpers]::GetUninitializedObject([EFT.UI.Matchmaker.MatchmakerInsuranceScreen+InsuranceScreenController])
+        $advances = [Collections.Generic.List[int]]::new()
+        $insuranceScreen.add_OnShowNextScreen({ $advances.Add(1) })
+        $insuranceScreen.ShowScreen([EFT.UI.Screens.EScreenState]0)
+        if ($advances.Count -ne 1) { throw 'Raid preparation must advance exactly once past insurance.' }
+        $skipInsurance = $client.GetType("$namespace.SkipInsuranceScreenPatch").GetMethod('Prefix', $flags)
+        $acceptScreen = [Runtime.CompilerServices.RuntimeHelpers]::GetUninitializedObject([EFT.UI.Matchmaker.MatchMakerAcceptScreen+MatchmakerAcceptScreenController])
+        if (!$skipInsurance.Invoke($null, @( $acceptScreen ))) { throw 'Other matchmaker screens must open normally.' }
+        $insuranceSwitch.BoxedValue = $false
+        if (!$skipInsurance.Invoke($null, @( $insuranceScreen )) -or $advances.Count -ne 1) {
+            throw 'Turning off Disable insurance must restore the normal insurance screen.'
+        }
+        $insuranceSwitch.BoxedValue = $true
+        Write-Output 'PASS  Both insurance eligibility checks and the pre-raid screen follow the local F12 switch.'
         foreach ($method in 'Assemble', 'AssembleAsync') {
             $hooks = [HarmonyLib.Harmony]::GetPatchInfo([EFT.InventoryLogic.WeaponAssembler].GetMethod($method))
             if ($hooks.Owners -contains $harmony.Id) { throw "Catalogue must leave WeaponAssembler.$method to EFT." }

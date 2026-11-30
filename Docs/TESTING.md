@@ -56,8 +56,18 @@ Pick the row for the changed interaction. These checks run independently of the 
 | UI-11 · Workbench shortcut | At Workbench 0, **Edit Build** opens with early access enabled and is unavailable with it disabled. For the bottom-menu shortcut, reload the PMC after each setting change, including restoration. |
 | UI-12 · Craft collection | Use the fixture below. With buy protection on, note Skier’s price for the unearned Module-3M, collect it once at the Lavatory, then return to Skier. One armor arrives and the same offer reads **Unlckd** with **Deal** disabled. |
 | UI-13 · Debug and preset refresh | On a disposable PMC, select **Pouches** on a ready preset that needs one historical-only item. Confirm **Reset catalogue to currently owned gear**. The tab and preset stay selected, the item becomes missing and the ready icon changes. |
+| UI-16 · Insurance | On a disposable PMC, check the stash **Insure** action and pre-raid navigation with **Disable insurance** off and on. Follow the steps below. |
 
 UI-08’s flea case needs generated offers. On a disposable installation with FeatureTweaks, check `disableFleaGeneratedOffers` before launch. If it is on, turn it off for this case, restart the test server, and restore it after the run.
+
+### UI-16 · Insurance
+
+Use one uninsured, normally insurable starter item, such as the M9A3. Equip it so the same item appears in the pre-raid equipment list. Use the same PMC, map and raid settings for both passes. Pick an insurance-enabled map such as Customs. If FeatureTweaks is installed on the disposable copy, record its `disableInsurance` setting and turn it off before launching the client so the Catalogue setting can be tested independently.
+
+1. Record the original value of **F12 → Catalogue → Insurance → Disable insurance**, then turn it **off**. Reopen the item’s context menu. **Insure** should be available. Dismiss the menu.
+2. From the main menu, choose the PMC and advance through raid preparation using **Next**. The insurance screen should appear. Select the item, verify that it offers an insurance quote, then deselect it. Choose **Next** and record the title of the following pre-raid screen. Back out to the main menu before starting a raid.
+3. Turn **Disable insurance** **on**. Reopen the same item’s menu and verify **Insure** is unavailable. Repeat the same raid preparation. **Next** should take you directly past insurance to the screen recorded in step 2. Verify its title and that you can back out.
+4. Record the item, the **Insure** action state, and the observed screen sequence for each setting in the suite report. Restore the original F12 value. After shutdown, restore the disposable FeatureTweaks setting if you changed it.
 
 ### UI-09 · Trader sales and flea listings
 
@@ -88,6 +98,7 @@ Run `./build.ps1 -Test -SPTPath $testInstance` for these checks. It runs NUnit a
 
 | Omitted from the stock UI run | Existing coverage |
 | --- | --- |
+| Stash insurance action | The managed client fixture asks EFT’s item menu whether **Insure** is actionable for eligible and ineligible items under both F12 settings. UI-16 covers the visible menu and pre-raid navigation. [Client contracts](../Tests/Test-Contracts.ps1) |
 | Mail timing, rapid repeat deals, barter and exchange guards | The client fixtures control delayed acknowledgements, queue flushes and purchase guards. The stock handler checks the items and price of the first paid deal. [Client contracts](../Tests/Test-Contracts.ps1) · [Sale tests](../Tests/SaleTests.cs) |
 | Flea purchase buttons and confirmation | The fixture reuses one EFT purchase button for simulated and trader offers, delivers a missing unlock, and checks its caption and enabled state. It exercises a missing fitted part, a mixed cart, an in-flight catalogue read and both F12 settings at dialog, exchange and payment time. [Flea UI fixture](../Tests/Test-Contracts.ps1) |
 | Other magazine footprints, full stash, cleanup counts and retries | The fixtures assert exact batch sizes, placement failure, loaded or locked contents and replayed requests against inventory state. [Client contracts](../Tests/Test-Contracts.ps1) · [Progression](../Tests/ProgressionTests.cs) · [Cleanup](../Tests/StashCleanupTests.cs) |

@@ -1,6 +1,6 @@
 # Harmony patch inventory
 
-Catalogue patches 38 runtime targets, 35 in the EFT client and 3 in the SPT server. Each row names the patch class, original method, hook and feature. A target with multiple hooks counts once. [Client registration](../Client/Plugin.cs) · [Server registration](../Server/Lifecycle.cs)
+Catalogue patches 41 runtime targets, 38 in the EFT client and 3 in the SPT server. Each row names the patch class, original method, hook and feature. A target with multiple hooks counts once. [Client registration](../Client/Plugin.cs) · [Server registration](../Server/Lifecycle.cs)
 
 ## Server ownership scans
 
@@ -89,6 +89,14 @@ Trader sales and flea listings each have a default-on switch. Each enabled switc
 | `GearSales.Sell` | `Assortment.Sell` | Prefix | Reads the trader sale switch at confirmation. When enabled, checks the originals behind the staged copies and cancels the whole sale if any contains covered gear. |
 | `GearSales.SelectOffer` | `RagFair.CanBeSelectedAtRagfair` | Prefix | With flea listing protection on, blocks selecting a restricted item for a listing and supplies the reason to the UI. |
 | `GearSales.ConfirmOffer` | `AddOfferWindow.CheckRestrictions` | Prefix | Reads the flea listing switch at confirmation. When enabled, checks every selected item for restricted contents. |
+
+## Client insurance
+
+| Patch | Target | Hook | Feature |
+| --- | --- | --- | --- |
+| `InsuranceEligibilityPatch` | `InsuranceCompany.ItemTypeAvailableForInsurance(Item)` | Postfix | Marks the item ineligible when **Disable insurance** is on. [Source](../Client/Insurance.cs) |
+| `InsuranceEligibilityPatch` | `InsuranceCompany.ItemTypeAvailableForInsurance(InsuredItem)` | Postfix | Applies the same switch to the wrapped item. [Source](../Client/Insurance.cs) |
+| `SkipInsuranceScreenPatch` | `InsuranceScreenController.ShowScreen(EScreenState)` (inherited) | Prefix | Advances past the insurance screen when the switch is on. Other controllers proceed normally. [Source](../Client/Insurance.cs) |
 
 ## Test-only hooks
 

@@ -22,6 +22,7 @@ Use EFT’s equipment picker, modding, builds and presets views to create free c
 | Flea purchases | Buy from simulated sellers and traders when the item or an eligible fitted part still needs unlocking. Once you can spawn the item and have all its fitted unlocks, the purchase button reads **Unlckd**. The offer and price stay visible. Loose ammo, meds and barter goods use the usual purchase rules. |
 | PMC trader sales and flea listings | The client blocks selling gear you can spawn, including gear fitted to or packed inside another item. This applies to Fence and flea listings as well. Ammo, medicine and barter goods follow the usual sale rules. |
 | Post-raid Scav Sell All | Sell your remaining Scav loadout to Fence at the normal price. Gear you transfer to your PMC follows the PMC sale rules. |
+| Insurance | You can’t insure items, and raid preparation skips the insurance screen. SPT still handles returns for gear you insured earlier. |
 
 Stash cleanup respects EFT item locks. If a rig holds a loaded magazine, an empty unlocked magazine and an unlocked pistol, the rig and loaded magazine stay. The empty magazine and pistol are discarded. The notification reads **Discarded 2 items, skipped 2**. A whole build discarded together counts as one item. Equipped gear and the sorting table are outside the search.
 
@@ -51,7 +52,7 @@ The server waives trader loyalty spending requirements by default. To use the sp
 
 ## F12 settings
 
-Open **F12 → Catalogue** on the player client. All seven switches start **on**. Each client installation saves its own choices for all profiles played there. The stash button and flea purchase controls update immediately. For other switches, reopen the affected view. EFT initializes the bottom-menu **Edit Build** button when it loads your profile, so reload the profile to refresh that shortcut.
+Open **F12 → Catalogue** on the player client. All eight switches start **on**. Each client installation saves its own choices for all profiles played there. The stash button and flea purchase controls update immediately. For other switches, reopen the affected view. EFT initializes the bottom-menu **Edit Build** button when it loads your profile, so reload the profile to refresh that shortcut.
 
 | Turn this switch off | What changes |
 | --- | --- |
@@ -62,6 +63,7 @@ Open **F12 → Catalogue** on the player client. All seven switches start **on**
 | Prevent selling gear you can spawn to traders | Sell spawnable gear to traders who buy it, including Fence. |
 | Prevent listing gear you can spawn on the flea market | List spawnable gear that meets the flea market’s ordinary requirements. |
 | Allow Modding and Edit Build before constructing the Workbench | Both editors follow EFT’s Workbench requirement. |
+| Disable insurance | Under **Insurance**, turn this off to insure eligible gear and use the pre-raid insurance screen. If you also use FeatureTweaks, turn off its insurance restriction too. |
 
 Under **Debug**, confirm **Unlock all eligible gear** to unlock every eligible model, including modded gear, for the active PMC. **Reset catalogue to currently owned gear** forgets historical unlocks and rebuilds the catalogue from equipped gear, stash, sorting table, supported hideout displays and their contents. Both actions work out of raid. Reset preserves handbook examinations.
 

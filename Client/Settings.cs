@@ -14,6 +14,7 @@ internal static class Settings
     internal static ConfigEntry<bool> PreventTraderSelling;
     internal static ConfigEntry<bool> PreventFleaListing;
     internal static ConfigEntry<bool> EarlyWorkbench;
+    internal static ConfigEntry<bool> DisableInsurance;
     private static ConfigEntryBase _confirm;
     private static IEftSession _profileSession;
 
@@ -33,6 +34,8 @@ internal static class Settings
             "Block PMC sales to traders, including Fence, if the sale contains gear you can spawn.");
         PreventFleaListing = config.Bind("Trading", "Prevent listing gear you can spawn on the flea market", true,
             "Block new flea listings if the offer contains gear you can spawn.");
+        DisableInsurance = config.Bind("Insurance", "Disable insurance", true,
+            "Prevent insuring any item and skip the pre-raid insurance screen.");
 
         Button(config, "Unlock all eligible gear", "Unlock every eligible gear model, including modded gear.", false);
         Button(config, "Reset catalogue to currently owned gear",
