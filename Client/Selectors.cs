@@ -205,12 +205,17 @@ internal static class EquipPreviewTagPatch
         var anchorMax = rect.anchorMax;
         var size = rect.sizeDelta;
         var position = rect.anchoredPosition;
+        var pivot = rect.pivot;
+        var scale = rect.localScale;
         var height = rect.rect.height;
 
         rect.SetParent(view.transform, false);
         rect.SetAsLastSibling();
+        // Scale the text and backing together around the inset corner.
+        rect.pivot = Vector2.up;
+        rect.localScale = scale * 0.5f;
         rect.SetInsetAndSizeFromParentEdge(RectTransform.Edge.Left, 1f, width);
-        rect.SetInsetAndSizeFromParentEdge(RectTransform.Edge.Bottom, 1f, height);
+        rect.SetInsetAndSizeFromParentEdge(RectTransform.Edge.Top, 1f, height);
 
         // EFT can lend this row and its native tag panel to an owned item next.
         var binding = view.ItemContext;
@@ -220,6 +225,8 @@ internal static class EquipPreviewTagPatch
             if (rect == null || parent == null) return;
             rect.SetParent(parent, false);
             rect.SetSiblingIndex(sibling);
+            rect.pivot = pivot;
+            rect.localScale = scale;
             rect.anchorMin = anchorMin;
             rect.anchorMax = anchorMax;
             rect.sizeDelta = size;
