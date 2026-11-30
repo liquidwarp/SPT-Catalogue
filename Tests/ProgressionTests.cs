@@ -1,12 +1,12 @@
 using System.Text.Json;
-using Liquidwarp.Imprint.Server;
+using Liquidwarp.Catalogue.Server;
 using NUnit.Framework;
 using SPTarkov.Common.Extensions;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Profile;
 using SPTarkov.Server.Core.Models.Enums.Hideout;
 
-namespace Liquidwarp.Imprint.Tests;
+namespace Liquidwarp.Catalogue.Tests;
 
 public sealed class ProgressionTests : ServerFixture
 {
@@ -241,7 +241,7 @@ public sealed class ProgressionTests : ServerFixture
         Assert.That(latest.SptData!.GetExtensionData().ContainsKey("unrelated.mod"), Is.True);
         Assert.That(UnlockLedger.Read(Json.Deserialize<SptProfile>(earlier)!).Templates, Is.Empty);
         Assert.That(JsonDocument.Parse(Json.Serialize(Gear.Create(Magazine)[0])!).RootElement.GetRawText(),
-            Does.Not.Contain("imprint"));
+            Does.Not.Contain("catalogue"));
     }
 
     [Test]

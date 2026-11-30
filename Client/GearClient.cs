@@ -11,7 +11,7 @@ using EFT.UI.WeaponModding;
 using Newtonsoft.Json;
 using SPT.Common.Http;
 
-namespace Liquidwarp.Imprint.Client;
+namespace Liquidwarp.Catalogue.Client;
 
 internal static class GearClient
 {
@@ -19,7 +19,7 @@ internal static class GearClient
     {
         [JsonProperty("err")] public int Error { get; set; }
         [JsonProperty("errmsg")] public string Message { get; set; }
-        [JsonProperty("data")] public Catalogue Data { get; set; }
+        [JsonProperty("data")] public CatalogueResponse Data { get; set; }
     }
 
     internal const string UnlockedLabel = "Unlckd";
@@ -277,7 +277,7 @@ internal static class GearClient
         Updated?.Invoke();
     }
 
-    private static async Task<Catalogue> Fetch(string path, int knownRevision = -1)
+    private static async Task<CatalogueResponse> Fetch(string path, int knownRevision = -1)
     {
         var json = knownRevision < 0
             ? await RequestHandler.GetJsonAsync(path)

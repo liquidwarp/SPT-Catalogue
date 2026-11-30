@@ -1,10 +1,10 @@
-using Liquidwarp.Imprint.Server;
+using Liquidwarp.Catalogue.Server;
 using NUnit.Framework;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Eft.Profile;
 
-namespace Liquidwarp.Imprint.Tests;
+namespace Liquidwarp.Catalogue.Tests;
 
 public sealed class StashCleanupTests : ServerFixture
 {

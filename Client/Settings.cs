@@ -3,7 +3,7 @@ using BepInEx.Configuration;
 using EFT;
 using UnityEngine;
 
-namespace Liquidwarp.Imprint.Client;
+namespace Liquidwarp.Catalogue.Client;
 
 internal static class Settings
 {

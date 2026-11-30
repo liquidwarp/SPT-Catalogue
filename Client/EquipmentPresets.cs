@@ -9,7 +9,7 @@ using EFT.UI;
 using EFT.UI.Builds;
 using HarmonyLib;
 
-namespace Liquidwarp.Imprint.Client;
+namespace Liquidwarp.Catalogue.Client;
 
 [HarmonyPatch(typeof(EquipmentBuildsScreen), nameof(EquipmentBuildsScreen.EquipBuild))]
 internal static class EquipmentPresets

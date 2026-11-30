@@ -2,7 +2,7 @@
 
     <PropertyGroup>
         <Authors>Liquidwarp</Authors>
-        <ModName>Imprint</ModName>
+        <ModName>Catalogue</ModName>
         <ModGuidPrefix>net.liquidwarp</ModGuidPrefix>
         <Version>0.4.0</Version>
         <ClientSPTVersion>4.1.6</ClientSPTVersion>

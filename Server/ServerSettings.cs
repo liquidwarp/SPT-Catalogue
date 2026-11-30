@@ -6,7 +6,7 @@ using SPTarkov.Server.Core.DI;
 using SPTarkov.Server.Core.Helpers.Server;
 using SPTarkov.Server.Core.Models.Spt.Tables;
 
-namespace Liquidwarp.Imprint.Server;
+namespace Liquidwarp.Catalogue.Server;
 
 [Injectable(TypePriority = int.MaxValue)]
 public sealed class ServerSettings(TradersTable traders, ModHelper mods, ISptLogger<ServerSettings> log) : IOnLoad

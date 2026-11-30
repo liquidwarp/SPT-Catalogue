@@ -1,4 +1,4 @@
-# Imprint project instructions
+# Catalogue project instructions
 
 Read the documentation relevant to the change and update it in the same change as the implementation.
 
@@ -8,4 +8,4 @@ Read the documentation relevant to the change and update it in the same change a
 
 Before finishing a documentation change, check the affected descriptions against the current source and verify relative links from the file that contains them.
 
-Use the NUnit project in `Tests/Imprint.Tests.csproj` for routine test runs. Run UI tests only when the user explicitly requests them.
+Use the NUnit project in `Tests/Catalogue.Tests.csproj` for routine test runs. Run UI tests only when the user explicitly requests them.

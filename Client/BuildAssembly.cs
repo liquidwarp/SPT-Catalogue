@@ -7,7 +7,7 @@ using EFT.InventoryLogic;
 using EFT.UI;
 using HarmonyLib;
 
-namespace Liquidwarp.Imprint.Client;
+namespace Liquidwarp.Catalogue.Client;
 
 [HarmonyPatch(typeof(EditBuildScreen), nameof(EditBuildScreen.TryToAssembleBuild))]
 internal static class BuildAssembly

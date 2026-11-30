@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using HarmonyLib;
-using Liquidwarp.Imprint.Server;
+using Liquidwarp.Catalogue.Server;
 using NUnit.Framework;
 using SPTarkov.Common.Extensions;
 using SPTarkov.Server.Core.DI.Routing;
@@ -10,21 +10,21 @@ using SPTarkov.Server.Core.Models.Eft.Common.Request;
 using SPTarkov.Server.Core.Models.Eft.Profile;
 using SPTarkov.Server.Core.Models.Enums;
 
-namespace Liquidwarp.Imprint.Tests;
+namespace Liquidwarp.Catalogue.Tests;
 
 public sealed class IntegrationTests : ServerFixture
 {
-    private async Task<Catalogue> ReadCatalogue(int? knownRevision = null)
+    private async Task<CatalogueResponse> ReadCatalogue(int? knownRevision = null)
     {
         var body = knownRevision.HasValue ? JsonSerializer.Serialize(new { knownRevision }) : null;
         var router = new CatalogueRouter(Json, Http, Service);
         var response = await router.HandleStaticAsync(GearProtocol.Catalogue, body, Session, "");
         using var reply = JsonDocument.Parse((string)response);
-        return reply.RootElement.GetProperty("data").Deserialize<Catalogue>()!;
+        return reply.RootElement.GetProperty("data").Deserialize<CatalogueResponse>()!;
     }
 
     [Test]
-    public async Task HistoricalUnlockSurvivesAStockSaveWithoutImprint()
+    public async Task HistoricalUnlockSurvivesAStockSaveWithoutCatalogue()
     {
         Profile.CharacterData!.ScavData = new() { Info = new() };
         var optic = NewItem(Optic, Inventory.Stash!.Value, "hideout");
@@ -89,7 +89,7 @@ public sealed class IntegrationTests : ServerFixture
         var router = new CatalogueRouter(Json, Http, Service);
         var response = await router.HandleStaticAsync(GearProtocol.Receipt, null, Session, "");
         using var receiptReply = JsonDocument.Parse((string)response);
-        var receipts = receiptReply.RootElement.GetProperty("data").Deserialize<Catalogue>()!;
+        var receipts = receiptReply.RootElement.GetProperty("data").Deserialize<CatalogueResponse>()!;
         Assert.That(receipts.Revision, Is.EqualTo(first.Revision));
         Assert.That(receipts.Receipt.RootIds, Is.EqualTo(same.Receipt.RootIds));
         Assert.That(receipts.Discard, Is.Not.Null);

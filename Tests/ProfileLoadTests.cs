@@ -1,5 +1,5 @@
 using HarmonyLib;
-using Liquidwarp.Imprint.Server;
+using Liquidwarp.Catalogue.Server;
 using Microsoft.AspNetCore.Http;
 using NUnit.Framework;
 using SPTarkov.Server.Core.Callbacks;
@@ -10,7 +10,7 @@ using SPTarkov.Server.Core.Models.Spt.Servers;
 using SPTarkov.Server.Core.Routers;
 using SPTarkov.Server.Core.Routers.Static;
 
-namespace Liquidwarp.Imprint.Tests;
+namespace Liquidwarp.Catalogue.Tests;
 
 public sealed class ProfileLoadTests : ServerFixture
 {
@@ -34,7 +34,7 @@ public sealed class ProfileLoadTests : ServerFixture
         var callbacks = new ProfileCallbacks(Http, new(), controller, Profiles);
         var stock = new ProfileStaticRouter(callbacks, Json);
         if (beforeStockAction != null) stock.OnBeforeAction += (_, _) => beforeStockAction();
-        // A later Imprint route returning a string would erase SPT's streamed response.
+        // A later Catalogue route returning a string would erase SPT's streamed response.
         var router = new HttpRouter([stock, new CatalogueRouter(Json, Http, Service)], []);
         var request = new DefaultHttpContext().Request;
         request.Path = "/client/game/profile/list";

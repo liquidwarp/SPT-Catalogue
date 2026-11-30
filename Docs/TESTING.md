@@ -1,15 +1,15 @@
-# Imprint UI test plan
+# Catalogue UI test plan
 
-Use NUnit and the managed client fixtures for routine testing. Run EFT only for an explicitly requested UI check, on a disposable SPT 4 installation with Imprint’s server mod and player plugin. The session skill delegates the suite to one GPT-6.1 Terra worker at Medium effort from any calling model. [Automated suite](DESIGN.md#automated-test-suite) · [SPT UI session skill](../Skills/spt-ui-session/SKILL.md)
+Use NUnit and the managed client fixtures for routine testing. Run EFT only for an explicitly requested UI check, on a disposable SPT 4 installation with Catalogue’s server mod and player plugin. The session skill delegates the suite to one GPT-6.1 Terra worker at Medium effort from any calling model. [Automated suite](DESIGN.md#automated-test-suite) · [SPT UI session skill](../Skills/spt-ui-session/SKILL.md)
 
 ## Choose a run
 
-At the start of each test session, the runner builds the current checkout and installs both the Imprint client plugin and server mod into the selected instance before launching SPT or EFT. This also applies when preparing or resuming a profile. [Build script](../build.ps1)
+At the start of each test session, the runner builds the current checkout and installs both the Catalogue client plugin and server mod into the selected instance before launching SPT or EFT. This also applies when preparing or resuming a profile. [Build script](../build.ps1)
 
 | Request | Run |
 | --- | --- |
 | **Smoke** | UI-01 and UI-04. Browse and dismiss both views. The level 1 Standard USEC has the required gear. On an existing PMC, use an equivalent protected offer, affordable priced offer and loaded magazine. |
-| **Fresh SPT regression** | UI-01 through UI-05, in order, on one verified Standard USEC in one launch. Use default Imprint settings and leave room in the stash. |
+| **Fresh SPT regression** | UI-01 through UI-05, in order, on one verified Standard USEC in one launch. Use default Catalogue settings and leave room in the stash. |
 | **A specific change or case** | Run just the matching check. The focused checks below cover features that need their own screen or fixture. |
 
 ## Stock menu checks
@@ -61,7 +61,7 @@ UI-08’s flea case needs generated offers. On a disposable installation with Fe
 
 ### UI-09 · Trader sales and flea listings
 
-Use an unlocked, otherwise listable item such as an empty M9A3 magazine, plus an ordinary saleable item such as loose M882 ammunition. Use Found in Raid copies if the installation requires them. Choose a trader who buys both. Verify that both Imprint sale switches start on under **F12 → Trading**. Reopen the affected screen after changing a switch so EFT binds fresh quotes and selection states.
+Use an unlocked, otherwise listable item such as an empty M9A3 magazine, plus an ordinary saleable item such as loose M882 ammunition. Use Found in Raid copies if the installation requires them. Choose a trader who buys both. Verify that both Catalogue sale switches start on under **F12 → Trading**. Reopen the affected screen after changing a switch so EFT binds fresh quotes and selection states.
 
 | Trader sales protection | Flea listing protection | Trader Sell tab | Flea Add Offer |
 | --- | --- | --- | --- |
@@ -92,7 +92,7 @@ Run `./build.ps1 -Test -SPTPath $testInstance` for these checks. It runs NUnit a
 | Flea purchase buttons and confirmation | The fixture reuses one EFT purchase button for simulated and trader offers, delivers a missing unlock, and checks its caption and enabled state. It exercises a missing fitted part, a mixed cart, an in-flight catalogue read and both F12 settings at dialog, exchange and payment time. [Flea UI fixture](../Tests/Test-Contracts.ps1) |
 | Other magazine footprints, full stash, cleanup counts and retries | The fixtures assert exact batch sizes, placement failure, loaded or locked contents and replayed requests against inventory state. [Client contracts](../Tests/Test-Contracts.ps1) · [Progression](../Tests/ProgressionTests.cs) · [Cleanup](../Tests/StashCleanupTests.cs) |
 | Receiver recipes, mount and chamber variants, repeat assembly and preset switches | The fixtures compare fitted parts, quantities, packed contents and physical item IDs after applying the build. [Weapon recipes](../Tests/WeaponRecipeTests.cs) · [Editor and preset fixtures](../Tests/Test-EquipmentPresets.ps1) |
-| Loyalty boundaries, examination, profile load and persistence | Fixtures check trader requirements, both characters’ examination records, existing holdings at login and historical unlocks across a stock SPT save without Imprint. Launcher wipe, profile-switch UI and server-setting restarts are reserved for investigations of those paths. [Loyalty](../Tests/TraderLoyaltyTests.cs) · [Progression](../Tests/ProgressionTests.cs) · [Profile load](../Tests/ProfileLoadTests.cs) · [Persistence](../Tests/IntegrationTests.cs) |
+| Loyalty boundaries, examination, profile load and persistence | Fixtures check trader requirements, both characters’ examination records, existing holdings at login and historical unlocks across a stock SPT save without Catalogue. Launcher wipe, profile-switch UI and server-setting restarts are reserved for investigations of those paths. [Loyalty](../Tests/TraderLoyaltyTests.cs) · [Progression](../Tests/ProgressionTests.cs) · [Profile load](../Tests/ProfileLoadTests.cs) · [Persistence](../Tests/IntegrationTests.cs) |
 
 ## Optional mod checks
 

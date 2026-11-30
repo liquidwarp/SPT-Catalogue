@@ -1,6 +1,6 @@
 # Harmony patch inventory
 
-Imprint patches 38 runtime targets, 35 in the EFT client and 3 in the SPT server. Each row names the patch class, original method, hook and feature. A target with multiple hooks counts once. [Client registration](../Client/Plugin.cs) · [Server registration](../Server/Lifecycle.cs)
+Catalogue patches 38 runtime targets, 35 in the EFT client and 3 in the SPT server. Each row names the patch class, original method, hook and feature. A target with multiple hooks counts once. [Client registration](../Client/Plugin.cs) · [Server registration](../Server/Lifecycle.cs)
 
 ## Server ownership scans
 

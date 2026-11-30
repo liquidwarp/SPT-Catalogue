@@ -9,7 +9,7 @@ using SPTarkov.Server.Core.Models.Eft.Profile;
 using SPTarkov.Server.Core.Servers;
 using SPTarkov.Server.Core.Utils;
 
-namespace Liquidwarp.Imprint.Server;
+namespace Liquidwarp.Catalogue.Server;
 
 [Injectable(InjectionType.Singleton)]
 public sealed class GearService(ProfileHelper profiles, GearDefinitions gear, InventoryHelper inventory, SaveServer saves,
@@ -95,10 +95,10 @@ public sealed class GearService(ProfileHelper profiles, GearDefinitions gear, In
         return updated;
     }
 
-    public ValueTask<Catalogue> Read(MongoId id, bool reconcile, CancellationToken ct) =>
+    public ValueTask<CatalogueResponse> Read(MongoId id, bool reconcile, CancellationToken ct) =>
         Read(id, reconcile, null, ct);
 
-    internal async ValueTask<Catalogue> Read(MongoId id, bool reconcile, int? knownRevision, CancellationToken ct)
+    internal async ValueTask<CatalogueResponse> Read(MongoId id, bool reconcile, int? knownRevision, CancellationToken ct)
     {
         var gate = Gate(id);
         await gate.WaitAsync(ct);
@@ -108,7 +108,7 @@ public sealed class GearService(ProfileHelper profiles, GearDefinitions gear, In
             var profile = profiles.GetFullProfile(id);
             var state = ReadLedger(id, profile);
             if (!reconcile)
-                return new Catalogue { Revision = state.Revision, Receipt = state.Receipt, Discard = state.Discard };
+                return new CatalogueResponse { Revision = state.Revision, Receipt = state.Receipt, Discard = state.Discard };
 
             // Catalogue reads also discover direct stash grants made outside the inventory queue.
             state = DiscoverOwned(id, profile, state);
@@ -118,7 +118,7 @@ public sealed class GearService(ProfileHelper profiles, GearDefinitions gear, In
                 StoreLedger(id, profile, state, updated);
                 state = updated;
             }
-            var catalogue = new Catalogue { Revision = state.Revision, Receipt = state.Receipt };
+            var catalogue = new CatalogueResponse { Revision = state.Revision, Receipt = state.Receipt };
             if (knownRevision == catalogue.Revision) return catalogue;
             if (profile.CharacterData?.PmcData?.Encyclopedia is { } encyclopedia)
                 catalogue.Examined = encyclopedia.Keys.Select(t => t.ToString()).Where(state.Templates.Contains).ToArray();
