@@ -26,7 +26,7 @@ Use EFT’s equipment picker, modding, builds and presets views to create free c
 
 Stash cleanup respects EFT item locks. If a rig holds a loaded magazine, an empty unlocked magazine and an unlocked pistol, the rig and loaded magazine stay. The empty magazine and pistol are discarded. The notification reads **Discarded 2 items, skipped 2**. A whole build discarded together counts as one item. Equipped gear and the sorting table are outside the search.
 
-The equipment picker hides the **Unlckd** option when the item already in that slot matches the catalogue build. An equipped headset hides its duplicate. A helmet with a fitted face shield still leaves the bare helmet available unless the picker offers a matching stash copy. In both the equipment picker and live Modding, an offered stash copy with matching parts and contents also covers the free copy. In live Modding, a loaded fitted magazine leaves the empty catalogue magazine available until an empty copy is fitted or offered from the stash.
+In the equipment picker, choose a stash weapon to equip that copy, or choose **Unlckd** to equip a fresh standard build. To make several, move each equipped copy into the stash and select **Unlckd** again. A matching item already equipped in the selected slot hides its duplicate row. In live Modding, a matching fitted or offered stash attachment hides the free option. A loaded fitted magazine still leaves the empty catalogue magazine available if the stash offers no empty copy.
 
 If an inventory update removes an item while its Modding dropdown is open, the old row shows **This item is no longer available.** Reopen the dropdown to see the current choices.
 

@@ -1144,7 +1144,7 @@ public static class ModdingTransactionFixture
         $equipmentRows = $previewRows.GetMethod('Equipment', $flags)
         foreach ($equipped in $bareMount, $otherMount) {
             $pickerSlot.Add($equipped)
-            $rows = @($equipmentRows.Invoke($null, [object[]]@([EFT.InventoryLogic.Item[]]@(), $pickerSlot, $stash)))
+            $rows = @($equipmentRows.Invoke($null, [object[]]@([EFT.InventoryLogic.Item[]]@(), $pickerSlot)))
             if ($equipped -eq $bareMount -and $rows.Count -ne 0) { throw 'The equipment picker offered a duplicate of the equipped mount.' }
             if ($equipped -eq $otherMount -and ($rows.Count -ne 1 -or $rows[0] -ne $emptyMount)) {
                 throw 'The equipment picker hid the bare mount while the equipped mount had an optic.'
@@ -1160,12 +1160,13 @@ public static class ModdingTransactionFixture
                 $null = $stash.Grid.FindLocationForItem($bareMount).Add($bareMount, $false)
             }
             foreach ($equipmentPicker in $false, $true) {
-                $rows = if ($equipmentPicker) { $equipmentRows.Invoke($null, [object[]]@($available, $pickerSlot, $stash)) }
+                $rows = if ($equipmentPicker) { $equipmentRows.Invoke($null, [object[]]@($available, $pickerSlot)) }
                     else { @($available) + @($missingMods.Invoke($null, [object[]]@($available, $pickerSlot, $stash, $false))) }
+                $expectPreview = $equipmentPicker -or !$inStash
                 if ($rows[0] -ne $otherMount -or $rows[1] -ne $bareMount -or
-                    ($inStash -and $rows.Count -ne 2) -or
-                    (!$inStash -and ($rows.Count -ne 3 -or $rows[2] -ne $emptyMount))) {
-                    throw "Only a matching mount in the stash should hide the bare preview (equipment=$equipmentPicker, in stash=$inStash)."
+                    (!$expectPreview -and $rows.Count -ne 2) -or
+                    ($expectPreview -and ($rows.Count -ne 3 -or $rows[2] -ne $emptyMount))) {
+                    throw "Unexpected owned or catalogue rows (equipment=$equipmentPicker, matching copy in stash=$inStash)."
                 }
             }
         }
@@ -1183,7 +1184,7 @@ public static class ModdingTransactionFixture
     Write-Output 'PASS  Only the exact preview click in live Modding requires a ready catalogue.'
     Write-Output 'PASS  A conflicting attachment blocks preview hover and click with the stash error, and removing it permits a move or swap.'
     Write-Output 'PASS  The equipment picker hides a duplicate of the equipped mount and offers the bare mount when an optic is fitted.'
-    Write-Output 'PASS  Equipment and live Modding hide the preview for a matching stash build. Edit Build adds only missing templates.'
+    Write-Output 'PASS  A matching stash build leaves the equipment preview available and covers the live Modding preview. Edit Build adds only missing templates.'
 
     # Exercise the actual trader hooks with managed EFT objects, without constructing Unity views.
     $privateInstance = [Reflection.BindingFlags]'Instance, NonPublic'

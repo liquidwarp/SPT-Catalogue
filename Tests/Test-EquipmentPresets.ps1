@@ -223,13 +223,15 @@ public static class EquipCalls
         $pickerSlot = [Slot]::new('fixture', [ItemFilter[]]@($filter), $false, 'Merge')
         $offered = [Item[]]@($item)
         if ($item -eq $copy) {
-            $rows = @($equipmentRows.Invoke($null, [object[]]@($offered, $pickerSlot, $stash)))
-            if ($rows.Count -ne 1 -or $rows[0] -ne $copy) { throw 'The chambered rifle should cover the equipment picker choice.' }
+            $rows = @($equipmentRows.Invoke($null, [object[]]@($offered, $pickerSlot)))
+            if ($rows.Count -ne 2 -or $rows[0] -ne $copy -or $rows[1] -ne $target) {
+                throw 'The equipment picker should offer the chambered stash rifle and the standard catalogue rifle.'
+            }
         } elseif (@($missingMods.Invoke($null, [object[]]@($offered, $pickerSlot, $stash, $false))).Count) {
             throw 'The chambered launcher should cover the live Modding choice.'
         }
     }
-    Write-Output 'PASS  Equipment and live Modding recognize a chambered rifle and launcher as their empty-chamber catalogue builds.'
+    Write-Output 'PASS  The equipment picker offers a fresh rifle alongside the chambered stash rifle. The chambered launcher covers the live Modding preview.'
 
     $fittedMag = [Magazine]::new((New-ItemId), $magTpl)
     $looseMag = [Magazine]::new((New-ItemId), $magTpl)

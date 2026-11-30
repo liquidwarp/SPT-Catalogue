@@ -67,15 +67,10 @@ internal static class PreviewRows
         return items[0];
     }
 
-    internal static IEnumerable<Item> Equipment(IEnumerable<Item> owned, Slot slot, Stash stash)
+    internal static IEnumerable<Item> Equipment(IEnumerable<Item> owned, Slot slot)
     {
-        var shown = new HashSet<string>();
-        foreach (var item in owned)
-        {
-            RememberStashCopy(shown, item, stash);
-            yield return item;
-        }
-        foreach (var item in Missing(slot, shown, equipment: true)) yield return item;
+        foreach (var item in owned) yield return item;
+        foreach (var item in Missing(slot, null, equipment: true)) yield return item;
     }
 
     internal static IEnumerable<Item> MissingMods(IEnumerable<Item> offered, Slot slot, Stash stash, bool editBuild)
@@ -101,7 +96,7 @@ internal static class PreviewRows
     {
         foreach (var id in CandidateTemplates(slot))
         {
-            if (shown.Contains(id)) continue;
+            if (shown != null && shown.Contains(id)) continue;
             var item = Get(id);
             if (item == null || !slot.CanAccept(item) || PresetItems.SameBuild(item, slot.ContainedItem)) continue;
             if (equipment && item is Weapon weapon)
@@ -165,7 +160,7 @@ internal static class EquipRowsPatch
             ___UI.AddDisposable(watcher.StopWatching);
         }
         if (!GearClient.Ready) return;
-        __result = PreviewRows.Equipment(__result, ____slot, ____inventoryController.Inventory.Stash);
+        __result = PreviewRows.Equipment(__result, ____slot);
     }
 }
 
