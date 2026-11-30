@@ -112,11 +112,29 @@ Run a compatibility check when the named integration is in scope and its mod is 
 | Integration | What to observe |
 | --- | --- |
 | Foldables, Equip From Weapon Rack, or Unload All Magazines | Use the Razor list check above for Foldables. With Equip From Weapon Rack, a rack-only match keeps its **Rack** row alongside the catalogue choice. With Unload All Magazines, UI-10 shows **Lock → trash can → Unload → Sort**. |
-| Choo² Trader Modding, WeaponBuilderSearch, or Modding Stats Helper | For Choo², compare the quote on a rebound Edit Build slot and verify that **Quick Buy Items** charges the quoted price. For WeaponBuilderSearch, keep typing a query through a catalogue refresh and reopen the slot to see the newly earned row. For Stats Helper, hover an owned row and a catalogue row and check which part its tooltip describes. |
+| Choo² Trader Modding | UI-17 checks the paid total and actual purchases. UI-18 checks repricing when the catalogue changes in the editor. [Fixtures and steps](#trader-modding-in-edit-build) |
+| WeaponBuilderSearch or Modding Stats Helper | For WeaponBuilderSearch, keep typing a query through a catalogue refresh and reopen the slot to see the newly earned row. For Stats Helper, hover an owned row and a catalogue row and check which part its tooltip describes. |
 | Mod Source | Hover a blocked trader offer with a known item or offer origin. Verify the origin tab appears above the two-line spawn hint. Move to a priced offer and verify its price and its own origin. A vanilla offer with no known origin should have no tab. |
 | UI Fixes, TraderSearch, or Improved Tab UI | Use UI-01 through the installed trader shortcut or search filter. With both UI Fixes and TraderSearch, use the shortcut on a filtered result. Use UI-13 for a reset on **Pouches** with Improved Tab UI. |
 | Installed traders, SVM, or item packs | Use the named trader’s tier and access prerequisites, or the affected item’s picker or delivery. For SVM with Scorpion, compare Prapor and Scorpion at LL2 against the reviewed settings. [Trader examples and thresholds](DESIGN.md#installed-trader-examples) · [Mod-specific cases](DESIGN.md#installed-mod-compatibility) |
 | Fika | For a menu isolation change, have two clients with different catalogues and sale settings inspect the same gear. Each sees its own unlocks and sale eligibility. A shared raid requires human players. |
+
+### Trader Modding in Edit Build
+
+Use a disposable PMC and Choo² Trader Modding 2.1.2. Enable its build cost, price tags, fitted-item price tags and coloured borders. Use full prices and record balances in each offer’s currency. Restore changed F12 settings after the cases.
+
+**UI-17 · Quick Buy and Assemble**
+
+1. Pick an owned weapon and compatible missing parts with affordable, in-stock cash offers. Use one historically unlocked part and two distinct locked parts that can all fit together. Check that the unlocked part has no remaining physical copies and the locked parts have never been owned. Record each trader price and the starting wallet.
+2. In Edit Build, plan only the unlocked part. Check its dropdown row and fitted preview for a price tag. Both should be unpriced, and Build Cost should show no payable amount. Click **Quick Buy Items**. The wallet and inventory counts should stay at their starting values.
+3. Keep the unlocked part in the plan and add both locked parts. Each should show its own price in the dropdown and on the build. Build Cost should equal the two locked offers. Click **Quick Buy Items** once. Verify one copy of each paid part arrives, both quoted amounts are deducted, and zero copies of the free part arrive. Check that both purchases complete even if the first delivery refreshes the catalogue.
+4. Click **Assemble** once. Verify all three parts are fitted, exactly one copy of the free part was issued, and the wallet is unchanged from step 3. Compare the saved weapon, remaining loose copies and wallet after logout.
+
+**UI-18 · Repricing and reused rows**
+
+1. On a disposable PMC, plan a single missing, trader-buyable part with a locked template. Use a model outside the standard builds of this PMC’s owned weapons so a reset can revoke its unlock. Record its quote in the dropdown, on the fitted preview and in Build Cost.
+2. With its dropdown open, confirm Catalogue’s F12 **Unlock all eligible gear** action and dismiss F12. If WeaponBuilderSearch is present, first enter a matching search and verify the query survives. Close the dropdown. The same plan should lose its fitted price and payable total. Reopen the dropdown and verify the price is gone there too. Click Quick Buy and verify no wallet or inventory change.
+3. With the menu closed and the unowned part still selected, confirm **Reset catalogue to currently owned gear**. The original price and total should return. Reopen the slot, switch between the locked part and a compatible unlocked part, and check the dropdown and fitted tags each time. Toggle Choo²’s price-tag settings off and rebind the slot. Tags should disappear while Build Cost still follows the selected paid parts. Cancel the plan.
 
 ## Human raid checks
 

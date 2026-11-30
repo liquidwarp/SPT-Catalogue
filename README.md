@@ -38,7 +38,7 @@ Ragman’s **Circulate** requires selling backpacks and tactical rigs. You can t
 
 Weapons use their published default build when one is available and usable. Otherwise the mod chooses the complete offer from a trader other than Fence with the fewest fitted parts, then the lowest loyalty level. A weapon with no complete offer can be issued bare if it already has every vital part. Earning a weapon also earns its standard parts, including on existing profiles. A receiver the catalogue cannot issue keeps its **+** tab even after you earn it.
 
-In Edit Build, selecting a part previews it. **Assemble** supplies missing unlocked parts for free. If you use Choo² Trader Modding, its price tags show the cost of **Quick Buy Items**, which makes a paid trader purchase. With WeaponBuilderSearch, newly earned parts appear the next time the slot list opens after a catalogue refresh.
+In Edit Build, selecting a part previews it. **Assemble** supplies missing unlocked parts for free. With Choo² Trader Modding, unlocked parts have no price tag and add nothing to **Build Cost**. **Quick Buy Items** buys only the remaining parts on its shopping list. With WeaponBuilderSearch, newly earned parts appear the next time the slot list opens after a catalogue refresh.
 
 Modding and Edit Build are available from the stash before you construct the Workbench, including the Edit Build button on the bottom menu.
 

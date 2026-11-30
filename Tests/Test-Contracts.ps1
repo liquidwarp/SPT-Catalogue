@@ -646,6 +646,61 @@ public sealed class TransferFrame : System.Threading.SynchronizationContext
         try {
             $live = [EFT.UI.WeaponModding.WeaponModdingScreen+WeaponModdingScreenController]::new($null, $menuController, $null)
             $edit = [EFT.UI.EditBuildScreen+EditBuildScreenController]::new($null, $menuController, $backend._session)
+            $null = $harmony.Patch($gear.GetMethod('Warn', $flags), [HarmonyLib.HarmonyMethod]::new([PurchaseFixture].GetMethod('Warn')))
+            $chooPath = Join-Path $installDir 'BepInEx/plugins/ChooChoo-TraderModding.dll'
+            if (Test-Path -LiteralPath $chooPath) {
+                $choo = [Reflection.Assembly]::LoadFrom($chooPath)
+                $utils = $choo.GetType('TraderModding.TraderModdingUtils', $true)
+                $compat = $client.GetType("$namespace.TraderModding", $true)
+                $compat.GetMethod('Install', $flags).Invoke($null, @($choo))
+                $tag = $utils.GetMethod('AddItemPriceTag')
+                $classify = $utils.GetMethod('GetColorForItem')
+                $quickBuy = $choo.GetType('TraderModding.TraderModdingScript').GetMethod('TryToBuyItems')
+                foreach ($target in $tag, $classify, $quickBuy) {
+                    if ([HarmonyLib.Harmony]::GetPatchInfo($target).Owners -notcontains 'net.liquidwarp.catalogue.tradermodding') {
+                        throw "Missing Trader Modding integration on $target."
+                    }
+                }
+                $choo.GetType('TraderModding.Config.TraderModdingConfig').GetMethod('InitConfig').Invoke($null, (, $config))
+                # Choo² should still mark an attached part for detaching when Catalogue clears its purchase flag.
+                $chooGlobals = $choo.GetType('TraderModding.Globals')
+                $lockedPart = [EFT.InventoryLogic.Item]::new('000000000000000000000091', (New-SaleTemplate '000000000000000000000090' $null))
+                $chooGlobals.GetField('itemsInUseTemplates').SetValue($null, [EFT.MongoID[]]@($purchase.TemplateId, $lockedPart.TemplateId))
+                $edit.Closed = $false
+                foreach ($editor in $edit, $live) {
+                    $screens._currentScreenController = $editor
+                    foreach ($part in $purchase, $lockedPart) {
+                        $freeInBuild = $editor -eq $edit -and $part -eq $purchase
+                        $argsForColor = [object[]]@($part, [UnityEngine.Color]::black, $false, $false)
+                        $null = $classify.Invoke($null, $argsForColor)
+                        $showPrice = $compat.GetMethod('ShowPrice', $flags).Invoke($null, @($part))
+                        if ($argsForColor[2] -eq $freeInBuild -or !$argsForColor[3] -or $showPrice -eq $freeInBuild) {
+                            throw "Expected free=$freeInBuild for $part in $editor. Price=$showPrice, buy=$($argsForColor[2]), detach=$($argsForColor[3]), closed=$($editor.Closed)."
+                        }
+                    }
+                }
+                $screens._currentScreenController = $edit
+                # Both row kinds can pass a null view only when the real price renderer is skipped.
+                foreach ($inDropdown in $true, $false) { $tag.Invoke($null, @($null, $purchase, $inDropdown)) }
+                $shopping = $chooGlobals.GetField('itemsToBuy').GetValue($null)
+                $shopping.Add($lockedPart.TemplateId)
+                $allowBuy = $compat.GetMethod('AllowQuickBuy', $flags)
+                if (!$allowBuy.Invoke($null, $null)) { throw 'Quick Buy refused a current paid quote.' }
+                $shopping.Add($purchase.TemplateId)
+                if ($allowBuy.Invoke($null, $null)) { throw 'Quick Buy accepted a stale mixed quote.' }
+                $shopping.Clear()
+                $readField = $gear.GetField('_loading', $flags)
+                $previousRead = $readField.GetValue($null)
+                try {
+                    $readField.SetValue($null, [Threading.Tasks.TaskCompletionSource[bool]]::new().Task)
+                    if ($allowBuy.Invoke($null, $null)) { throw 'Quick Buy ran while the current catalogue was loading.' }
+                } finally {
+                    $readField.SetValue($null, $previousRead)
+                }
+                $edit.Closed = $true
+                $screens._currentScreenController = $originalScreen
+                Write-Output 'PASS  Trader Modding hooks suppress both earned price tags and the purchase flag, preserving locked quotes and detach decisions.'
+            }
             foreach ($editor in $live, $edit) {
                 $viewType = if ($editor -eq $live) { [EFT.UI.WeaponModding.WeaponModdingScreen] } else { [EFT.UI.EditBuildScreen] }
                 $view = [Runtime.CompilerServices.RuntimeHelpers]::GetUninitializedObject($viewType)
@@ -740,7 +795,6 @@ public sealed class TransferFrame : System.Threading.SynchronizationContext
                 $end.priority = [HarmonyLib.Priority]::Last
                 $null = $harmony.Patch($flea.GetType().GetMethod($methods[0]), $end)
             }
-            $null = $harmony.Patch($gear.GetMethod('Warn', $flags), [HarmonyLib.HarmonyMethod]::new([PurchaseFixture].GetMethod('Warn')))
             function New-FleaOffer($item, $memberType) {
                 $offer = [EFT.UI.Ragfair.Offer]::new()
                 $offer.Item = $item

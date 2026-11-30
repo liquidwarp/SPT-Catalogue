@@ -1,6 +1,6 @@
 # Harmony patch inventory
 
-Catalogue patches 43 runtime targets, 40 in the EFT client and 3 in the SPT server. Each row names the patch class, original method, hook and feature. A target with multiple hooks counts once. [Client registration](../Client/Plugin.cs) · [Server registration](../Server/Lifecycle.cs)
+Catalogue patches up to **46 runtime targets** (including **4 mod compatibility patches**). The player plugin patches 40 EFT targets, including one for text-row compatibility, and 3 additional targets when Choo² Trader Modding is installed. The server patches 3 SPT targets. A target with multiple hooks counts once. Compatibility-only rows are marked **Mod compatibility**. [Client registration](../Client/Plugin.cs) · [Server registration](../Server/Lifecycle.cs)
 
 ## Server ownership scans
 
@@ -34,7 +34,7 @@ The picker displays a catalogue entry as a preview. Selecting it requests a real
 | `StashPatch` | `InventoryScreen.Show(InventoryScreenController)` | Postfix | Refreshes the catalogue on entry. Places the **Discard unlocked gear** trash-can tab directly below Lock in the accessible out-of-raid PMC stash and updates its visibility when the F12 setting changes. [Stash hook](../Client/Selectors.cs) · [Discard tab](../Client/StashDiscardButton.cs) |
 | `EquipRowsPatch` | `EquipItemWindow.GetAvailableItems` | Postfix | Refreshes the catalogue when opening the picker. Appends compatible unlocked previews after all owned choices, including matching stash copies. A matching item already equipped in the selected slot hides its preview. Weapons use their standard build, and an equipped round may occupy an empty preview chamber. [Row filter](../Client/Selectors.cs) · [Matcher](../Client/PresetItems.cs) |
 | `EquipPreviewTagPatch` | `EquipItemWindow.RefreshItemViews` | Postfix | Shows **NLCKD** in the existing tag panel on catalogue previews and hides the empty-list message when previews are available. [Source](../Client/Selectors.cs) |
-| `TextOnlyPickerRowPatch` | `TextOnlySelectableSlotItemView.NewTextOnlySelectableSlotItemView` | Prefix + finalizer | Supplies an inactive image while EFT binds a text row that lacks artwork. Clears the placeholder when binding exits. [Source](../Client/TextOnlyPickerRowPatch.cs) |
+| `TextOnlyPickerRowPatch` | `TextOnlySelectableSlotItemView.NewTextOnlySelectableSlotItemView` | Prefix + finalizer | **Mod compatibility** (Foldables and other item-view hooks). Always registered on EFT. Supplies an inactive image to mod callbacks while EFT binds a text row that lacks artwork and clears it when binding exits. [Source](../Client/TextOnlyPickerRowPatch.cs) |
 | `EquipAvailabilityPatch` | `EquipItemWindow` implementation of `SelectableItemContext.ISelectionContext.IsActive` | Prefix | Enables preview selection when the catalogue is ready and shows **Spawn to stash and equip** on hover. |
 | `EquipSelectionPatch` | `EquipItemWindow.ItemSelectedHandler` | Prefix | Requests one copy, then passes it to EFT’s equip action if the window, slot, and previous item still match. An issued copy stays in the stash if equip fails. |
 
@@ -49,6 +49,14 @@ Live Modding fits a physical attachment. Edit Build lets the player plan a weapo
 | `InstallPatch` | `DropdownManipulation.Select(Item, Slot, out Error)` | Prefix | Rejects stale rows, checks catalogue previews before issuing a copy, and submits one swap for an owned replacement. After success it stows loaded magazines and applies the discard setting to other displaced parts. [Source](../Client/Selectors.cs) |
 | `MissingBuildItemsPatch` | `EditBuildScreen.GetMissingBuildItems` | Postfix | Corrects shortage quantities for unlocked parts, accounting for installed parts, loose copies, and children fitted to those copies. Each physical part counts once. |
 | `BuildAssembly` | `EditBuildScreen.TryToAssembleBuild` | Prefix + finalizer | Calculates shortages for a selected physical receiver. The native click can reuse that result once, and the finalizer clears it when the click ends. A delayed catalogue read or a successful grant triggers a fresh count. EFT handles body selection and assembly. [Source](../Client/BuildAssembly.cs) |
+
+### Choo² Trader Modding compatibility
+
+| Patch | Target | Hook | Feature |
+| --- | --- | --- | --- |
+| `TraderModding.ShowPrice` | `TraderModdingUtils.AddItemPriceTag` | Prefix | **Mod compatibility**. Skips the price tag on unlocked dropdown and fitted parts in Edit Build. [Source](../Client/TraderModding.cs) |
+| `TraderModding.ExcludeUnlocked` | `TraderModdingUtils.GetColorForItem` | Postfix | **Mod compatibility**. Clears the purchase flag for an unlocked template before Choo² adds the slot to its Build Cost and Quick Buy list. [Source](../Client/TraderModding.cs) |
+| `TraderModding.AllowQuickBuy` | `TraderModdingScript.TryToBuyItems` | Prefix | **Mod compatibility**. Checks the active PMC, catalogue read and shopping list before a paid order can start. [Source](../Client/TraderModding.cs) |
 
 ## Client equipment presets
 
@@ -103,6 +111,7 @@ Trader sales and flea listings each have a default-on switch. Each enabled switc
 ## Test-only hooks
 
 - The trader fixture intercepts `SimpleTooltip.SetText` to capture the two-line hint. With Mod Source installed it also registers the trader tooltip transpiler and display postfix from Mod Source to check compatibility. [Contract tests](../Tests/Test-Contracts.ps1)
+- With Choo² installed, the managed fixture registers the three production compatibility hooks against its DLL. It checks price and purchase decisions, detach eligibility, and Quick Buy with current, stale and pending quotes. The shared `GearClient.Warn` test prefix captures refusals. [Contract tests](../Tests/Test-Contracts.ps1)
 
 - `ItemController.TryRunNetworkTransaction` executes transactions against an in-memory inventory for the live Modding replacement checks. [Contract tests](../Tests/Test-Contracts.ps1)
 - Prefixes on `WeaponModdingManipulation.Select`, `DropdownManipulation.PlayUseSound` and `PlayInstallationSound` count native selections and sound requests. The audio prefixes skip playback in the fixture. [Contract tests](../Tests/Test-Contracts.ps1)
