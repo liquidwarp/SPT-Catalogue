@@ -23,17 +23,57 @@ internal static class BuildAssembly
     // EFT immediately asks for shortages again when the click continues into its native buy/assemble flow.
     [ThreadStatic] private static (EditBuildScreen Screen, Weapon Body, Weapon Plan, List<SpawnLine> Missing) _nativeClick;
 
+    private static bool CanSupplyBody(EditBuildScreen screen, Weapon plan) =>
+        Target(screen) == null && GearClient.ReadyFor(screen.InventoryController) && GearClient.IsUnlocked(plan);
+
+    [HarmonyPatch(typeof(EditBuildScreen), nameof(EditBuildScreen.CheckForVitalParts))]
+    private static class Availability
+    {
+        private static void Postfix(EditBuildScreen __instance, bool ___RefreshingWeapon)
+        {
+            if (!___RefreshingWeapon && Plan(__instance) is Weapon plan && CanSupplyBody(__instance, plan))
+                __instance.SetItemReadyToAssembleActive(true);
+        }
+    }
+
+    [HarmonyPatch(typeof(EditBuildScreen), nameof(EditBuildScreen.OpenSelectBodyWindow))]
+    private static class BodyPicker
+    {
+        private static bool Prefix(EditBuildScreen __instance, bool force, Item[] ____acceptableWeaponBodies, UIParent ___UI)
+        {
+            if (force || Target(__instance) != null || Plan(__instance) is not Weapon plan ||
+                !GearClient.OutOfRaid || ____acceptableWeaponBodies is not { Length: > 0 }) return true;
+            var read = GearClient.CurrentRead;
+            if (read.IsCompleted) return !CanSupplyBody(__instance, plan);
+            GearClient.Run(OpenIfLocked(__instance, plan, read, ___UI.CancellationToken));
+            return false;
+        }
+
+        private static async Task OpenIfLocked(EditBuildScreen screen, Weapon plan, Task read, CancellationToken lifetime)
+        {
+            await read;
+            if (!lifetime.IsCancellationRequested && screen != null && screen.isActiveAndEnabled && GearClient.OutOfRaid &&
+                ReferenceEquals(Plan(screen), plan) && Target(screen) == null && !CanSupplyBody(screen, plan))
+                screen.OpenSelectBodyWindow(false);
+        }
+    }
+
     internal static List<SpawnLine> Missing(EditBuildScreen screen, Weapon target)
     {
         if (Plan(screen) is not Weapon plan) return new();
-        var missing = new BuildSupplies(screen, target).Missing(plan);
-        return GearProtocol.Missing(missing.ConvertAll(part => part.StringTemplateId), Array.Empty<string>());
+        var required = new BuildSupplies(screen, target).Missing(plan).ConvertAll(part => part.StringTemplateId);
+        if (target == null) required.Add(plan.StringTemplateId);
+        var lines = GearProtocol.Missing(required, Array.Empty<string>());
+        if (target == null) lines.Find(line => line.TemplateId == plan.StringTemplateId).BareWeapon = true;
+        return lines;
     }
 
     private static bool Prefix(EditBuildScreen __instance, UIParent ___UI)
     {
         _nativeClick = default;
-        if (!GearClient.OutOfRaid || Target(__instance) is not Weapon target || Plan(__instance) is not Weapon plan) return true;
+        if (!GearClient.OutOfRaid || Plan(__instance) is not Weapon plan) return true;
+        var target = Target(__instance) as Weapon;
+        if (target == null && !CanSupplyBody(__instance, plan)) return true;
         if (_assembling) return false;
         var missing = Missing(__instance, target);
         if (missing.Count == 0 || (GearClient.ReadyFor(__instance.InventoryController) && GearClient.CurrentRead.IsCompleted &&
@@ -80,12 +120,30 @@ internal static class BuildAssembly
                 GearClient.Warn("Could not load unlocked gear. Try assembling the preset again.");
                 return;
             }
+            if (target == null && !CanSupplyBody(screen, plan)) return;
             missing.RemoveAll(line => !GearClient.Unlocked.Contains(line.TemplateId));
             if (missing.Count > 0)
             {
-                if (await GearClient.Spawn(missing) == null || !Current()) return;
+                var roots = await GearClient.Spawn(missing);
+                if (roots == null) return;
+                if (!Current())
+                {
+                    if (target == null) GearClient.Warn("The build changed. The issued gear is in your stash.");
+                    return;
+                }
                 PlayerItems(screen) = new List<Item>(inventory.Inventory.GetPlayerItems(EPlayerItems.Stash));
-                screen.method_15();
+                if (target == null)
+                {
+                    target = roots.Find(item => item is Weapon && item.TemplateId == plan.TemplateId) as Weapon;
+                    if (target == null)
+                    {
+                        GearClient.Warn("Could not find the issued weapon for this build. Check your stash.");
+                        return;
+                    }
+                    screen.UpdateItemBody(target);
+                    screen.CheckForVitalParts();
+                }
+                else screen.method_15();
             }
             var installed = WeaponAssembler.GetInstalledMods(target);
             List<Item> remaining;

@@ -1,6 +1,6 @@
 # Harmony patch inventory
 
-Catalogue patches up to **50 runtime targets** (including **4 mod compatibility patches**). The player plugin patches 44 EFT targets, including one for text-row compatibility, and 3 additional targets when Choo² Trader Modding is installed. The server patches 3 SPT targets. A target with multiple hooks counts once. Compatibility-only rows are marked **Mod compatibility**. [Client registration](../Client/Plugin.cs) · [Server registration](../Server/Lifecycle.cs)
+Catalogue patches up to **52 runtime targets** (including **4 mod compatibility patches**). The player plugin patches 46 EFT targets, including one for text-row compatibility, and 3 additional targets when Choo² Trader Modding is installed. The server patches 3 SPT targets. A target with multiple hooks counts once. Compatibility-only rows are marked **Mod compatibility**. [Client registration](../Client/Plugin.cs) · [Server registration](../Server/Lifecycle.cs)
 
 ## Server ownership scans
 
@@ -40,7 +40,7 @@ The picker displays a catalogue entry as a preview. Selecting it requests a real
 
 ## Client Modding and Edit Build
 
-Live Modding fits a physical attachment. Edit Build lets the player plan a weapon and request missing unlocked parts for an owned body when they click **Assemble**. Both editors append compatible catalogue rows in EFT’s native dropdown-open event. Live Modding keeps EFT’s owned choices and skips a duplicate catalogue build when the fitted part or an offered stash copy matches it. For removable armor plates, a match requires both current and maximum durability to match the preview. Unlocked magazines always have an empty catalogue choice. Edit Build checks the template. [Selector patches](../Client/Selectors.cs) · [Assembly patches](../Client/BuildAssembly.cs)
+Live Modding fits a physical attachment. Edit Build lets the player plan a weapon and request missing unlocked parts and, in standalone Builds, a fresh unlocked receiver when they click **Assemble**. Both editors append compatible catalogue rows in EFT’s native dropdown-open event. Live Modding keeps EFT’s owned choices and skips a duplicate catalogue build when the fitted part or an offered stash copy matches it. For removable armor plates, a match requires both current and maximum durability to match the preview. Unlocked magazines always have an empty catalogue choice. Edit Build checks the template. [Selector patches](../Client/Selectors.cs) · [Assembly patches](../Client/BuildAssembly.cs)
 
 | Patch | Target | Hook | Feature |
 | --- | --- | --- | --- |
@@ -50,7 +50,9 @@ Live Modding fits a physical attachment. Edit Build lets the player plan a weapo
 | `ReplaceModdingPartPatch` | `DropdownManipulation.SelectCheck(Item, Slot, out Error)` | Prefix | Checks live Modding rows for detached items and simulates a swap or a direct discard for **NONE**. Loaded magazines need storage space. [Source](../Client/Selectors.cs) |
 | `InstallPatch` | `DropdownManipulation.Select(Item, Slot, out Error)` | Prefix | Rejects stale rows, checks catalogue previews before issuing a copy, and submits one swap for an owned replacement. After a swap it stows loaded magazines and applies the discard setting to other displaced parts. Choosing **NONE** discards the fitted part directly when eligible. [Source](../Client/Selectors.cs) |
 | `MissingBuildItemsPatch` | `EditBuildScreen.GetMissingBuildItems` | Postfix | Corrects shortage quantities for unlocked parts, accounting for installed parts, loose copies, and children fitted to those copies. Each physical part counts once. |
-| `BuildAssembly` | `EditBuildScreen.TryToAssembleBuild` | Prefix + finalizer | Calculates shortages for a selected physical receiver. The native click can reuse that result once, and the finalizer clears it when the click ends. A delayed catalogue read or a successful grant triggers a fresh count. EFT handles body selection and assembly. [Source](../Client/BuildAssembly.cs) |
+| `BuildAssembly.Availability` | `EditBuildScreen.CheckForVitalParts` | Postfix | Enables Assemble for an unlocked plan with no selected receiver after EFT checks the plan. [Source](../Client/BuildAssembly.cs) |
+| `BuildAssembly.BodyPicker` | `EditBuildScreen.OpenSelectBodyWindow` | Prefix | Skips the automatic body picker for an unlocked receiver. A pending catalogue read resolves before the automatic prompt. Explicit selection goes through EFT. [Source](../Client/BuildAssembly.cs) |
+| `BuildAssembly` | `EditBuildScreen.TryToAssembleBuild` | Prefix + finalizer | Requests a bare receiver and missing unlocked parts together when no body is selected. Binds the issued receiver to EFT’s assembler. An owned-body click reuses its initial shortage count until inventory or catalogue data changes. [Source](../Client/BuildAssembly.cs) |
 | `DiscardUnfittedParts` | `WeaponAssembler.Assemble` | Prefix + postfix | Records attachments fitted to the selected Edit Build weapon when automatic discard is enabled. Awaits successful assembly before discarding eligible original parts left loose in the main stash. [Source](../Client/BuildAssembly.cs) |
 
 ### Choo² Trader Modding compatibility
@@ -123,4 +125,4 @@ Trader sales and flea listings each have a default-on switch. Each enabled switc
 - `ClientBackendSession.FlushOperationQueue` holds the mail transfer acknowledgement until the fixture releases it. [Contract tests](../Tests/Test-Contracts.ps1)
 - Prefixes on `RagfairScreen.OfferPurchaseHandler` and `PerformPurchase` count allowed dialogs and payments. A prefix on `GearClient.Warn` captures the refusal message. The row fixture uses a real `DefaultUIButton` and substitutes its `UpdateText`, `UpdateFontSize` and `Interactable` setter to exercise pooled controls without Unity layout or animation. [Flea purchase fixture](../Tests/Test-Contracts.ps1)
 - `EquipmentBuildsScreen.TryApplyBuild` counts simulations. `EquipmentBuildsScreen.ApplyBuild` counts applications and skips the real submission so the fixture can exercise transfers in memory. [Equipment preset tests](../Tests/Test-EquipmentPresets.ps1)
-- `BuildAssembly.Missing` counts shortage calculations and `EditBuildScreen.PerformAssemble` captures the native assembly handoff so the fixture can verify a fully supplied click. [Edit Build fixture](../Tests/Test-EquipmentPresets.ps1)
+- Prefixes on `EditBuildScreen.SetItemReadyToAssembleActive` and `BuildAssembly.Assemble` capture standalone button availability and the receiver and supplies requested on click. `BuildAssembly.Missing` counts shortage calculations and `EditBuildScreen.PerformAssemble` captures the native assembly handoff for a fully supplied owned weapon. [Edit Build fixture](../Tests/Test-EquipmentPresets.ps1)

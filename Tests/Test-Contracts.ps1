@@ -402,10 +402,12 @@ if ($ClientAssembly) {
         if ([HarmonyLib.Harmony]::GetPatchInfo($planner).Owners -contains $harmony.Id) { throw 'Catalogue must leave the assembly planner to EFT.' }
         $inspectHooks = [HarmonyLib.Harmony]::GetPatchInfo([EFT.UI.ItemSpecificationPanel].GetMethod('method_1'))
         if ($inspectHooks.Owners -contains $harmony.Id) { throw 'The mod still modifies the inspect description.' }
-        foreach ($native in @([EFT.Trading.Assortment].GetMethod('SelectItem'), [EFT.UI.EditBuildScreen].GetMethod('CheckForVitalParts'))) {
-            if ([HarmonyLib.Harmony]::GetPatchInfo($native).Owners -contains $harmony.Id) {
-                throw "Catalogue should leave $native to EFT."
-            }
+        if ([HarmonyLib.Harmony]::GetPatchInfo([EFT.Trading.Assortment].GetMethod('SelectItem')).Owners -contains $harmony.Id) {
+            throw 'Catalogue should leave trader selection to EFT.'
+        }
+        $buildAvailability = [HarmonyLib.Harmony]::GetPatchInfo([EFT.UI.EditBuildScreen].GetMethod('CheckForVitalParts'))
+        if ($buildAvailability.Postfixes.owner -notcontains $harmony.Id -or $buildAvailability.Prefixes.owner -contains $harmony.Id) {
+            throw 'Catalogue must let EFT check the plan before enabling assembly for an unlocked receiver.'
         }
         $traderHover = [EFT.UI.DragAndDrop.TradingItemView].GetMethod('ShowTooltip')
         $hoverHooks = [HarmonyLib.Harmony]::GetPatchInfo($traderHover)

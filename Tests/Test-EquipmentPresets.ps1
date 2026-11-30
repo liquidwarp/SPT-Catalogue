@@ -125,6 +125,19 @@ public static class EquipCalls
     public static int Applications;
     public static int ShortageChecks;
     public static int WeaponAssemblies;
+    public static bool StandaloneAvailable;
+    public static bool CaptureAvailability(bool readyToAssemble)
+    {
+        StandaloneAvailable = readyToAssemble;
+        return false;
+    }
+    public static object[] BuildRequest;
+    public static bool CaptureBuildRequest(object[] __args, ref System.Threading.Tasks.Task __result)
+    {
+        BuildRequest = __args;
+        __result = System.Threading.Tasks.Task.CompletedTask;
+        return false;
+    }
     public static int PickerRequests;
     public static bool DescribeBlockedSlot(ref string __result)
     {
@@ -448,9 +461,55 @@ public static class EquipCalls
     $edit.InventoryController = $controller
     $editType.BaseType.GetField('Item', $fields).SetValue($edit, $editPlan)
     $assemble = $client.GetType('Liquidwarp.Catalogue.Client.BuildAssembly')
-    if (!$assemble.GetMethod('Prefix', $static).Invoke($null, [object[]]@($edit, $null))) {
-        throw 'An unlocked plan without a selected weapon body must reach the native body picker.'
+    $pickerPrefix = $assemble.GetNestedType('BodyPicker', 'NonPublic').GetMethod('Prefix', $static)
+    $availability = $assemble.GetNestedType('Availability', 'NonPublic').GetMethod('Postfix', $static)
+    $setAvailable = $editType.GetMethod('SetItemReadyToAssembleActive')
+    $captureAvailability = [EquipCalls].GetMethod('CaptureAvailability')
+    $null = $harmony.Patch($setAvailable, [HarmonyLib.HarmonyMethod]::new($captureAvailability))
+    $bodyChoices = [Item[]]@($editBody)
+    $null = $unlocked.Remove($editPlan.StringTemplateId)
+    $availability.Invoke($null, @($edit, $false))
+    if ([EquipCalls]::StandaloneAvailable -or !$pickerPrefix.Invoke($null, [object[]]@($edit, $false, $bodyChoices, $null)) -or
+        !$assemble.GetMethod('Prefix', $static).Invoke($null, [object[]]@($edit, $null))) {
+        throw 'A locked receiver should keep the native body picker and assembly rules.'
     }
+    $null = $unlocked.Add($editPlan.StringTemplateId)
+    $availability.Invoke($null, @($edit, $false))
+    if (![EquipCalls]::StandaloneAvailable -or $pickerPrefix.Invoke($null, [object[]]@($edit, $false, $bodyChoices, $null)) -or
+        !$pickerPrefix.Invoke($null, [object[]]@($edit, $true, $bodyChoices, $null))) {
+        throw 'An unlocked standalone build should skip the automatic prompt and allow an explicit weapon selection.'
+    }
+    $harmony.Unpatch($setAvailable, $captureAvailability)
+    $captureBuild = [EquipCalls].GetMethod('CaptureBuildRequest')
+    $grant = $assemble.GetMethod('Assemble', $static)
+    $null = $harmony.Patch($grant, [HarmonyLib.HarmonyMethod]::new($captureBuild))
+    $lifetime = [EFT.UI.UIParent]::new()
+    $planOptic = [Mod]::new((New-ItemId), $opticTpl)
+    $editPlan.Slots[1].Add($planOptic)
+    $editBody.Slots[1].Add([Mod]::new((New-ItemId), $opticTpl))
+    try {
+        foreach ($choices in @(, $bodyChoices) + @(, [Item[]]@())) {
+            $editType.GetField('_acceptableWeaponBodies', $fields).SetValue($edit, $choices)
+            [EquipCalls]::BuildRequest = $null
+            if ($assemble.GetMethod('Prefix', $static).Invoke($null, [object[]]@($edit, $lifetime))) {
+                throw 'Standalone Assemble should start the catalogue request.'
+            }
+            $request = [EquipCalls]::BuildRequest
+            $lines = $request[3]
+            $bodies = @($lines | Where-Object BareWeapon)
+            $optics = @($lines | Where-Object TemplateId -eq $planOptic.StringTemplateId)
+            if ($null -ne $request[1] -or $request[2] -ne $editPlan -or $lines.Count -ne 2 -or
+                $bodies.Count -ne 1 -or $bodies[0].TemplateId -ne $editPlan.StringTemplateId -or $bodies[0].Quantity -ne 1 -or
+                $optics.Count -ne 1 -or $optics[0].Quantity -ne 1) {
+                throw 'Standalone Assemble must request one bare receiver, reuse the loose mount and leave the stash weapon and its optic intact.'
+            }
+        }
+    } finally {
+        $harmony.Unpatch($grant, $captureBuild)
+        $null = $editBody.Slots[1].RemoveItemWithoutRestrictions()
+        $null = $editPlan.Slots[1].RemoveItemWithoutRestrictions()
+    }
+    Write-Output 'PASS  Standalone Builds skips automatic weapon selection and requests a fresh receiver with or without an eligible stash weapon.'
     $editType.GetField('_itemBody', $fields).SetValue($edit, $editBody)
     $manipulation = [Runtime.CompilerServices.RuntimeHelpers]::GetUninitializedObject([EditBuildManipulation])
     $editType.GetField('_useAllManipulation', $fields).SetValue($edit, $manipulation)
