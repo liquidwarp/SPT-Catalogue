@@ -166,6 +166,7 @@ public abstract class ServerFixture
     protected async Task<ItemEventRouterResponse> Issue(SpawnRequest request)
     {
         var output = new ItemEventRouterResponse { Warnings = [], ProfileChanges = new() { [Session] = new() { Items = new() { NewItems = [] } } } };
-        return await new SpawnRouter(Service).HandleItemEvent(GearProtocol.Action, Pmc, request, Session, output);
+        var action = request.Lines is [{ BuildParts: not null }] ? GearProtocol.Assemble : GearProtocol.Action;
+        return await new SpawnRouter(Service).HandleItemEvent(action, Pmc, request, Session, output);
     }
 }

@@ -14,6 +14,7 @@ public static class GearProtocol
     public const string Catalogue = "/catalogue/catalogue";
     public const string Receipt = "/catalogue/receipt";
     public const string Action = "CatalogueSpawn";
+    public const string Assemble = "CatalogueAssemble";
     public const string Discard = "CatalogueDiscard";
     public const string UnlockAll = "CatalogueUnlockAll";
     public const string ResetCatalogue = "CatalogueResetCatalogue";
@@ -27,8 +28,18 @@ public static class GearProtocol
             var line = requested[i];
             var previous = recorded[i];
             if (line.TemplateId != previous.TemplateId || line.Quantity != previous.Quantity ||
-                line.BareWeapon != previous.BareWeapon) return false;
+                line.BareWeapon != previous.BareWeapon || !SameBuild(line.BuildParts, previous.BuildParts)) return false;
         }
+        return true;
+    }
+
+    private static bool SameBuild(WeaponBuildPart[]? left, WeaponBuildPart[]? right)
+    {
+        if (left == null || right == null) return left == right;
+        if (left.Length != right.Length) return false;
+        for (var i = 0; i < left.Length; i++)
+            if (left[i] == null || right[i] == null || left[i].TemplateId != right[i].TemplateId || left[i].SlotId != right[i].SlotId ||
+                left[i].ParentIndex != right[i].ParentIndex) return false;
         return true;
     }
 
@@ -74,6 +85,7 @@ public sealed class SpawnLine
     [WireName("templateId")] public string TemplateId { get; set; } = "";
     [WireName("quantity")] public int Quantity { get; set; }
     [WireName("bareWeapon")] public bool BareWeapon { get; set; }
+    [WireName("buildParts")] public WeaponBuildPart[]? BuildParts { get; set; }
 }
 
 public sealed class SpawnReceipt

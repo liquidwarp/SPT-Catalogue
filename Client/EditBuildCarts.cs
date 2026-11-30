@@ -50,7 +50,8 @@ internal static class EditBuildCarts
         {
             Screen = screen;
             _plan = plan;
-            _supplies = new BuildSupplies(screen, BuildAssembly.Target(screen) as Weapon);
+            if (!BuildAssembly.CanSupplyBody(screen, plan))
+                _supplies = new BuildSupplies(screen, BuildAssembly.Target(screen) as Weapon);
         }
 
         internal EEditBuildItemAvailability Availability(Slot slot, Mod option)
@@ -63,6 +64,7 @@ internal static class EditBuildCarts
 
         private bool NeedsCopy(Slot slot, Mod option)
         {
+            if (_supplies == null) return true;
             if (slot.ContainedItem is Mod fitted && fitted.TemplateId == option.TemplateId)
             {
                 _missing ??= _supplies.Missing(_plan);

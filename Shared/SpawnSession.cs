@@ -35,8 +35,14 @@ public sealed class SpawnSession
 
             // The catalogue may have changed since the player opened the picker.
             foreach (var line in lines)
+            {
                 if (!unlocked.Contains(line.TemplateId))
                     throw new SpawnNotice("The requested gear is no longer in your catalogue.");
+                if (line.BuildParts != null)
+                    foreach (var part in line.BuildParts)
+                        if (!unlocked.Contains(part.TemplateId))
+                            throw new SpawnNotice("The requested build is no longer unlocked.");
+            }
 
             var sequence = checked(_lastSequence + 1);
             _uncertain = true;

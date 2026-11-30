@@ -316,7 +316,8 @@ internal static class GearClient
                 if (!ReferenceEquals(session, _session) || !Ready)
                     throw new SpawnNotice("Reopen your stash to request gear.");
                 var done = new TaskCompletionSource<IResult>();
-                session.SendOperationRightNow(new { Action = GearProtocol.Action, sequence, lines = request }, done.SetResult);
+                var action = request.Count == 1 && request[0].BuildParts != null ? GearProtocol.Assemble : GearProtocol.Action;
+                session.SendOperationRightNow(new { Action = action, sequence, lines = request }, done.SetResult);
                 return (await done.Task).Error;
             }
             var receipt = await _requests.Issue(lines, Unlocked, Send, async () => (await Fetch(GearProtocol.Receipt)).Receipt);

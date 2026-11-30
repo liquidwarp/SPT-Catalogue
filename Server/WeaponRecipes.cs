@@ -87,7 +87,10 @@ internal sealed class WeaponRecipes(TemplateTable templates, GearDefinitions gea
         item.Properties?.Slots?.Any(s => s?.Name == null || (s.Required == true && !fitted.Contains(s.Name))) == true ||
         item.Properties?.Chambers?.Any(s => s == null || s.Required == true) == true;
 
-    private RecipePart[]? Read(Item root, Source source)
+    internal bool ValidEditorBuild(List<Item> tree) =>
+        Read(tree[0], new Source(tree), requireVitalParts: false)?.Length == tree.Count;
+
+    private RecipePart[]? Read(Item root, Source source, bool requireVitalParts = true)
     {
         var parts = new List<RecipePart>();
         var merged = new List<int>();
@@ -123,7 +126,7 @@ internal sealed class WeaponRecipes(TemplateTable templates, GearDefinitions gea
                 if (!fitted.Add(name) || !Visit(child, index, childGroup, depth + 1) || !Accepted(slot, parts, start))
                     return false;
             }
-            return !NeedsPart(template, fitted);
+            return !requireVitalParts || !NeedsPart(template, fitted);
         }
 
         if (!Visit(root, -1, 0, 0)) return null;

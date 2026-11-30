@@ -3,6 +3,7 @@ using Liquidwarp.Catalogue.Server;
 using NUnit.Framework;
 using SPTarkov.Common.Extensions;
 using SPTarkov.Server.Core.Models.Common;
+using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Eft.Profile;
 using SPTarkov.Server.Core.Models.Enums.Hideout;
 
@@ -95,6 +96,88 @@ public sealed class ProgressionTests : ServerFixture
         Assert.That(grant.Warnings, Is.Empty);
         Assert.That(grant.ProfileChanges[Session].Items!.NewItems!.Select(i => i.Template.ToString()),
             Is.EqualTo(new[] { Magazine, Optic }));
+    }
+
+    [TestCase(false, 1, true)]
+    [TestCase(true, 1, true)]
+    [TestCase(false, 1, false)]
+    [TestCase(false, 0, true)]
+    public async Task StandaloneBuildPlacesOneFittedRifle(bool rotate, int spareRows, bool roomForBuild)
+    {
+        var owned = Gear.Create(Rifle);
+        var (width, height) = Placement.GetItemSize(Rifle, owned[0].Id, owned);
+        Assert.That(width, Is.GreaterThan(height));
+        Assert.That(height, Is.GreaterThan(1));
+        var rowWidth = rotate ? height : width;
+        var rows = rotate ? width : height;
+        var rotation = rotate ? ItemRotation.Vertical : ItemRotation.Horizontal;
+        var original = Templates.Items[StashTpl];
+        var grid = original.Properties!.Grids!.First();
+        var tiny = new MongoId();
+        Templates.Items[tiny] = original with { Id = tiny, Properties = original.Properties with { Grids =
+            [grid with { Properties = grid.Properties! with { CellsH = rowWidth, CellsV = spareRows + rows + (roomForBuild ? rows : 0) } }] } };
+        Items[0].Template = tiny;
+        owned[0].ParentId = Inventory.Stash!.Value.ToString();
+        owned[0].SlotId = "hideout";
+        owned[0].Location = new ItemLocation { X = 0, Y = spareRows, R = rotation, Rotation = rotate };
+        Items.AddRange(owned);
+        Service.Observe(Session);
+        var originalWeapon = Json.Serialize(owned);
+        var plan = Gear.Recipe(Rifle).Select(p => new WeaponBuildPart { TemplateId = p.Template, ParentIndex = p.ParentIndex, SlotId = p.Slot }).ToArray();
+        var request = new SpawnRequest { Sequence = 1, Lines = [new() { TemplateId = Rifle, Quantity = 1, BuildParts = plan }] };
+        var result = await Issue(request);
+        Assert.That(Json.Serialize(owned), Is.EqualTo(originalWeapon));
+        if (!roomForBuild)
+        {
+            Assert.That(result.Warnings!.Single().ErrorMessage, Is.EqualTo("Not enough stash space."));
+            Assert.That(result.ProfileChanges[Session].Items!.NewItems, Is.Empty);
+            Assert.That(Items.Count, Is.EqualTo(owned.Count + 1));
+            Assert.That(UnlockLedger.Read(Profile).Receipt.Sequence, Is.Zero);
+            return;
+        }
+        Assert.That(result.Warnings, Is.Empty);
+        var added = result.ProfileChanges[Session].Items!.NewItems!;
+        Assert.That(added.Select(i => i.Template.ToString()), Is.EqualTo(plan.Select(p => p.TemplateId)));
+        Assert.That(added.Single(i => i.SlotId == "mod_magazine").Template.ToString(), Is.EqualTo(Magazine));
+        Assert.That(added.Single(i => i.ParentId == Inventory.Stash!.Value.ToString()).Id, Is.Not.EqualTo(owned[0].Id));
+        for (int i = 1; i < plan.Length; i++)
+            Assert.That((added[i].ParentId, added[i].SlotId), Is.EqualTo((added[plan[i].ParentIndex].Id.ToString(), plan[i].SlotId)));
+        var body = (ItemLocation)added[0].Location!;
+        Assert.That((body.X, body.Y, body.R), Is.EqualTo((0, spareRows + rows, rotation)));
+        Assert.That((await Issue(request)).ProfileChanges[Session].Items!.NewItems, Is.Empty);
+        var changed = JsonSerializer.Deserialize<SpawnRequest>(JsonSerializer.Serialize(request))!;
+        changed.Lines![0].BuildParts![1].SlotId = "another_slot";
+        Assert.That((await Issue(changed)).Warnings, Is.Not.Empty);
+    }
+
+    [Test]
+    public async Task StandaloneBuildChecksUnlocksAndSlotsAndHonorsCustomPlans()
+    {
+        Award(Rifle);
+        var plan = Gear.Recipe(Rifle).Select(p => new WeaponBuildPart { TemplateId = p.Template, ParentIndex = p.ParentIndex, SlotId = p.Slot }).ToArray();
+        var magazine = plan.Single(p => p.SlotId == "mod_magazine");
+        var line = new SpawnLine { TemplateId = Rifle, Quantity = 1, BuildParts = plan };
+        var request = new SpawnRequest { Sequence = 1, Lines = [line] };
+        magazine.TemplateId = Optic;
+        Assert.That((await Issue(request)).Warnings!.Single().ErrorMessage, Is.EqualTo("This weapon build includes locked gear."));
+        Award(Optic);
+        Assert.That((await Issue(request)).Warnings!.Single().ErrorMessage, Is.EqualTo("This weapon build has incompatible parts."));
+        Assert.That(Items.Count, Is.EqualTo(1));
+        Assert.That(UnlockLedger.Read(Profile).Receipt.Sequence, Is.Zero);
+
+        // A custom receiver with only its magazine is distinct from the standard recipe.
+        var loose = (await Issue(1, (Magazine, 1))).ProfileChanges[Session].Items!.NewItems!.Single();
+        var original = Json.Serialize(loose);
+        request = new() { Sequence = 2, Lines = [line] };
+        magazine.TemplateId = Magazine;
+        line.BuildParts = [plan[0], magazine];
+        var result = await Issue(request);
+        Assert.That(result.Warnings, Is.Empty);
+        var added = result.ProfileChanges[Session].Items!.NewItems!;
+        Assert.That(added.Count, Is.EqualTo(2));
+        Assert.That(added[1].ParentId, Is.EqualTo(added[0].Id.ToString()));
+        Assert.That(added[1].Id, Is.Not.EqualTo(loose.Id));
+        Assert.That(Json.Serialize(Items.Single(i => i.Id == loose.Id)), Is.EqualTo(original));
     }
 
     [TestCase(1)]

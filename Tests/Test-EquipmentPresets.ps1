@@ -487,6 +487,14 @@ public static class EquipCalls
     $planOptic = [Mod]::new((New-ItemId), $opticTpl)
     $editPlan.Slots[1].Add($planOptic)
     $editBody.Slots[1].Add([Mod]::new((New-ItemId), $opticTpl))
+    $prepareBuild = $client.GetType('Liquidwarp.Catalogue.Client.StandaloneBuild').GetMethod('Prepare', $static)
+    $null = $unlocked.Add([string]$opticTpl._id)
+    $argsForPlan = [object[]]@($editPlan, $null)
+    $partial = $prepareBuild.Invoke($null, $argsForPlan)
+    if ($argsForPlan[1].Count -ne 1 -or $argsForPlan[1][0] -ne $planMount -or $partial.BuildParts.Length -ne 2) {
+        throw 'A locked mount should appear in the shopping list even with a loose copy. Its child needs a fitted parent.'
+    }
+    $null = $unlocked.Add([string]$mountTpl._id)
     try {
         foreach ($choices in @(, $bodyChoices) + @(, [Item[]]@())) {
             $editType.GetField('_acceptableWeaponBodies', $fields).SetValue($edit, $choices)
@@ -495,13 +503,13 @@ public static class EquipCalls
                 throw 'Standalone Assemble should start the catalogue request.'
             }
             $request = [EquipCalls]::BuildRequest
-            $lines = $request[3]
-            $bodies = @($lines | Where-Object BareWeapon)
-            $optics = @($lines | Where-Object TemplateId -eq $planOptic.StringTemplateId)
-            if ($null -ne $request[1] -or $request[2] -ne $editPlan -or $lines.Count -ne 2 -or
-                $bodies.Count -ne 1 -or $bodies[0].TemplateId -ne $editPlan.StringTemplateId -or $bodies[0].Quantity -ne 1 -or
-                $optics.Count -ne 1 -or $optics[0].Quantity -ne 1) {
-                throw 'Standalone Assemble must request one bare receiver, reuse the loose mount and leave the stash weapon and its optic intact.'
+            $build = $prepareBuild.Invoke($null, $argsForPlan)
+            $parts = $build.BuildParts
+            if ($null -ne $request[1] -or $request[2] -ne $editPlan -or $null -ne $request[3] -or $argsForPlan[1].Count -ne 0 -or
+                $build.Quantity -ne 1 -or $build.BareWeapon -or $parts.Length -ne 4 -or
+                ($parts.TemplateId -join ',') -ne (@($body._id, $mountTpl._id, $opticTpl._id, $opticTpl._id) -join ',') -or
+                ($parts.ParentIndex -join ',') -ne '-1,0,1,0' -or ($parts.SlotId -join ',') -ne ',mod_handguard,mod_scope,mod_stock') {
+                throw 'Standalone Assemble should request one fitted weapon, including fresh copies of the loose mount and both optics.'
             }
         }
     } finally {
@@ -509,7 +517,7 @@ public static class EquipCalls
         $null = $editBody.Slots[1].RemoveItemWithoutRestrictions()
         $null = $editPlan.Slots[1].RemoveItemWithoutRestrictions()
     }
-    Write-Output 'PASS  Standalone Builds skips automatic weapon selection and requests a fresh receiver with or without an eligible stash weapon.'
+    Write-Output 'PASS  Standalone Builds skips automatic weapon selection and supplies the complete slot tree with or without an eligible stash weapon.'
     $editType.GetField('_itemBody', $fields).SetValue($edit, $editBody)
     $manipulation = [Runtime.CompilerServices.RuntimeHelpers]::GetUninitializedObject([EditBuildManipulation])
     $editType.GetField('_useAllManipulation', $fields).SetValue($edit, $manipulation)

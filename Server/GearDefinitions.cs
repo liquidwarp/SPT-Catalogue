@@ -77,10 +77,35 @@ public sealed class GearDefinitions(TemplateTable templates, GlobalTable globals
         return inserts == null ? parts : [.. parts, .. inserts];
     }
 
-    public List<Item> Create(MongoId id, bool bareWeapon = false)
+    public List<Item> Create(MongoId id, bool bareWeapon = false) =>
+        Create(bareWeapon ? WithIntegralInserts([new(id, -1, null)]) : Recipe(id));
+
+    internal List<Item> CreateEditorBuild(SpawnLine line, HashSet<string> unlocked)
     {
-        var result = new List<Item>();
-        foreach (var part in bareWeapon ? WithIntegralInserts([new(id, -1, null)]) : Recipe(id))
+        var plan = line.BuildParts!;
+        if (line.Quantity != 1 || line.BareWeapon || !IsWeapon(line.TemplateId) || plan.Length == 0 ||
+            plan[0]?.TemplateId != line.TemplateId || plan[0].ParentIndex != -1 || plan[0].SlotId != null)
+            throw new SpawnRejected("Invalid standalone weapon build.");
+        var parts = new RecipePart[plan.Length];
+        for (int i = 0; i < plan.Length; i++)
+        {
+            var part = plan[i];
+            if (part == null || !MongoId.IsValidMongoId(part.TemplateId) || !CanIssue(part.TemplateId) ||
+                (i != 0 && (part.ParentIndex < 0 || part.ParentIndex >= i || string.IsNullOrEmpty(part.SlotId))))
+                throw new SpawnRejected("Invalid weapon build part.");
+            parts[i] = new(part.TemplateId, part.ParentIndex, part.SlotId);
+            if (!unlocked.Contains(part.TemplateId)) throw new SpawnRejected("This weapon build includes locked gear.");
+        }
+        var tree = Create(parts);
+        if (!new WeaponRecipes(templates, this).ValidEditorBuild(tree))
+            throw new SpawnRejected("This weapon build has incompatible parts.");
+        return tree;
+    }
+
+    internal List<Item> Create(RecipePart[] parts)
+    {
+        var result = new List<Item>(parts.Length);
+        foreach (var part in parts)
         {
             var props = templates.Items[part.Template].Properties;
             var upd = new Upd { StackObjectsCount = 1, SpawnedInSession = false };

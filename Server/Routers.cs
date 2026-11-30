@@ -35,6 +35,7 @@ public class CatalogueRouter(JsonUtil json, HttpResponseUtil http, GearService g
 public class SpawnRouter(GearService gear) : ItemEventRouter(
 [
     new ItemRouteAction<SpawnRequest>(GearProtocol.Action, (_, pmc, request, id, output, ct) => gear.Spawn(id, pmc, request, output, ct)),
+    new ItemRouteAction<SpawnRequest>(GearProtocol.Assemble, (_, pmc, request, id, output, ct) => gear.Spawn(id, pmc, request, output, ct)),
     new ItemRouteAction<DiscardRequest>(GearProtocol.Discard, (_, pmc, request, id, output, ct) => gear.Discard(id, pmc, request, output, ct)),
     new ItemRouteAction<BaseInteractionRequestData>(GearProtocol.UnlockAll, (_, pmc, _, id, output, _) => gear.ChangeCatalogue(id, pmc, false, output)),
     new ItemRouteAction<BaseInteractionRequestData>(GearProtocol.ResetCatalogue, (_, pmc, _, id, output, _) => gear.ChangeCatalogue(id, pmc, true, output))

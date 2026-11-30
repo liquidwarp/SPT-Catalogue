@@ -14,7 +14,7 @@ public sealed class SpawnRejected(string message, BackendErrorCodes code = Backe
 
 public sealed record SpawnBatch(SpawnReceipt Receipt, List<Item> Additions)
 {
-    public static SpawnBatch Stage(long sequence, SpawnLine[]? lines, SpawnReceipt previous, GearDefinitions gear,
+    public static SpawnBatch Stage(long sequence, SpawnLine[]? lines, UnlockLedger ledger, GearDefinitions gear,
         InventoryHelper inventory, PmcData pmc, MongoId session, bool foundInRaid)
     {
         if (sequence < 1 || lines is not { Length: > 0 })
@@ -27,6 +27,7 @@ public sealed record SpawnBatch(SpawnReceipt Receipt, List<Item> Additions)
                 throw new SpawnRejected("Invalid template or spawn quantity.");
             total += line.Quantity;
         }
+        var previous = ledger.Receipt;
         if (sequence == previous.Sequence && GearProtocol.SameRequest(lines, previous.Lines))
             return new(previous, []);
         if (sequence - 1 != previous.Sequence)
@@ -47,7 +48,7 @@ public sealed record SpawnBatch(SpawnReceipt Receipt, List<Item> Additions)
         foreach (var line in lines)
             for (int n = 0; n < line.Quantity; n++)
             {
-                var tree = gear.Create(line.TemplateId, line.BareWeapon);
+                var tree = line.BuildParts == null ? gear.Create(line.TemplateId, line.BareWeapon) : gear.CreateEditorBuild(line, ledger.Templates);
                 var expectedCount = additions.Count + tree.Count;
                 inventory.AddItemToStash(session,
                     new() { ItemWithModsToAdd = tree, FoundInRaid = foundInRaid, UseSortingTable = false }, staged, scratch);
