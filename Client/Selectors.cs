@@ -189,7 +189,7 @@ internal static class EquipPreviewTagPatch
             // clear the tag the next time it lends this view to an owned item.
             if (view._tagColor == null && !label.transform.parent.TryGetComponent(out view._tagColor)) continue;
 
-            label.text = "SPAWN";
+            label.text = "Spawn";
             label.gameObject.SetActive(true);
             var rect = view._tagColor.rectTransform;
             PlacePreviewTag(view, rect, Mathf.Max(60f, label.preferredWidth + 12f));
@@ -199,21 +199,13 @@ internal static class EquipPreviewTagPatch
 
     private static void PlacePreviewTag(GridItemView view, RectTransform rect, float width)
     {
-        var parent = rect.parent;
-        var sibling = rect.GetSiblingIndex();
         var anchorMin = rect.anchorMin;
         var anchorMax = rect.anchorMax;
         var size = rect.sizeDelta;
         var position = rect.anchoredPosition;
-        var pivot = rect.pivot;
-        var scale = rect.localScale;
         var height = rect.rect.height;
 
-        rect.SetParent(view.transform, false);
-        rect.SetAsLastSibling();
-        // Scale the text and backing together around the inset corner.
-        rect.pivot = Vector2.up;
-        rect.localScale = scale * 0.5f;
+        // Keep the native tag panel behind the item caption.
         rect.SetInsetAndSizeFromParentEdge(RectTransform.Edge.Left, 1f, width);
         rect.SetInsetAndSizeFromParentEdge(RectTransform.Edge.Top, 1f, height);
 
@@ -222,11 +214,7 @@ internal static class EquipPreviewTagPatch
         void Restore()
         {
             binding.OnDisposed -= Restore;
-            if (rect == null || parent == null) return;
-            rect.SetParent(parent, false);
-            rect.SetSiblingIndex(sibling);
-            rect.pivot = pivot;
-            rect.localScale = scale;
+            if (rect == null) return;
             rect.anchorMin = anchorMin;
             rect.anchorMax = anchorMax;
             rect.sizeDelta = size;

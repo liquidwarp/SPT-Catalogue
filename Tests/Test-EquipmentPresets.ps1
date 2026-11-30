@@ -283,7 +283,7 @@ public static class EquipCalls
     if (!$isActive.Invoke($picker, @($armorContext, $null))) { throw 'Body armor should be selectable with an empty rig slot.' }
     if ($rigSlot.Add($armoredRig, $false).Failed) { throw 'Could not equip the blocking armored rig.' }
     $hoverArgs = @($armorContext, $null)
-    if ($isActive.Invoke($picker, $hoverArgs) -or $hoverArgs[1] -ne 'Slot is blocked') { throw 'Expected a disabled SPAWN row with the slot conflict tooltip.' }
+    if ($isActive.Invoke($picker, $hoverArgs) -or $hoverArgs[1] -ne 'Slot is blocked') { throw 'Expected a disabled Spawn row with the slot conflict tooltip.' }
     $picker.ItemSelectedHandler($armor)
     if ([EquipCalls]::PickerRequests -ne 0) { throw 'Clicking the blocked body armor requested a copy.' }
     $null = $rigSlot.RemoveItem()
