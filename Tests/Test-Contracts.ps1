@@ -271,7 +271,7 @@ if ($ClientAssembly) {
     $settings = $client.GetType("$namespace.Settings")
     $settings.GetMethod('Bind', $flags).Invoke($null, (, $config))
     $discardSwitch = $settings.GetField('DiscardParts', $flags).GetValue($null)
-    $stashButton = $config['Stash', 'Show stash discard button']
+    $stashButton = $config['Stash', 'Show stash cleanup button']
     $buySwitch = $settings.GetField('PreventBuying', $flags).GetValue($null)
     $fleaSwitch = $config['Trading', 'Prevent buying unlocked gear on the flea market']
     $traderSale = $config['Trading', 'Prevent selling gear you can spawn to traders']

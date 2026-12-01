@@ -36,7 +36,7 @@ if ($LASTEXITCODE -ne 0) { throw "dotnet build failed ($LASTEXITCODE)" }
 
 if ($Test) {
     $env:CATALOGUE_TEST_SPT_PATH = (Resolve-Path -LiteralPath $SPTPath).Path
-    dotnet test "$PSScriptRoot\Tests\Catalogue.Tests.csproj" -c $Configuration -m:1 "-p:SPTPath=$SPTPath" "-p:NuGetAudit=false" -tl:off
+    dotnet test "$PSScriptRoot\Tests\Catalogue.Tests.csproj" -c $Configuration -m:1 "-p:SPTPath=$SPTPath" "-p:NuGetAudit=false" -tl:off --logger "console;verbosity=normal"
     if ($LASTEXITCODE -ne 0) { throw "Mod tests failed ($LASTEXITCODE)" }
     $clientAssembly = Join-Path $PSScriptRoot "Client/bin/$Configuration/netstandard2.1/Liquidwarp-Catalogue.Client.dll"
     # SPT's Harmony needs .NET 10. Resolve the test host from the repository's tool manifest.

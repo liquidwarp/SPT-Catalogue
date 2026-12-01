@@ -99,7 +99,7 @@ $run = 'reports/ui-<timestamp>/<printed session folder>'
 
 ## Checks covered by fixtures
 
-Run `./build.ps1 -Test -SPTPath $testInstance` for these checks. It runs NUnit and both PowerShell client fixtures without launching EFT.
+Run `./build.ps1 -Test -SPTPath $testInstance` for these checks. NUnit prints a `Passed` line for each passing case. Both PowerShell client fixtures then print their own `PASS` lines. These checks run without launching EFT.
 
 | Omitted from the stock UI run | Existing coverage |
 | --- | --- |

@@ -12,7 +12,7 @@ The player’s F12 menu exposes eight switches, all **on** by default, and two o
 
 | F12 setting | On | Off |
 | --- | --- | --- |
-| Show stash discard button | Display **Discard unlocked gear** in the PMC stash. | Hide the button immediately and dismiss an open confirmation. A confirmed cleanup can finish. |
+| Show stash cleanup button | Display **Discard unlocked gear** in the PMC stash. | Hide the button immediately and dismiss an open confirmation. A confirmed cleanup can finish. |
 | Automatically discard replaced parts | Replacing a part or choosing **NONE** discards the fitted tree. Loaded magazines go to storage with their rounds. Edit Build discards original attachments left loose in the main stash after success. | Stow the part and its contents in live Modding. Keep all Edit Build leftovers. If storage is full, report the placement failure. |
 | Prevent buying unlocked gear from traders | Show **NLCKD** and block cash and barter deals when the offered item and every eligible fitted part are in the PMC’s spawnable catalogue. Fence uses its ordinary purchase rules. | Show the trader’s price or barter requirements and allow the paid deal. Eligible gear delivered by the deal still earns unlocks. |
 | Prevent buying unlocked gear on the flea market | Apply the same item and fitted-part check to simulated sellers and traders on the flea. | Use EFT’s native flea purchase controls. |
@@ -43,7 +43,7 @@ Each Debug command runs on EFT’s inventory queue and saves the profile before 
 ### F12 verification
 
 - Use UI-16 to check an uninsured item’s **Insure** action and the pre-raid insurance quote with Catalogue’s restriction off. With the restriction on, the action is unavailable and raid preparation goes directly to the same screen that followed insurance in the first pass. [Focused insurance UI test](TESTING.md#ui-16--insurance)
-- Toggle **Show stash discard button** with the stash open, including while its confirmation is visible. Check that hiding dismisses the prompt without a deletion, showing restores one button, and the saved preference applies on reopening the stash.
+- Toggle **Show stash cleanup button** with the stash open, including while its confirmation is visible. Check that hiding dismisses the prompt without a deletion, showing restores one button, and the saved preference applies on reopening the stash.
 - Exercise both discard settings in live Modding by choosing **NONE** and by selecting owned and catalogue replacements. Include a mount with an optic, a loaded magazine, a loaded cylinder, and a full stash. Assemble a preset under each setting. An empty magazine removed from the weapon is discarded with the switch on and stowed with it off.
 - Change the buy switch, reopen the trader and check pricing, selection, barter payment, Fence and post-purchase discovery. Check the stash context menu after reopening it and the taskbar shortcut after reloading the profile at Workbench levels zero and one.
 - Check a nested free copy, newly acquired gear, an unissuable receiver and a mixed sale. The post-raid Scav **Sell All** check is **Skipped** in automated UI runs and requires a human tester. Toggle each market’s protection with a sale staged and check that a direct server submission follows ordinary SPT rules. Switch profiles on one installation and verify both settings follow the client while the unlocks follow the PMC. **Optional if Fika is installed.** Repeat with two players using opposite client settings.
