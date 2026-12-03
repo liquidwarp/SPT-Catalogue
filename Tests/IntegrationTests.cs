@@ -34,8 +34,8 @@ public sealed class IntegrationTests : ServerFixture
     public async Task HistoricalUnlockSurvivesAStockSaveWithoutCatalogue()
     {
         Profile.CharacterData!.ScavData = new() { Info = new() };
-        var optic = NewItem(Optic, Inventory.Stash!.Value, "hideout");
-        var ammo = NewItem(Ammo, Inventory.Stash.Value, "hideout") with { Upd = new() { StackObjectsCount = 20 } };
+        var optic = NewStashItem(Optic, 0, 0);
+        var ammo = NewStashItem(Ammo, 1, 0) with { Upd = new() { StackObjectsCount = 20 } };
         Items.AddRange([optic, ammo]);
         var earned = await ReadCatalogue();
         Assert.That(earned.Templates, Is.EqualTo(new[] { Optic }));

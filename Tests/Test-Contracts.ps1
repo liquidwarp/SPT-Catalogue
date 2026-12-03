@@ -148,7 +148,8 @@ try {
         Write-Output "PASS  $typeName has the expected method signatures."
     }
     $properties = @{
-        'EFT.UI.WeaponModding.ModdingScreenSlotView' = @('_locked', '_menu', '_inventoryController')
+        'EFT.UI.WeaponModding.ModdingScreenSlotView' = @('_locked', '_inventoryController')
+        'EFT.UI.WeaponModding.DropDownMenu' = @('_itemsCollection', '_itemsContainer')
         'EFT.MainMenuShowOperation' = @('InventoryController', '_profileDisposables')
         'EFT.UI.EquipItemWindow' = @('_slot', '_viewList', '_placeHolder', '_itemAddress', '_inventoryController')
         'EFT.UI.DragAndDrop.GridItemView' = @('TagName', '_tagColor', 'Caption')
@@ -196,10 +197,11 @@ try {
     Assert-Code 'CompleteOperation invokes the callback' 0xA9AF1D 'FFD0'
     Assert-Call 'SetCurrentBuild checks availability' 0x14F6892 0x14F79F0
     Assert-Call 'SetCurrentBuild refreshes the preview' 0x14F6A6F 0x14F6AA0
+    Assert-Call 'A slot click opens the patched attachment dropdown' 0x17E3DA6 0x17E0D60
     Assert-Call 'DropDownMenu.Show creates the native rows' 0x17E13C4 0x17E19E0
-    Assert-Code 'DropDownMenu.Show dispatches OnMenuOpen' 0x17E1407 '488B8E900000004885C97411488B41184C8B4128'
-    Assert-Code 'DropDownMenu.Show calls the subscribed delegate' 0x17E1422 'FFD0'
     Assert-Call 'DropDownMenu.Show positions the completed menu' 0x17E1429 0x17E1DD0
+    Assert-Code 'ItemObserveScreen.IsActive dispatches Select with simulate=true' 0x323CE32 '41B1014D8BC6488BD5488BCF4C8B9088010000488B80900100004889442428488D442468488944242041FFD2'
+    Assert-Code 'ItemObserveScreen.ToggleSelection dispatches Select with simulate=false' 0x323D071 '4533C94D8BC6488BCD4C8B9288010000488B92900100004889542428488BD7488944242041FFD2'
     Assert-Call 'GridItemView.OnItemAdded checks the affected slot' 0x186259B 0x1862790
     Assert-Call 'GridItemView.OnItemRemoved checks the affected slot' 0x1862652 0x1862790
     Assert-Code 'ManageNewItems supplies CommandStatus.Succeed' 0xAF41F6 '41B801000000'
@@ -240,6 +242,21 @@ if ($ClientAssembly) {
         if ($traderUi.Methods.Body.Instructions.Operand.FullName -ccontains 'System.Void EFT.Trading.Assortment::SelectItem(EFT.InventoryLogic.Item)') {
             throw 'Refreshing trader prices must preserve the native offer selection.'
         }
+        $dropdown = $plugin.GetType("$namespace.ModdingDropdown").Methods | Where-Object Name -ceq 'Postfix'
+        $calls = $dropdown.Body.Instructions.Operand | Where-Object { $_ -is [Mono.Cecil.MethodReference] }
+        foreach ($editor in 'EFT.UI.EditBuildScreen','EFT.UI.WeaponModding.WeaponModdingScreen') {
+            $cast = $calls | Where-Object { $_.Name -ceq 'TryCast' -and $_.GenericArguments[0].FullName -ceq $editor }
+            if (!$cast) { throw "Attachment dropdown does not resolve the native $editor." }
+        }
+        foreach ($call in 'get__itemsCollection','MissingMods','CreateDropdownModdingItemView') {
+            if ($calls.Name -cnotcontains $call) { throw "Missing attachment dropdown integration: $call" }
+        }
+        $spare = $plugin.GetType("$namespace.PreviewRows").Methods | Where-Object Name -ceq 'RememberLooseStashCopy'
+        $gridCheck = $spare.Body.Instructions.Operand | Where-Object {
+            $_ -is [Mono.Cecil.GenericInstanceMethod] -and $_.Name -ceq 'TryCast' -and
+            $_.GenericArguments[0].FullName -ceq 'EFT.InventoryLogic.GridItemAddress'
+        }
+        if (!$gridCheck) { throw 'A part fitted to a stashed weapon must not count as a loose Modding spare.' }
         $picker = $plugin.GetType("$namespace.EquipRowsPatch")
         $pickerCalls = @($picker.Methods.Body.Instructions.Operand.Name) + @($picker.NestedTypes.Methods.Body.Instructions.Operand.Name)
         foreach ($call in 'add_Updated','remove_Updated','AddDisposable','set__refreshRequired') {

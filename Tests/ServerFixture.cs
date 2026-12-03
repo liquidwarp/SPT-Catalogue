@@ -144,6 +144,9 @@ public abstract class ServerFixture
     protected static Item NewItem(string tpl, string? parent = null, string? slot = null) =>
         new() { Id = new MongoId(), Template = tpl, ParentId = parent, SlotId = slot };
 
+    protected Item NewStashItem(string tpl, int x, int y) =>
+        NewItem(tpl, Inventory.Stash!.Value, "hideout") with { Location = new ItemLocation { X = x, Y = y } };
+
     protected static Trader Offer(MongoId trader, params string[] outputs)
     {
         var items = outputs.Select(t => NewItem(t, "hideout", "hideout")).ToList();

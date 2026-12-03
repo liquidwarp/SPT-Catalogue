@@ -6,7 +6,9 @@ Use the .NET 10 SDK and an SPT installation with generated wrappers in `BepInEx/
 
 From the checkout root, set `$sptPath` to that SPT folder and run `./build.ps1 -Test -SPTPath $sptPath`. This builds both components, runs NUnit against the installed assemblies and database with temporary profiles, then runs the PowerShell contract checks. The build installs the mod only when an install switch is supplied. [Build script](../build.ps1) · [NUnit project](../Tests/Catalogue.Tests.csproj)
 
-NUnit resolves all 45 EFT patch targets through the client’s Harmony and interop assemblies. It checks for native method pointer fields and binds each hook to its target overload. [Binding tests](../Tests/ClientPatchTests.cs) · [Patch inventory](PATCHES.md)
+The profile-load test deliberately uses catalogue schema 99, and the purchase test starts with an out-of-stock offer. Both log errors while exercising recovery or rejection. A missing `location` message during stash placement indicates a fixture issue. Give each seeded stash item a non-overlapping grid position so SPT counts its occupied cells. [Profile-load test](../Tests/ProfileLoadTests.cs) · [Purchase test](../Tests/SaleTests.cs) · [Stash fixture helper](../Tests/ServerFixture.cs)
+
+NUnit resolves all 44 EFT patch targets through the client’s Harmony and interop assemblies. It checks for native method pointer fields and binds each hook to its target overload. [Binding tests](../Tests/ClientPatchTests.cs) · [Patch inventory](PATCHES.md)
 
 ### Client contract checks
 
@@ -27,6 +29,12 @@ Use in-game checks for Harmony detours, Unity layout and F12 controls, native lo
 ## In-game verification
 
 For a requested UI check, pass the target SPT installation’s root to the session runner with `-SPTPath`. The runner installs Catalogue there and uses that installation for the session. [SPT UI session skill](../Skills/spt-ui-session/SKILL.md)
+
+To check an unlocked holographic sight, use an MPX Gen 1 upper with an empty optic slot and an earned EOTech XPS3-0. Remove the last loose copy of the sight, then open that slot in **Modding**. Expect one XPS3-0 choice and no new item from browsing. Select it and verify that one copy is fitted. Reopen the slot to check that the fitted sight suppresses its duplicate. In **Edit Build**, selecting the same sight for an empty slot should change only the plan until assembly.
+
+For a weapon in the main stash with three compatible mounts, fit an unlocked laser to the first mount and remove any loose spares. Open the second mount and choose **Spawn**, then do the same on the third. Verify three distinct item IDs are fitted and the first laser retains its ID and mount. Repeat with the weapon equipped. With one matching loose spare available, select its ordinary row and verify its ID moves from the stash to the empty mount while the fitted lasers stay in place.
+
+Repeat the live Modding check by replacing a fitted handguard with a catalogue handguard. Close Modding, reload the profile and verify that both the sight and replacement handguard persist. The inventory queue should move or swap the issued stash IDs. A move from Catalogue’s synthetic `HideoutProduction` owner indicates a preview reached the queue.
 
 ## Automated UI smoke tests
 

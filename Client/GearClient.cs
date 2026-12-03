@@ -9,6 +9,7 @@ using EFT.InventoryLogic;
 using EFT.UI;
 using EFT.UI.Screens;
 using EFT.UI.WeaponModding;
+using Il2CppInterop.Runtime.InteropTypes;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using SPTushonka.Common.Http;
@@ -108,23 +109,17 @@ internal static partial class GearClient
     private static void ScreenChanged(EEftScreenType screen)
     {
         if (!OutOfRaid) return;
-        var screens = EftScreenManager.Instance;
-        // Forward navigation announces the controller before InitScreen assigns its Screen.
-        // The registered view is already available, including when returning with Back.
-        switch (screens.CurrentScreenController)
+        var controller = (Il2CppObjectBase)EftScreenManager.Instance.CurrentScreenController;
+        switch (screen)
         {
-            case WeaponModdingScreen.WeaponModdingScreenController live
-                when screens.TryGetScreen(screen, out var liveView) && liveView is WeaponModdingScreen modding:
-                ModdingDropdown.Bind(modding._menu);
+            case EEftScreenType.WeaponModding when controller?.TryCast<WeaponModdingScreen.WeaponModdingScreenController>() is { } live:
                 Enter(live.InventoryController);
                 break;
-            case EditBuildScreen.EditBuildScreenController editor
-                when screens.TryGetScreen(screen, out var editorView) && editorView is EditBuildScreen build:
-                ModdingDropdown.Bind(build._menu);
+            case EEftScreenType.EditBuild when controller?.TryCast<EditBuildScreen.EditBuildScreenController>() is { } editor:
                 Enter(editor.InventoryController);
                 break;
-            case TransferItemsScreen.TransferItemsScreenController transfer
-                when NativeIdentity.Same(transfer.InventoryController, _menuInventory):
+            case EEftScreenType.TransferItems when controller is TransferItemsScreen.TransferItemsScreenController transfer &&
+                NativeIdentity.Same(transfer.InventoryController, _menuInventory):
                 Enter(_menuInventory);
                 break;
         }

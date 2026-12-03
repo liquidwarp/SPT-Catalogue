@@ -72,15 +72,17 @@ internal static class PreviewRows
         foreach (var item in offered)
         {
             if (editBuild) shown.Add(item.StringTemplateId);
-            else if (item is not Magazine) RememberStashCopy(shown, item, stash);
+            else if (item is not Magazine) RememberLooseStashCopy(shown, item, stash);
         }
         return Missing(slot, shown, equipment: false);
     }
 
-    private static void RememberStashCopy(HashSet<string> shown, Item item, Stash stash)
+    private static void RememberLooseStashCopy(HashSet<string> shown, Item item, Stash stash)
     {
         var id = item.StringTemplateId;
-        if (!shown.Contains(id) && GearClient.Unlocked.Contains(id) && item.IsChildOf(stash) &&
+        // A part on a stashed weapon is also a stash descendant. Only a part in a grid is a spare.
+        if (!shown.Contains(id) && GearClient.Unlocked.Contains(id) &&
+            item.CurrentAddress?.TryCast<GridItemAddress>() != null && item.IsChildOf(stash) &&
             MatchesPreview(Get(id), item, equipment: false)) shown.Add(id);
     }
 

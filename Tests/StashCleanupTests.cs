@@ -17,21 +17,20 @@ public sealed class StashCleanupTests : ServerFixture
         Award(Rifle, Optic, Magazine);
         await Issue(1, (Magazine, 1));
         var empty = Items.Single(i => i.Template == Magazine);
-        var stash = Inventory.Stash!.Value;
-        var box = NewItem(Case, stash, "hideout");
-        var inner = NewItem(Case, box.Id, "main");
+        var box = NewStashItem(Case, 0, 0);
+        var inner = NewItem(Case, box.Id, "main") with { Location = new ItemLocation { X = 0, Y = 0 } };
         empty.ParentId = inner.Id;
         empty.SlotId = "main";
-        var rifle = NewItem(Rifle, stash, "hideout");
+        var rifle = NewStashItem(Rifle, 0, 2);
         var chamber = Templates.Items[Rifle].Properties!.Chambers!.First().Name;
         var round = NewItem(Ammo, rifle.Id, chamber);
         var sight = NewItem(Optic, rifle.Id, "mod_scope");
-        var loaded = NewItem(Rifle, stash, "hideout");
+        var loaded = NewStashItem(Rifle, 0, 5);
         var loadedMag = NewItem(Magazine, loaded.Id, "mod_magazine");
         var retained = new[] { box, inner, loaded, NewItem(Ammo, loaded.Id, chamber), loadedMag,
-            NewItem(Ammo, loadedMag.Id, "cartridges"), NewItem(Ammo, stash, "hideout"),
+            NewItem(Ammo, loadedMag.Id, "cartridges"), NewStashItem(Ammo, 0, 8),
             NewItem(Rifle, Inventory.Equipment!.Value, "FirstPrimaryWeapon"),
-            NewItem(Optic, Inventory.SortingTable!.Value, "main") };
+            NewItem(Optic, Inventory.SortingTable!.Value, "main") with { Location = new ItemLocation { X = 0, Y = 0 } } };
         Items.AddRange([rifle, round, sight, .. retained]);
         Pmc.InsuredItems!.AddRange([new() { ItemId = sight.Id }, new() { ItemId = loadedMag.Id }]);
         var request = Request(1);
@@ -50,7 +49,7 @@ public sealed class StashCleanupTests : ServerFixture
         Saves.DeleteProfileById(Session);
         Saves.AddProfile(disk);
         Profile = disk;
-        var later = NewItem(Optic, stash, "hideout");
+        var later = NewStashItem(Optic, 0, 2);
         Items.Add(later);
         Assert.That((await Send(stock, request)).ProfileChanges[Session].Items!.DeletedItems.Select(i => i.Id),
             Is.EquivalentTo(new[] { rifle.Id, empty.Id }));

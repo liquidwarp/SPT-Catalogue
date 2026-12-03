@@ -61,7 +61,11 @@ public sealed class ClientPatchTests
                 catch (Exception ex) { errors.Add($"{patch.FullName}: {ex.GetBaseException().Message}"); }
             }
             Assert.That(errors, Is.Empty, string.Join(Environment.NewLine, errors));
-            Assert.That(targets, Has.Count.EqualTo(45), "Update the runtime patch inventory when the number of EFT targets changes.");
+            var liveSelect = targets.SingleOrDefault(m => m.DeclaringType?.FullName == "EFT.InventoryLogic.WeaponModdingManipulation" &&
+                m.Name == "Select");
+            Assert.That(liveSelect?.GetParameters().Select(p => p.Name), Is.EqualTo(new[] { "item", "slot", "simulate", "error" }),
+                "The Modding screen dispatches directly to the concrete selection override for hover and click.");
+            Assert.That(targets, Has.Count.EqualTo(44), "Update the runtime patch inventory when the number of EFT targets changes.");
         }
         finally { context.Unload(); }
     }

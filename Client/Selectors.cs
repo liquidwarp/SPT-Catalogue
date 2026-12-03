@@ -11,6 +11,7 @@ using EFT.UI.DragAndDrop;
 using EFT.UI.Screens;
 using EFT.UI.WeaponModding;
 using HarmonyLib;
+using Il2CppInterop.Runtime.InteropTypes;
 using UnityEngine;
 
 namespace Liquidwarp.Catalogue.Client;
@@ -178,20 +179,41 @@ internal static class EquippedModdingSlotPatch
     {
         // Show disables pointer input on every equipped vital slot, even when the
         // inventory context menu allowed this weapon to be opened for modding.
-        if (__instance._locked && moddingScreen is WeaponModdingScreen && item is Weapon && !slot.Locked &&
+        if (__instance._locked && ((Il2CppObjectBase)moddingScreen).TryCast<WeaponModdingScreen>() != null && item is Weapon && !slot.Locked &&
             !(item.CurrentAddress is SlotItemAddress address && address.Slot.Locked) && GearClient.OutOfRaid)
             __instance.SetLockedStatus(false);
     }
 }
 
-[HarmonyPatch(typeof(DropdownManipulation), nameof(DropdownManipulation.SelectCheck))]
+[HarmonyPatch(typeof(WeaponModdingManipulation), nameof(WeaponModdingManipulation.Select),
+    new[] { typeof(Item), typeof(Slot), typeof(bool), typeof(Error) },
+    new[] { ArgumentType.Normal, ArgumentType.Normal, ArgumentType.Normal, ArgumentType.Out })]
 internal static class ReplaceModdingPartPatch
 {
-    private static bool Prefix(DropdownManipulation __instance, Item item, Slot slot, ref Error error, ref bool __result) =>
-        __instance is not WeaponModdingManipulation live || UseNativeSelection(live, item, slot, true, ref error, ref __result);
+    // EFT inlines the dropdown helpers in both the hover and click handlers.
+    [HarmonyPriority(Priority.First)]
+    private static bool Prefix(WeaponModdingManipulation __instance, Item item, Slot slot, bool simulate,
+        ref Error error, ref bool __result)
+    {
+        if (PreviewRows.IsPreview(item))
+        {
+            if (!GearClient.ReadyFor(__instance.InventoryController) || !GearClient.IsUnlocked(item))
+            {
+                error = new StringError("This unlocked part cannot be fitted here.");
+                __result = false;
+                return false;
+            }
+            if (!simulate)
+            {
+                __result = __instance.SelectCheck(item, slot, out error);
+                if (__result) GearClient.Run(Install(__instance, slot, item.StringTemplateId));
+                return false;
+            }
+        }
+        return UseNativeSelection(__instance, item, slot, simulate, ref error, ref __result);
+    }
 
-    // Handle our replacements before EFT calls the four-argument Select that UI Fixes also patches.
-    internal static bool UseNativeSelection(WeaponModdingManipulation live, Item item, Slot slot, bool simulate,
+    private static bool UseNativeSelection(WeaponModdingManipulation live, Item item, Slot slot, bool simulate,
         ref Error error, ref bool result)
     {
         var previous = slot.ContainedItem;
@@ -206,7 +228,7 @@ internal static class ReplaceModdingPartPatch
         if (previous == null || item == previous) return true;
 
         var controller = live.InventoryController;
-        var keep = !Settings.DiscardParts.Value || previous is Magazine { Count: > 0 };
+        var keep = !Settings.DiscardParts.Value || previous.TryCast<Magazine>() is { Count: > 0 };
         if (item == null)
         {
             if (keep) return true;
@@ -225,7 +247,7 @@ internal static class ReplaceModdingPartPatch
         }
 
         var inventory = controller.Inventory;
-        var source = item.CurrentAddress as GridItemAddress;
+        var source = item.CurrentAddress.TryCast<GridItemAddress>();
         // A loaded magazine goes straight to the stash, including the cell freed by the incoming part.
         var destination = keep ? null : inventory.SortingTable?.Grid.FindLocationForItem(previous);
         destination ??= inventory.Stash?.Grid.FindLocationForItem(previous);
@@ -255,7 +277,7 @@ internal static class ReplaceModdingPartPatch
         // A delayed callback must never discard a part the player has since moved or reinstalled.
         if (!expected.Equals(part.CurrentAddress)) return;
         // The player may have loaded an empty magazine while the inventory queue was busy.
-        if (part is Magazine { Count: > 0 })
+        if (part.TryCast<Magazine>() is { Count: > 0 })
         {
             var stash = controller.Inventory.Stash.Grid;
             if (NativeIdentity.Same(expected.Container, stash)) return;
@@ -274,41 +296,12 @@ internal static class ReplaceModdingPartPatch
         var result = await controller.TryRunNetworkTransaction(discard).AsManaged();
         if (result.Failed) GearClient.Warn($"Could not discard the removed part: {result.Error}");
     }
-}
 
-[HarmonyPatch(typeof(DropdownManipulation), nameof(DropdownManipulation.Select),
-    new[] { typeof(Item), typeof(Slot), typeof(Error) }, new[] { ArgumentType.Normal, ArgumentType.Normal, ArgumentType.Out })]
-internal static class InstallPatch
-{
-    private static bool Prefix(DropdownManipulation __instance, Item item, Slot slot, ref Error error, ref bool __result)
-    {
-        if (__instance is not WeaponModdingManipulation live) return true;
-        if (!PreviewRows.IsPreview(item))
-        {
-            var previous = slot.ContainedItem;
-            if (ReplaceModdingPartPatch.UseNativeSelection(live, item, slot, false, ref error, ref __result)) return true;
-            if (__result)
-            {
-                if (item == null) DropdownManipulation.PlayUseSound(previous);
-                else DropdownManipulation.PlayInstallationSound(item);
-            }
-            return false;
-        }
-        if (!GearClient.Ready)
-        {
-            error = new StringError("This unlocked part cannot be fitted here.");
-            __result = false;
-            return false;
-        }
-        __result = __instance.SelectCheck(item, slot, out error);
-        if (__result) GearClient.Run(Install(__instance, slot, item.StringTemplateId));
-        return false;
-    }
-
-    private static async Task Install(DropdownManipulation selector, Slot slot, string template)
+    private static async Task Install(WeaponModdingManipulation selector, Slot slot, string template)
     {
         var screens = EftScreenManager.Instance;
-        if (screens.CurrentScreenController is not WeaponModdingScreen.WeaponModdingScreenController controller) return;
+        var controller = ((Il2CppObjectBase)screens.CurrentScreenController)?.TryCast<WeaponModdingScreen.WeaponModdingScreenController>();
+        if (controller == null) return;
         var screen = controller.Screen;
         bool Current() => NativeIdentity.Same(screens.CurrentScreenController, controller) && !controller.Closed &&
             screen != null && screen.isActiveAndEnabled && NativeIdentity.Same(screen._manipulation, selector);
@@ -322,7 +315,7 @@ internal static class InstallPatch
             var parent = slot.ParentItem;
             if (screen.Item != target ||
                 slot.ContainedItem != previous || parent == null || (parent != target && !parent.IsChildOf(target)) ||
-                !selector.Select(item, slot, out _)) return false;
+                !selector.Select(item, slot, simulate: false, out _)) return false;
             screen.WeaponUpdate();
             return true;
         });
@@ -330,34 +323,41 @@ internal static class InstallPatch
     }
 }
 
+[HarmonyPatch(typeof(DropDownMenu), nameof(DropDownMenu.Show),
+    typeof(ModdingSelectableItemContext), typeof(ModdingScreenSlotView), typeof(ItemController))]
 internal static class ModdingDropdown
 {
-    internal static void Bind(DropDownMenu menu)
+    private static void Postfix(DropDownMenu __instance, ModdingSelectableItemContext itemContext, ModdingScreenSlotView slotView)
     {
-        menu.OnMenuOpen -= Opened;
-        menu.OnMenuOpen += Opened;
+        var inventory = slotView._inventoryController;
+        if (!GearClient.ReadyFor(inventory)) return;
+        var owner = (Il2CppObjectBase)itemContext.ModdingSelectionContext;
+        var editBuild = owner.TryCast<EditBuildScreen>() != null;
+        if (!editBuild && owner.TryCast<WeaponModdingScreen>() == null) return;
+
+        // Show has collected all native choices, including an empty list for an unowned attachment.
+        foreach (var preview in PreviewRows.MissingMods(__instance._itemsCollection, itemContext.Slot, inventory.Inventory.Stash, editBuild))
+            __instance.CreateDropdownModdingItemView(itemContext, preview, inventory, __instance._itemsContainer);
+        if (!editBuild) LabelSpawnRows(__instance._itemsContainer);
     }
 
-    private static void Opened(ModdingScreenSlotView slotView)
+    private static void LabelSpawnRows(RectTransform container)
     {
-        if (!GearClient.Ready) return;
-        var menu = slotView._menu;
-        var context = menu.ItemContext;
-        var inventory = slotView._inventoryController;
-        var editBuild = context.ModdingSelectionContext is EditBuildScreen;
-        if (!editBuild && context.ModdingSelectionContext is not WeaponModdingScreen) return;
-
-        var container = menu._itemsContainer;
-        // EFT has bound the offered rows. Read their actual items before appending any previews.
-        IEnumerable<Item> Offered()
+        for (var i = 0; i < container.childCount; i++)
         {
-            for (int i = 0; i < container.childCount; i++)
+            if (!container.GetChild(i).TryGetComponent(out ModdingSelectableItemView row) || row.Caption == null) continue;
+            if (!PreviewRows.IsPreview(row.Item)) continue;
+
+            var caption = row.Caption;
+            var original = caption.text;
+            caption.text = "Spawn\n" + original;
+            var binding = row.ItemContext;
+            void Restore()
             {
-                if (!container.GetChild(i).TryGetComponent(out ItemView row) || row.Item == null) continue;
-                yield return row.Item;
+                binding.OnDisposed -= Restore;
+                caption.text = original;
             }
+            binding.OnDisposed += Restore;
         }
-        foreach (var preview in PreviewRows.MissingMods(Offered(), context.Slot, inventory.Inventory.Stash, editBuild))
-            menu.CreateDropdownModdingItemView(context, preview, inventory, container);
     }
 }
