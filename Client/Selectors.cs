@@ -68,7 +68,7 @@ internal static class EquipRowsPatch
         var id = window.Pointer;
         void RequestRefresh() => window._refreshRequired = true;
         GearClient.Updated += RequestRefresh;
-        window.UI.AddDisposable(() =>
+        window.UI.AddDisposable(destroy: () =>
         {
             GearClient.Updated -= RequestRefresh;
             OpenWindows.Remove(id);

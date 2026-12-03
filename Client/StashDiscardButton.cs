@@ -28,7 +28,7 @@ internal sealed class StashDiscardButton
         _current = action;
         GearClient.Updated += action.Refresh;
         Settings.ShowStashDiscard.SettingChanged += action.VisibilityChanged;
-        lifetime.AddDisposable(action.Close);
+        lifetime.AddDisposable(destroy: action.Close);
         action.Refresh();
     }
 
@@ -43,6 +43,9 @@ internal sealed class StashDiscardButton
         _button.enabled = false;
         if (_broom == null) _broom = LoadBroom();
         _button._image.sprite = _broom;
+        // EFT bakes this blue into the Lock sprite and sets opacity on the Image.
+        Color32 lockTint = _button._image.color;
+        _button._image.color = new Color32(0x63, 0xBC, 0xD0, lockTint.a);
         _button._image.preserveAspect = true;
         _button._image.raycastTarget = false;
         _button._labelOn.GetComponent<Button>().onClick.AddListener(Ask);

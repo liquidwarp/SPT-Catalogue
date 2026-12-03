@@ -222,6 +222,11 @@ if ($ClientAssembly) {
     $plugin = [Mono.Cecil.ModuleDefinition]::ReadModule((Get-Item -LiteralPath $ClientAssembly).FullName)
     try {
         foreach ($type in $plugin.GetTypes()) {
+            $genericCleanup = $type.Methods.Body.Instructions.Operand | Where-Object {
+                $_ -is [Mono.Cecil.GenericInstanceMethod] -and $_.DeclaringType.FullName -ceq 'CompositeDisposable' -and
+                $_.Name -ceq 'AddDisposable' -and $_.GenericArguments[0].FullName -ceq 'System.Action'
+            }
+            if ($genericCleanup) { throw "$($type.FullName) passes a managed cleanup action to EFT's generic AddDisposable." }
             $menuCalls = $type.Methods.Body.Instructions.Operand | Where-Object {
                 $_ -is [Mono.Cecil.MethodReference] -and $_.DeclaringType.Name -ceq 'DropDownMenu' -and $_.Name -in 'Show', 'Close'
             }

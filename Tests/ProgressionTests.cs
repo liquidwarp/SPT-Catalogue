@@ -286,6 +286,27 @@ public sealed class ProgressionTests : ServerFixture
     }
 
     [Test]
+    public async Task SpawnedPacaCarriesDurabilityOnlyOnItsFourPanels()
+    {
+        const string paca = "5648a7494bdc2d9d488b4583";
+        Award(paca);
+        var result = await Issue(1, (paca, 1));
+        Assert.That(result.Warnings, Is.Empty);
+        var added = result.ProfileChanges[Session].Items!.NewItems!;
+        var carrier = added.Single(i => i.Template == paca);
+        Assert.That(carrier.Upd!.Repairable, Is.Null);
+        var panels = added.Where(i => i.ParentId == carrier.Id.ToString()).ToArray();
+        Assert.That(panels, Has.Length.EqualTo(4));
+        foreach (var panel in panels)
+        {
+            var hp = Templates.Items[panel.Template].Properties!.MaxDurability;
+            Assert.That(hp, Is.Positive);
+            Assert.That(panel.Upd!.Repairable!.Durability, Is.EqualTo(hp));
+            Assert.That(panel.Upd.Repairable.MaxDurability, Is.EqualTo(hp));
+        }
+    }
+
+    [Test]
     public void ArmorIncludesIntegralInsertsAndExcludesRemovablePlates()
     {
         var armor = Templates.Items.Values.First(t => t.Type == "Item" && t.Properties?.Slots?.Any(s =>

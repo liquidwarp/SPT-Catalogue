@@ -30,7 +30,7 @@ internal sealed class TraderPurchases
         _current?.Close();
         if (!GearClient.OutOfRaid) return;
         _current = new TraderPurchases(__instance);
-        __instance.UI.AddDisposable(_current.Close);
+        __instance.UI.AddDisposable(destroy: _current.Close);
     }
 
     private static void Postfix(InventoryController stashController)

@@ -76,7 +76,7 @@ The regression suite covers the startup setting, absent and empty tier lists, cu
 
 ## Discard unlocked gear
 
-The PMC’s main stash has a white broom tab directly below Lock on the lower-left edge of the grid. Hovering shows **Discard unlocked gear**. Clicking opens EFT’s confirmation window.
+The PMC’s main stash has a blue broom icon directly below Lock on the lower-left edge of the grid. Hovering shows **Discard unlocked gear**. Clicking opens EFT’s confirmation window.
 
 > This will discard all gear that you have unlocked and can spawn again for free on the equipment, modding and preset views. Are you sure?
 
@@ -95,7 +95,7 @@ Each discarded tree counts once, regardless of attachment count, packed gear or 
 ### Implementation
 
 - The existing `InventoryScreen.Show` postfix binds the tab for the screen’s lifetime. EFT hides the stash heading when search is available. The tab uses the Lock control’s normal button face and sits immediately after Lock in the shared vertical layout. Confirmation rechecks the active controller and PMC. [Stash hook](../Client/Selectors.cs) · [Discard tab](../Client/StashDiscardButton.cs)
-- The embedded broom is a 17 × 17 white sprite with a transparent background and antialiased edges, like EFT’s Lock and Pin icons. It inherits the Lock image’s tint, which gives the stock icons 175/255 opacity. The client reuses the sprite when Gear reopens. [Broom sprite](../Client/Assets/Broom.png) · [Discard tab](../Client/StashDiscardButton.cs)
+- The embedded broom is a 17 × 17 white sprite with antialiased edges. EFT stores the blue for Lock and Pin in the `PinLock_Mode_Icons` texture. The client tints the broom `#63BCD0`, sampled from Lock, and preserves the Lock image’s 175/255 opacity. The client reuses the sprite when Gear reopens. [Broom sprite](../Client/Assets/Broom.png) · [Discard tab](../Client/StashDiscardButton.cs)
 - One item event runs under the session’s inventory lock after earlier queued operations. The server indexes items by parent, plans disjoint roots, then calls SPT’s removal helper against staged inventory and insurance lists. [Item-event routing](../Server/Routers.cs) · [Cleanup plan](../Server/StashCleanup.cs)
 - The profile save publishes those lists with the last cleanup sequence, request ID, deleted root IDs and skipped count. The client reads the matching receipt after EFT applies the item delta. Replaying that request sends the original deletion IDs to repair a missed response. Stale or conflicting requests produce an error. [Persistence](../Server/GearService.cs) · [Client acknowledgement](../Client/GearClient.cs)
 
@@ -189,6 +189,8 @@ Modding and Edit Build are available out of raid at every Workbench level, inclu
 Copies are free and start at factory condition. The server reads `spawnedGearFoundInRaid` at startup (default `false`) and passes it to SPT’s stash placement helper for every spawned tree. SPT sets the flag on the new root and each fitted part. Gear reused from inventory retains its status. [Server settings](../Server/settings.json) · [Batch placement](../Server/SpawnBatch.cs)
 
 The server prefers a usable SPT default preset, then a complete trader build for the same receiver, then a bare receiver if it has all vital parts. Each weapon has one standard build, and its eligible fitted parts unlock with the weapon. Magazines and chambers start empty. Packs and rigs start with empty grids. Armor gets its integral inserts, and removable plates unlock individually.
+
+Catalogue writes `upd.Repairable` only for parts with positive template `MaxDurability`. The PACA carrier declares zero and EFT warns if the carrier receives repair data. Its four integral panels each start at their own maximum durability. [Item creation](../Server/GearDefinitions.cs) · [PACA spawn test](../Tests/ProgressionTests.cs)
 
 Every new copy first enters the main stash, so even a one-click equip needs free stash space. If there is too little room for the request, show **Not enough stash space** and create zero items. If the item is created but the subsequent equip or install fails, leave the copy in the stash and tell the player where it is. A later equipment preset can reuse a copy that matches its entry.
 
@@ -317,6 +319,8 @@ For a PMC sale, check each offered item and everything that would go with it, in
 ## Server and client design
 
 The server owns unlocks and item creation. In `BasePlugin.Load`, the client calls SPT’s `Il2CppInjection.RegisterAll` on the plugin assembly before applying patches. The item unlock badge is Catalogue’s only custom Unity component. SPT Core installs the shared main-thread dispatcher that Catalogue uses for managed continuations. Patches use native tasks and collections at the EFT boundary. When different wrappers can refer to one item, controller or session, the client compares their native pointers. [Plugin](../Client/Plugin.cs) · [SPT Core startup](https://github.com/SP-Tushonka/modules/blob/7249fb9a4866f140fe55c021a28ece9b047ef5af/SPTushonka.Core/Plugin.cs#L14-L17) · [Native identity](../Client/NativeIdentity.cs)
+
+Profile and screen hooks register cleanup callbacks with `CompositeDisposable.AddDisposable(destroy: ...)`. On SPT 5.0 BE revision `a4cd1c2`, the named argument selects the action overload, which converts the managed callback to an `Il2CppSystem.Action`. A positional callback can bind to `AddDisposable<System.Action>` and throw during profile activation when IL2CPP tries to resolve the managed delegate type. [Menu hook](../Client/ItemUnlockTab.cs) · [Compiled client checks](../Tests/Test-Contracts.ps1)
 
 The equipment picker and live Modding capture the current UI lifetime token before requesting a copy. Closing the window cancels that visit, even when EFT reuses the same window and slot before the receipt arrives. The spawn path rechecks the session and inventory controller before submission and before resolving issued IDs. [Selector callbacks](../Client/Selectors.cs) · [Spawn transport](../Client/GearClient.cs)
 

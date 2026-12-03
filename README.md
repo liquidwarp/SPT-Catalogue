@@ -22,7 +22,7 @@ Supporting changes, individually configurable:
 
 - Stash quick equip selector shows a `Spawn` label on items you have unlocked and can equip directly from there.
 - Items that are not yet unlocked, including all their attachments, have a gold `+` on the left side of their icon. Hover it for details.
-- Button with a broom icon at the lower-left of the stash grid UI discards items you have already unlocked from your stash to declutter.
+- The blue broom button below Lock at the lower-left of the stash grid discards gear you have already unlocked.
 - Right-click weapon and select `Spawn spare magazines` to create a few copies of the magazine currently fitted to the weapon.
 
 ## Debug

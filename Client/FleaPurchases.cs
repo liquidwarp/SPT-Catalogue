@@ -30,7 +30,7 @@ internal static class FleaPurchases
         void SettingChanged(object sender, EventArgs args) => Refresh();
         GearClient.Updated += Refresh;
         Settings.PreventFleaBuying.SettingChanged += SettingChanged;
-        __instance.UI.AddDisposable(() =>
+        __instance.UI.AddDisposable(destroy: () =>
         {
             GearClient.Updated -= Refresh;
             Settings.PreventFleaBuying.SettingChanged -= SettingChanged;

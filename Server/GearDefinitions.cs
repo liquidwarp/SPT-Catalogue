@@ -109,7 +109,7 @@ public sealed class GearDefinitions(TemplateTable templates, GlobalTable globals
         {
             var props = templates.Items[part.Template].Properties;
             var upd = new Upd { StackObjectsCount = 1, SpawnedInSession = false };
-            if (props?.MaxDurability is { } hp)
+            if (props?.MaxDurability is > 0 and var hp)
                 upd.Repairable = new() { MaxDurability = hp, Durability = hp };
             if (props?.Foldable == true) upd.Foldable = new() { Folded = false };
             if (props?.WeapFireType?.FirstOrDefault() is { } mode) upd.FireMode = new() { FireMode = mode };

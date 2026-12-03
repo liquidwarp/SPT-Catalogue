@@ -18,7 +18,7 @@ $client = 'Client/bin/Release/net10.0/Liquidwarp-Catalogue.Client.dll'
 dotnet tool run pwsh -- -NoProfile -File Tests/Test-Contracts.ps1 -SPTPath $sptPath -ClientAssembly $client
 ~~~
 
-The script round-trips profile data with SPT’s serializer, checks the installed wrapper signatures, and verifies native call sites for profile activation, inventory delivery, picker rows and trader payment. With a client DLL, it also checks compiled preset hooks, F12 configuration and insurance eligibility. [Contract script](../Tests/Test-Contracts.ps1)
+The script round-trips profile data with SPT’s serializer, checks the installed wrapper signatures, and verifies native call sites for profile activation, inventory delivery, picker rows and trader payment. With a client DLL, it flags cleanup callbacks compiled as `AddDisposable<System.Action>` and checks compiled preset hooks, F12 configuration and insurance eligibility. [Contract script](../Tests/Test-Contracts.ps1)
 
 If a later build changes a checked RVA or instruction, inspect the new native call path before updating its expected bytes. [Native call-site checks](../Tests/Test-Contracts.ps1)
 

@@ -21,7 +21,7 @@ internal static class MenuCataloguePatch
         var inventory = __instance.InventoryController;
         if (inventory == null) return;
         GearClient.Enter(inventory, bindMenuInventory: true);
-        __instance._profileDisposables.AddDisposable(() => GearClient.LeaveMenu(inventory));
+        __instance._profileDisposables.AddDisposable(destroy: () => GearClient.LeaveMenu(inventory));
     }
 }
 

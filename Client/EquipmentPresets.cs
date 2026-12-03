@@ -39,7 +39,7 @@ internal static class EquipmentPresets
                 if (containersSelected) tabs.SelectionChangedHandler(screen._containersTab, true);
             }
             GearClient.Updated += Refresh;
-            lifetime.AddDisposable(() =>
+            lifetime.AddDisposable(destroy: () =>
             {
                 GearClient.Updated -= Refresh;
                 Bound.Remove(lifetime);
