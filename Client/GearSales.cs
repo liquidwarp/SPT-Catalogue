@@ -24,8 +24,9 @@ internal static class GearSales
             var parent = template;
             for (var depth = 0; parent != null && depth < GearCategories.MaxDepth; depth++, parent = parent.Parent)
             {
-                if (GearCategories.Exclusions.Contains(parent._id)) return new(false);
-                included |= GearCategories.Families.Contains(parent._id);
+                var id = parent.StringId;
+                if (GearCategories.Exclusions.Contains(id)) return new(false);
+                included |= GearCategories.Families.Contains(id);
             }
         }
         return new(included);
@@ -62,11 +63,11 @@ internal static class GearSales
     [HarmonyPatch(typeof(Trader), nameof(Trader.GetUserItemPrice))]
     private static class SellQuote
     {
-        private static bool Prefix(Trader __instance, Item item, ref Trader.ItemPrice? __result)
+        private static bool Prefix(Trader __instance, Item item, ref Il2CppSystem.Nullable<Trader.ItemPrice> __result)
         {
-            if (!Settings.PreventTraderSelling.Value || !ReferenceEquals(__instance, TraderPurchases.CurrentTrader) ||
+            if (!Settings.PreventTraderSelling.Value || !NativeIdentity.Same(__instance, TraderPurchases.CurrentTrader) ||
                 !ContainsGear(item, unlockedOnly: true)) return true;
-            __result = null;
+            __result = new Il2CppSystem.Nullable<Trader.ItemPrice>();
             return false;
         }
     }
@@ -76,7 +77,7 @@ internal static class GearSales
     {
         private static bool Prefix(Assortment __instance)
         {
-            if (!Settings.PreventTraderSelling.Value || !ReferenceEquals(TraderPurchases.CurrentTrader?.CurrentAssortment, __instance)) return true;
+            if (!Settings.PreventTraderSelling.Value || !NativeIdentity.Same(TraderPurchases.CurrentTrader?.CurrentAssortment, __instance)) return true;
             // EFT stages clones. Inspect the originals so changes after staging count.
             foreach (var item in __instance._clones.Values)
                 if (SaleError(item) is { } error)
@@ -103,10 +104,10 @@ internal static class GearSales
     [HarmonyPatch(typeof(AddOfferWindow), nameof(AddOfferWindow.CheckRestrictions))]
     private static class ConfirmOffer
     {
-        private static bool Prefix(RagfairNewOfferContext ____offerContext, ref IResult __result)
+        private static bool Prefix(AddOfferWindow __instance, ref IResult __result)
         {
             if (!Settings.PreventFleaListing.Value) return true;
-            foreach (var item in ____offerContext.SelectedItems)
+            foreach (var item in __instance._offerContext.SelectedItems)
                 if (SaleError(item) is { } error)
                 {
                     __result = new FailedResult(error);

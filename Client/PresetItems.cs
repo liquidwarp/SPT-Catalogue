@@ -1,3 +1,4 @@
+using SPTushonka.Reflection.Il2Cpp;
 using System;
 using System.Collections.Generic;
 using Diz.LanguageExtensions;
@@ -74,7 +75,7 @@ internal static class PresetItems
                 if (!(other is Slot fitted)) return false;
                 // An unspecified chamber accepts the round already in the physical weapon or launcher.
                 if (slot.ContainedItem == null && fitted.ContainedItem is Ammo && plan is IWeapon weapon &&
-                    Array.IndexOf(weapon.Chambers, slot) >= 0) continue;
+                    weapon.Chambers.Contains(slot)) continue;
                 if (!SameBuild(slot.ContainedItem, fitted.ContainedItem)) return false;
             }
             else if (container is Grid grid)
@@ -158,18 +159,18 @@ internal static class PresetItems
     [HarmonyPatch(typeof(ItemManipulator), nameof(ItemManipulator.FindUserItems))]
     private static class Find
     {
-        private static void Postfix(Item presetItem, CompoundItem stashItem, SortingTable sortingTable, ref IEnumerable<Item> __result)
+        private static void Postfix(Item presetItem, CompoundItem stashItem, SortingTable sortingTable, ref Il2CppSystem.Collections.Generic.IEnumerable<Item> __result)
         {
             if (stashItem is Stash && GearClient.OutOfRaid)
-                __result = Candidates(presetItem, __result, stashItem, sortingTable);
+                __result = Candidates(presetItem, __result, stashItem, sortingTable).ToIl2CppList();
         }
     }
 
     [HarmonyPatch(typeof(ItemManipulator), nameof(ItemManipulator.TransferItemsFromPreset))]
     private static class Transfer
     {
-        private static bool Prefix(Item presetItem, IEnumerable<Item> foundItems, ItemAddress toAddress,
-            CompoundItem transferSource, InventoryController inventoryController, ref Option<IEnumerable<IOperationResult>> __result)
+        private static bool Prefix(Item presetItem, Il2CppSystem.Collections.Generic.IEnumerable<Item> foundItems, ItemAddress toAddress,
+            CompoundItem transferSource, InventoryController inventoryController, ref Option<Il2CppSystem.Collections.Generic.IEnumerable<IOperationResult>> __result)
         {
             if (!(transferSource is Stash) || !(presetItem is ContainerCollection) || presetItem.StackMaxSize != 1 ||
                 !GearClient.OutOfRaid) return true;
@@ -178,12 +179,12 @@ internal static class PresetItems
             {
                 if (!SameBuild(presetItem, item)) continue;
                 if (toAddress.Equals(item.CurrentAddress))
-                    __result = new Option<IEnumerable<IOperationResult>>(Array.Empty<IOperationResult>());
+                    __result = new Option<Il2CppSystem.Collections.Generic.IEnumerable<IOperationResult>>(new Il2CppSystem.Collections.Generic.List<IOperationResult>());
                 else
                 {
                     var move = ItemManipulator.Move(item, toAddress, inventoryController);
                     if (move.Failed) __result = move.Error;
-                    else __result = new Option<IEnumerable<IOperationResult>>(new IOperationResult[] { move.Value });
+                    else __result = new Option<Il2CppSystem.Collections.Generic.IEnumerable<IOperationResult>>(new Il2CppSystem.Collections.Generic.List<IOperationResult> { move.Value });
                 }
                 return false;
             }

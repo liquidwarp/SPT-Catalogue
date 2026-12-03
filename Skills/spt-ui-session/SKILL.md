@@ -1,19 +1,19 @@
 ---
 name: spt-ui-session
-description: Start and remotely operate a Windows SPT 4 player client for interactive mod tests. Seed disposable Standard PMCs, switch profiles between cases, shut down the session, and analyze its logs.
+description: Start and remotely operate a Windows SPT player client for interactive Catalogue tests. Seed disposable Standard PMCs, switch profiles between cases, shut down the session, and analyze its logs.
 ---
 
 # SPT UI sessions
 
-Take the case IDs, starting inventory and expected results from the project's interactive test plan. Use the Windows player desktop and an SPT test installation with the mod combination the cases require.
+Use the seven [automated UI smoke tests](../../Docs/TESTING.md#automated-ui-smoke-tests) for a suite request, or the specified subset for a named-case request. Use default Catalogue settings and check each result in the game window. Run the session on the Windows player desktop using the target SPT installation.
 
-Keep automated sessions in the menus. Before sending game input, mark any requested case that requires a live PMC, Scav or shared Fika raid as **Skipped** with the reason **Human raid required**. This includes observing an existing raid and checking a transfer or payout screen that requires an extraction. Leave the raid and its follow-up checks to a human tester. If the client is already in a raid, leave it under human control.
+Keep automated sessions in the menus. Before sending game input, mark any requested case that requires a live PMC or Scav raid as **Skipped** with the reason **Human raid required**. This includes observing an existing raid and checking a transfer or payout screen that requires an extraction. Leave the raid and its follow-up checks to a human tester. If the client is already in a raid, leave it under human control.
 
 ## Delegate the UI suite
 
 If your task identifies you as the **UI suite worker**, continue at [Report progress during the suite](#report-progress-during-the-suite).
 
-When the user requests automated UI tests, the calling chat uses `collaboration.spawn_agent` once for the suite with `model="gpt-6.1-terra"`, `reasoning_effort="medium"` and `fork_turns="none"`. Pass these settings directly for smoke, focused checks and full regressions. If the host cannot start a worker with those settings, report the dispatch error and leave the suite unstarted.
+When the user requests an automated UI run, the calling chat uses `collaboration.spawn_agent` once for the requested cases with `model="gpt-6.1-terra"`, `reasoning_effort="medium"` and `fork_turns="none"`. If the host cannot start a worker with those settings, report the dispatch error and leave the suite unstarted.
 
 In the task message, identify the agent as the **UI suite worker**. Include the paths to this skill, the project and its test plan, the requested cases, and the user's constraints. Pass the selected installation and any existing client, PMC, report or resume folder when known.
 
@@ -21,7 +21,7 @@ The UI suite worker owns the runner, desktop input, cleanup and report. The call
 
 ## Report progress during the suite
 
-Start the user-facing updates with the selected installation, the planned automated case IDs and **0 of N cases complete**. Count each planned case once when its outcome is verified or it is marked failed or blocked. Keep cases awaiting logout or save verification pending. Describe installed-mod variants under their case ID and list human-only skips separately.
+Start the user-facing updates with the selected installation, the planned automated case IDs and **0 of N cases complete**. Count each planned case once when its outcome is verified or it is marked failed or blocked. Keep cases awaiting logout or save verification pending. List human-only skips separately.
 
 The worker sends the calling chat a short update when the main menu is ready, when each case finishes, and when a blocker or retry changes the run. Include **X of N cases complete**, the case ID, the observed result and what is running or pending next. During a longer launch, case or verification step, send an update about every two minutes with the current check and latest observation. The calling chat posts these updates in the user's chat while the suite runs.
 
@@ -73,7 +73,7 @@ A suite can request a fresh Standard PMC at any case boundary. Record the case a
 
 To prepare a fixture ahead of play, add `-PrepareOnly`. The runner seeds and verifies the account, prints the run folder and stops the server before starting EFT. Use `-ResumeRun` with that folder when the suite calls for the fixture.
 
-On a verified disposable test PMC, carry out the case's in-game confirmations, including bulk gear discard, catalogue reset and quest turn-in. Keep before-and-after counts. Restore client-wide F12 switches at the end of the case, since the next PMC shares them.
+On the verified disposable PMC, perform the purchases, equipment changes and assembly through their in-game controls. Record the observations listed for each smoke case.
 
 ## Shut down and analyze logs
 
@@ -85,7 +85,7 @@ Let the helper close its launcher, signal its own server with Ctrl+C and export 
 
 Use the following prompt after each run, including failed launches. Substitute the actual folder and case IDs. For a multi-profile suite, keep the folders associated with their respective cases.
 
-> Analyze the logs in `<run folder>` for `<case IDs>`. Start with `log-index.txt`, then read the surrounding lines in BepInEx, EFT, Unity Player.log, SPT server, launcher and client console output where present. Correlate errors, repeated warnings, failed item operations and native diagnostics with the observed UI and timestamps. Identify the affected mod when the evidence supports it. Quote the relevant line and log path, check logout and server shutdown, and identify missing evidence.
+> Analyze the logs in `<run folder>` for `<case IDs>`. Start with `log-index.txt`, then read the surrounding lines in BepInEx, EFT, Unity Player.log, SPT server, launcher and client console output where present. Correlate errors, repeated warnings, failed item operations and native diagnostics with the observed UI and timestamps. Identify the failing component when the logs show it. Quote the relevant line and log path, check logout and server shutdown, and identify missing evidence.
 
 The runner captures newly written log data, including the new portion of an existing daily server log. For `-PrepareOnly`, check the server's profile creation, readback and shutdown. A direct EFT launch can also emit `client-console.log` and usually produces no launcher log. Diagnostic counts are search hints. Check the underlying entries even after a zero exit code.
 

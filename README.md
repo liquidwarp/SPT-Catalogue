@@ -29,7 +29,7 @@ Supporting changes, individually configurable:
 
 The following options are available in the F12 menu for troubleshooting and fun:
 
-- `Unlock all eligible gear` will unlock everything that can to your profile, including from mods. Larp away!
+- `Unlock all eligible gear` unlocks every eligible gear template for your PMC, including modded items. Larp away!
 - `Reset catalogue to currently owned gear` resets your unlocks to what you currently own and nothing else.
 
 ## Profile changes
@@ -38,20 +38,6 @@ The following options are available in the F12 menu for troubleshooting and fun:
 
 Permanently unlocked gear is stored in your profile, and stays there even after uninstalling the mod.
 SPT can still load and save the profile with the catalogue present, and reinstalling the mod restores access to its unlocks as they were.
-
-## Compatibility
-
-The following mods have explicit compatibility built into Catalogue:
-
-- **Choo² Trader Modding 2.1.2**: explicit compatibility patches for unlocked parts to have no price tag and to be excluded from Build Cost and Quick Buy.
-
-The following mods have been tested to be compatible on their default settings:
-
-- **UI Fixes**
-- **Equip From Weapon Rack**
-- **Mod Source**
-- **Mods adding gear and traders**
-- **Unload All Magazines**
 
 ## Quest notes
 

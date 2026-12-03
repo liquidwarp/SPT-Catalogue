@@ -1,3 +1,4 @@
+using SPTushonka.Reflection.Il2Cpp;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -14,180 +15,86 @@ using UnityEngine;
 
 namespace Liquidwarp.Catalogue.Client;
 
-internal static class PreviewRows
-{
-    private static readonly Dictionary<string, Item> ByTemplate = new Dictionary<string, Item>();
-    internal static void Reset() => ByTemplate.Clear();
-    internal static bool IsPreview(Item item) =>
-        item != null && ByTemplate.TryGetValue(item.StringTemplateId, out var preview) && ReferenceEquals(item, preview);
-
-    private static Item Get(string id)
-    {
-        if (ByTemplate.TryGetValue(id, out var item)) return item;
-        var factory = Singleton<ItemFactory>.Instance;
-        if (factory.ItemTemplates.ContainsKey(id))
-        {
-            try
-            {
-                item = GearClient.WeaponBuilds.TryGetValue(id, out var parts)
-                    ? BuildWeapon(factory, id, parts)
-                    : factory.CreateAndFillItem(id);
-                var owner = new ItemController(item, factory.NextId, "Unlocked gear", false, EOwnerType.HideoutProduction);
-                item.CurrentAddress = owner.CreateItemAddress();
-            }
-            catch (Exception ex)
-            {
-                Plugin.Log.LogWarning($"Could not preview gear {id}: {ex.Message}");
-                item = null;
-            }
-        }
-        ByTemplate.Add(id, item);
-        return item;
-    }
-
-    private static Item BuildWeapon(ItemFactory factory, string template, WeaponBuildPart[] parts)
-    {
-        if (parts.Length == 0 || parts[0].TemplateId != template || parts[0].ParentIndex != -1)
-            throw new InvalidOperationException("Missing standard weapon root.");
-        var items = new Item[parts.Length];
-        for (var i = 0; i < parts.Length; i++)
-        {
-            var part = parts[i];
-            var item = items[i] = factory.CreateItem(factory.NextId, part.TemplateId, null);
-            if (i == 0) continue;
-            if (part.ParentIndex < 0 || part.ParentIndex >= i || !(items[part.ParentIndex] is CompoundItem parent))
-                throw new InvalidOperationException("Invalid standard weapon parent.");
-            var slot = Array.Find(parent.Slots, s => s.ID == part.SlotId);
-            if (slot == null || slot.ContainedItem != null || !slot.CanAccept(item))
-                throw new InvalidOperationException($"Cannot mount {part.TemplateId} in {part.SlotId}.");
-            slot.Add(item);
-        }
-        return items[0];
-    }
-
-    internal static IEnumerable<Item> Equipment(IEnumerable<Item> owned, Slot slot)
-    {
-        foreach (var item in owned) yield return item;
-        foreach (var item in Missing(slot, null, equipment: true)) yield return item;
-    }
-
-    internal static IEnumerable<Item> MissingMods(IEnumerable<Item> offered, Slot slot, Stash stash, bool editBuild)
-    {
-        var shown = new HashSet<string>();
-        if (editBuild && slot.ContainedItem is Item fitted) shown.Add(fitted.StringTemplateId);
-        foreach (var item in offered)
-        {
-            if (editBuild) shown.Add(item.StringTemplateId);
-            else if (item is not Magazine) RememberStashCopy(shown, item, stash);
-        }
-        return Missing(slot, shown, equipment: false);
-    }
-
-    private static void RememberStashCopy(HashSet<string> shown, Item item, Stash stash)
-    {
-        var id = item.StringTemplateId;
-        if (!shown.Contains(id) && GearClient.Unlocked.Contains(id) && item.IsChildOf(stash) &&
-            MatchesPreview(Get(id), item, equipment: false)) shown.Add(id);
-    }
-
-    private static bool MatchesPreview(Item preview, Item owned, bool equipment)
-    {
-        if (!equipment && preview is ArmorPlate plate && owned is ArmorPlate other &&
-            (plate.Repairable?.Durability != other.Repairable?.Durability ||
-             plate.Repairable?.MaxDurability != other.Repairable?.MaxDurability)) return false;
-        return PresetItems.SameBuild(preview, owned);
-    }
-
-    private static IEnumerable<Item> Missing(Slot slot, HashSet<string> shown, bool equipment)
-    {
-        foreach (var id in CandidateTemplates(slot))
-        {
-            if (shown != null && shown.Contains(id)) continue;
-            var item = Get(id);
-            if (item == null || !slot.CanAccept(item)) continue;
-            if ((equipment || item is not Magazine) && MatchesPreview(item, slot.ContainedItem, equipment)) continue;
-            if (equipment && item is Weapon weapon)
-            {
-                using var missing = weapon.MissingVitalParts.GetEnumerator();
-                if (missing.MoveNext()) continue;
-            }
-            yield return item;
-        }
-    }
-
-    private static IEnumerable<string> CandidateTemplates(Slot slot)
-    {
-        // Attachment slots often list only concrete template IDs. Avoid creating every unlocked preview
-        // just to discard it. Base-class filters still go through EFT's normal CanAccept check below.
-        foreach (var filter in slot.Filters ?? Array.Empty<ItemFilter>())
-        {
-            if (filter.Filter == null) continue;
-            var concrete = true;
-            foreach (var id in filter.Filter)
-                if (JsonTypes.TypeTable.ContainsKey(id)) { concrete = false; break; }
-            if (!concrete) continue;
-            var seen = new HashSet<string>();
-            foreach (var id in filter.Filter)
-                if (GearClient.Unlocked.Contains(id) && seen.Add(id)) yield return id;
-            yield break;
-        }
-        foreach (var id in GearClient.Unlocked) yield return id;
-    }
-}
-
 [HarmonyPatch(typeof(InventoryScreen), nameof(InventoryScreen.Show), typeof(InventoryScreen.InventoryScreenController))]
 internal static class StashPatch
 {
-    private static void Postfix(InventoryScreen __instance, InventoryScreen.InventoryScreenController controller, UIParent ___UI)
+    private static void Postfix(InventoryScreen __instance, InventoryScreen.InventoryScreenController controller)
     {
         var inventory = controller.InventoryController;
         if (!controller.InRaid && !controller.IsInventoryBlocked && inventory != null)
         {
             GearClient.Enter(inventory);
-            if (controller.LootItem is Stash stash && ReferenceEquals(stash, controller.Session?.Profile?.Inventory?.Stash))
-                StashDiscardButton.Bind(__instance, controller, ___UI);
+            if (controller.LootItem is Stash stash && NativeIdentity.Same(stash, controller.Session?.Profile?.Inventory?.Stash))
+                StashDiscardButton.Bind(__instance, controller, __instance.UI);
         }
     }
 }
 
-[HarmonyPatch(typeof(EquipItemWindow), nameof(EquipItemWindow.GetAvailableItems))]
+[HarmonyPatch(typeof(ItemManipulator), nameof(ItemManipulator.GetItemsForAddress))]
 internal static class EquipRowsPatch
 {
-    [HarmonyPriority(Priority.Last)]
-    private static void Postfix(EquipItemWindow __instance, Slot ____slot, InventoryController ____inventoryController,
-        UIParent ___UI, ref IEnumerable<Item> __result)
+    [ThreadStatic] private static EquipItemWindow _drawing;
+    private static readonly HashSet<IntPtr> OpenWindows = new();
+
+    [HarmonyPatch(typeof(EquipItemWindow), nameof(EquipItemWindow.RefreshItemViews))]
+    private static class Draw
     {
-        if (!GearClient.OutOfRaid) return;
-        var watcher = __instance.GetComponent<SelectorRefresh>();
-        if (__instance.WindowContext != null && (watcher == null || !watcher.enabled))
+        private static void Prefix(EquipItemWindow __instance, out EquipItemWindow __state)
         {
-            // The first row query belongs to this opening. Switching layout and redrawing reuse the binding.
-            GearClient.Enter(____inventoryController);
-            watcher = SelectorRefresh.Watch(__instance.gameObject, __instance.RefreshItemViews);
-            ___UI.AddDisposable(watcher.StopWatching);
+            __state = _drawing;
+            _drawing = __instance;
         }
-        if (!GearClient.Ready) return;
-        __result = PreviewRows.Equipment(__result, ____slot);
+
+        private static void Finalizer(EquipItemWindow __state) => _drawing = __state;
+    }
+
+    private static void Postfix(ItemAddress itemAddress, InventoryController inventoryController,
+        ref Il2CppSystem.Collections.Generic.IEnumerable<Item> __result)
+    {
+        var window = _drawing;
+        if (window == null || !NativeIdentity.Same(itemAddress, window._itemAddress) ||
+            !NativeIdentity.Same(inventoryController, window._inventoryController) || !GearClient.OutOfRaid) return;
+        if (window.WindowContext != null && OpenWindows.Add(window.Pointer))
+        {
+            SubscribeToCatalogue(window);
+            GearClient.Enter(inventoryController);
+        }
+        if (GearClient.ReadyFor(inventoryController))
+            __result = PreviewRows.Equipment(__result, window._slot).ToIl2CppList();
+    }
+
+    private static void SubscribeToCatalogue(EquipItemWindow window)
+    {
+        var id = window.Pointer;
+        void RequestRefresh() => window._refreshRequired = true;
+        GearClient.Updated += RequestRefresh;
+        window.UI.AddDisposable(() =>
+        {
+            GearClient.Updated -= RequestRefresh;
+            OpenWindows.Remove(id);
+        });
     }
 }
 
 [HarmonyPatch(typeof(EquipItemWindow), nameof(EquipItemWindow.RefreshItemViews))]
 internal static class EquipPreviewTagPatch
 {
-    // Equip From Weapon Rack writes its location tags in a postfix on the same refresh.
-    [HarmonyPriority(Priority.Last)]
-    private static void Postfix(ViewList<Item, ItemView> ____viewList, GameObject ____placeHolder)
+    private static void Postfix(EquipItemWindow __instance)
     {
-        if (____viewList == null) return;
-        foreach (var (item, row) in ____viewList)
+        if (__instance._viewList == null) return;
+        foreach (var (item, row) in __instance._viewList)
         {
             if (!PreviewRows.IsPreview(item) || !(row is GridItemView view) || view == null) continue;
-            if (____placeHolder != null && ____placeHolder.activeSelf) ____placeHolder.SetActive(false);
+            if (__instance._placeHolder != null && __instance._placeHolder.activeSelf) __instance._placeHolder.SetActive(false);
             var label = view.TagName;
             if (label == null) continue;
             // EFT's text-only prefab leaves the panel field empty. Binding it also lets EFT
             // clear the tag the next time it lends this view to an owned item.
-            if (view._tagColor == null && !label.transform.parent.TryGetComponent(out view._tagColor)) continue;
+            if (view._tagColor == null)
+            {
+                if (!label.transform.parent.TryGetComponent(out UnityEngine.UI.Image color)) continue;
+                view._tagColor = color;
+            }
 
             label.text = "Spawn";
             label.gameObject.SetActive(true);
@@ -227,9 +134,9 @@ internal static class EquipPreviewTagPatch
 [HarmonyPatch(typeof(EquipItemWindow), "EFT.InventoryLogic.SelectableItemContext.ISelectionContext.IsActive")]
 internal static class EquipAvailabilityPatch
 {
-    private static bool Prefix(ItemContext context, InventoryController ____inventoryController, ref string tooltip, ref bool __result)
+    private static bool Prefix(EquipItemWindow __instance, ItemContext context, ref string tooltip, ref bool __result)
     {
-        if (!PreviewRows.IsPreview(context.Item) || GearClient.ReadyFor(____inventoryController)) return true;
+        if (!PreviewRows.IsPreview(context.Item) || GearClient.ReadyFor(__instance._inventoryController)) return true;
         tooltip = null;
         __result = false;
         return false;
@@ -239,24 +146,23 @@ internal static class EquipAvailabilityPatch
 [HarmonyPatch(typeof(EquipItemWindow), nameof(EquipItemWindow.ItemSelectedHandler))]
 internal static class EquipSelectionPatch
 {
-    private static readonly AccessTools.FieldRef<EquipItemWindow, Slot> CurrentSlot =
-        AccessTools.FieldRefAccess<EquipItemWindow, Slot>("_slot");
-
-    private static bool Prefix(EquipItemWindow __instance, Slot ____slot, InventoryController ____inventoryController, Item item)
+    private static bool Prefix(EquipItemWindow __instance, Item item)
     {
         if (!PreviewRows.IsPreview(item)) return true;
-        if (GearClient.ReadyFor(____inventoryController) &&
-            ItemManipulator.EquipItemInSlot(____slot, item, ____inventoryController, simulate: true).Succeeded)
-            GearClient.Run(Equip(__instance, ____slot, item.TemplateId));
+        if (GearClient.ReadyFor(__instance._inventoryController) &&
+            ItemManipulator.EquipItemInSlot(__instance._slot, item, __instance._inventoryController, simulate: true).Succeeded)
+            GearClient.Run(Equip(__instance, __instance._slot, item.TemplateId));
         return false;
     }
 
     private static async Task Equip(EquipItemWindow window, Slot slot, string template)
     {
+        var lifetime = window.UI.CancellationToken;
         var before = slot.ContainedItem;
         var outcome = await StashSelection.IssueAndUse(template, GearClient.One, item =>
         {
-            if (window == null || !window.isActiveAndEnabled || CurrentSlot(window) != slot || before != slot.ContainedItem) return false;
+            if (lifetime.IsCancellationRequested || window == null || !window.isActiveAndEnabled ||
+                window._slot != slot || before != slot.ContainedItem) return false;
             window.ItemSelectedHandler(item);
             return !window.isActiveAndEnabled;
         });
@@ -268,11 +174,11 @@ internal static class EquipSelectionPatch
 internal static class EquippedModdingSlotPatch
 {
     private static void Postfix(ModdingScreenSlotView __instance, IItemObserverScreen moddingScreen,
-        CompoundItem item, Slot slot, bool ____locked)
+        CompoundItem item, Slot slot)
     {
         // Show disables pointer input on every equipped vital slot, even when the
         // inventory context menu allowed this weapon to be opened for modding.
-        if (____locked && moddingScreen is WeaponModdingScreen && item is Weapon && !slot.Locked &&
+        if (__instance._locked && moddingScreen is WeaponModdingScreen && item is Weapon && !slot.Locked &&
             !(item.CurrentAddress is SlotItemAddress address && address.Slot.Locked) && GearClient.OutOfRaid)
             __instance.SetLockedStatus(false);
     }
@@ -335,7 +241,7 @@ internal static class ReplaceModdingPartPatch
     private static async Task ApplySwap(InventoryController controller, OperationResult swap,
         Item previous, GridItemAddress destination, bool keep)
     {
-        var result = await controller.TryRunNetworkTransaction(swap);
+        var result = await controller.TryRunNetworkTransaction(swap).AsManaged();
         if (result.Failed)
         {
             GearClient.Warn(result.Error);
@@ -352,11 +258,11 @@ internal static class ReplaceModdingPartPatch
         if (part is Magazine { Count: > 0 })
         {
             var stash = controller.Inventory.Stash.Grid;
-            if (expected.Container == stash) return;
+            if (NativeIdentity.Same(expected.Container, stash)) return;
             var cell = stash.FindLocationForItem(part);
             OperationResult move = cell == null ? new NoFreeSpaceError(part)
                 : ItemManipulator.Move(part, cell, controller, simulate: true);
-            var stored = await controller.TryRunNetworkTransaction(move);
+            var stored = await controller.TryRunNetworkTransaction(move).AsManaged();
             if (stored.Failed) GearClient.Warn($"Could not move the loaded magazine to your stash: {stored.Error}");
             return;
         }
@@ -365,7 +271,7 @@ internal static class ReplaceModdingPartPatch
 
     internal static async Task SubmitDiscard(InventoryController controller, OperationResult discard)
     {
-        var result = await controller.TryRunNetworkTransaction(discard);
+        var result = await controller.TryRunNetworkTransaction(discard).AsManaged();
         if (result.Failed) GearClient.Warn($"Could not discard the removed part: {result.Error}");
     }
 }
@@ -374,11 +280,6 @@ internal static class ReplaceModdingPartPatch
     new[] { typeof(Item), typeof(Slot), typeof(Error) }, new[] { ArgumentType.Normal, ArgumentType.Normal, ArgumentType.Out })]
 internal static class InstallPatch
 {
-    private static readonly AccessTools.FieldRef<WeaponModdingScreen, Item> ShownItem =
-        AccessTools.FieldRefAccess<WeaponModdingScreen, Item>("Item");
-    private static readonly AccessTools.FieldRef<WeaponModdingScreen, DropdownManipulation> Manipulation =
-        AccessTools.FieldRefAccess<WeaponModdingScreen, DropdownManipulation>("_manipulation");
-
     private static bool Prefix(DropdownManipulation __instance, Item item, Slot slot, ref Error error, ref bool __result)
     {
         if (__instance is not WeaponModdingManipulation live) return true;
@@ -409,15 +310,17 @@ internal static class InstallPatch
         var screens = EftScreenManager.Instance;
         if (screens.CurrentScreenController is not WeaponModdingScreen.WeaponModdingScreenController controller) return;
         var screen = controller.Screen;
-        bool Current() => ReferenceEquals(screens.CurrentScreenController, controller) && !controller.Closed &&
-            screen != null && screen.isActiveAndEnabled && ReferenceEquals(Manipulation(screen), selector);
+        bool Current() => NativeIdentity.Same(screens.CurrentScreenController, controller) && !controller.Closed &&
+            screen != null && screen.isActiveAndEnabled && NativeIdentity.Same(screen._manipulation, selector);
         if (!Current()) return;
+        var lifetime = screen.UI.CancellationToken;
         var previous = slot.ContainedItem;
-        var target = ShownItem(screen);
+        var target = screen.Item;
         var outcome = await StashSelection.IssueAndUse(template, GearClient.One, item =>
         {
+            if (lifetime.IsCancellationRequested || !Current() || !GearClient.ReadyFor(controller.InventoryController)) return false;
             var parent = slot.ParentItem;
-            if (!GearClient.Ready || !Current() || ShownItem(screen) != target ||
+            if (screen.Item != target ||
                 slot.ContainedItem != previous || parent == null || (parent != target && !parent.IsChildOf(target)) ||
                 !selector.Select(item, slot, out _)) return false;
             screen.WeaponUpdate();
@@ -429,11 +332,6 @@ internal static class InstallPatch
 
 internal static class ModdingDropdown
 {
-    private static readonly AccessTools.FieldRef<ModdingScreenSlotView, DropDownMenu> SlotMenu =
-        AccessTools.FieldRefAccess<ModdingScreenSlotView, DropDownMenu>("_menu");
-    private static readonly AccessTools.FieldRef<ModdingScreenSlotView, InventoryController> SlotInventory =
-        AccessTools.FieldRefAccess<ModdingScreenSlotView, InventoryController>("_inventoryController");
-
     internal static void Bind(DropDownMenu menu)
     {
         menu.OnMenuOpen -= Opened;
@@ -443,9 +341,9 @@ internal static class ModdingDropdown
     private static void Opened(ModdingScreenSlotView slotView)
     {
         if (!GearClient.Ready) return;
-        var menu = SlotMenu(slotView);
+        var menu = slotView._menu;
         var context = menu.ItemContext;
-        var inventory = SlotInventory(slotView);
+        var inventory = slotView._inventoryController;
         var editBuild = context.ModdingSelectionContext is EditBuildScreen;
         if (!editBuild && context.ModdingSelectionContext is not WeaponModdingScreen) return;
 
@@ -462,25 +360,4 @@ internal static class ModdingDropdown
         foreach (var preview in PreviewRows.MissingMods(Offered(), context.Slot, inventory.Inventory.Stash, editBuild))
             menu.CreateDropdownModdingItemView(context, preview, inventory, container);
     }
-}
-
-public sealed class SelectorRefresh : MonoBehaviour
-{
-    private Action _refresh;
-    internal static SelectorRefresh Watch(GameObject owner, Action refresh)
-    {
-        var watcher = owner.GetComponent<SelectorRefresh>();
-        if (watcher == null) watcher = owner.AddComponent<SelectorRefresh>();
-        watcher._refresh = refresh;
-        watcher.enabled = true;
-        return watcher;
-    }
-    internal void StopWatching()
-    {
-        enabled = false;
-        _refresh = null;
-    }
-    private void OnEnable() => GearClient.Updated += OnChanged;
-    private void OnDisable() => GearClient.Updated -= OnChanged;
-    private void OnChanged() => _refresh?.Invoke();
 }

@@ -1,6 +1,8 @@
 # Harmony patch inventory
 
-Catalogue patches up to **52 runtime targets** (including **4 mod compatibility patches**). The player plugin patches 46 EFT targets, including one for text-row compatibility, and 3 additional targets when Choo² Trader Modding is installed. The server patches 3 SPT targets. A target with multiple hooks counts once. Compatibility-only rows are marked **Mod compatibility**. [Client registration](../Client/Plugin.cs) · [Server registration](../Server/Lifecycle.cs)
+Catalogue patches **48 runtime targets** across 45 EFT client methods and 3 SPT server methods. A target with multiple hooks counts once. [Client registration](../Client/Plugin.cs) · [Server registration](../Server/Lifecycle.cs)
+
+NUnit resolves the EFT targets and checks each hook against the generated IL2CPP wrapper signature. [Binding tests](../Tests/ClientPatchTests.cs)
 
 ## Server ownership scans
 
@@ -18,12 +20,12 @@ The main menu loads the PMC’s catalogue for inventory tiles in and out of raid
 
 | Patch | Target | Hook | Feature |
 | --- | --- | --- | --- |
-| `MenuCataloguePatch` | `MainMenuShowOperation.InventoryController` setter | Postfix | Preloads the PMC catalogue and subscribes to inventory additions and screen changes. Editor entry binds the current dropdown and starts a catalogue read. Opening mail or receiving gear that could unlock refreshes visible **+** tabs. An open non-Fence Buy tab waits for the delivery read. [Menu hook](../Client/ItemUnlockTab.cs) · [Catalogue refresh](../Client/GearClient.cs) |
+| `MenuCataloguePatch` | `MainMenuShowOperation.ActivatePreparedProfile` | Prefix | Preloads the PMC catalogue and subscribes to inventory additions and screen changes. Profile disposal releases the subscriptions. Editor entry binds the current dropdown and starts a catalogue read. Opening mail or receiving gear that could unlock refreshes visible **+** tabs. An open non-Fence Buy tab waits for the delivery read. [Menu hook](../Client/ItemUnlockTab.cs) · [Catalogue refresh](../Client/GearClient.cs) |
 | `ItemUnlockTabPatch` | `GridItemView.UpdateInfo` | Postfix | Shows **+** when the item or an eligible fitted part is missing from the PMC’s spawnable catalogue. Hover shows the base item’s unlock status and, when present, the count of fitted attachments not yet unlocked. [Source](../Client/ItemUnlockTab.cs) |
 | `ItemUnlockTabPatch.Mastery` | `SlotItemView.ValidateMastering` | Postfix | Repositions the tab after layout when the equipment slot shows or hides its weapon mastery bar. [Source](../Client/ItemUnlockTab.cs) |
 | `WeaponModificationBonusPatch` | `BonusController.HasBonus` | Postfix | With early access enabled, grants the weapon-modification bonus for the stash context menu, making Modding and Edit Build available before Workbench construction. |
 | `EditBuildTaskBarPatch` | `MenuTaskBar.BonusChangedHandler` | Prefix | Supplies the same active bonus to the taskbar’s separate event handler so the bottom-menu Edit Build button is available. |
-| `SpareMagazines` | `InventoryItemContextInteractions(ItemContext, ItemUiContext, CompoundItem[], Action)` constructor | Postfix | Adds **Spawn spare magazines** to an owned weapon with an unlocked detachable magazine fitted. Rechecks the fitted model on click and issues empty copies to the main stash. A 1×1 gives three, a 1×2 or 1×3 gives two in either orientation, and other shapes give one. |
+| `SpareMagazines` | `InventoryItemContextInteractions(ItemContext, ItemUiContext, Il2CppReferenceArray<CompoundItem>, Il2CppSystem.Action)` constructor | Postfix | Adds **Spawn spare magazines** to an owned weapon with an unlocked detachable magazine fitted. Rechecks the fitted model on click and issues empty copies to the main stash. A 1×1 gives three, a 1×2 or 1×3 gives two in either orientation, and other shapes give one. [Source](../Client/SpareMagazines.cs) |
 
 ## Client equipment-slot picker
 
@@ -32,11 +34,11 @@ The picker displays a catalogue entry as a preview. Selecting it requests a real
 | Patch | Target | Hook | Feature |
 | --- | --- | --- | --- |
 | `StashPatch` | `InventoryScreen.Show(InventoryScreenController)` | Postfix | Refreshes the catalogue on entry. Places the **Discard unlocked gear** white broom tab directly below Lock in the accessible out-of-raid PMC stash and updates its visibility when the F12 setting changes. [Stash hook](../Client/Selectors.cs) · [Discard tab](../Client/StashDiscardButton.cs) |
-| `EquipRowsPatch` | `EquipItemWindow.GetAvailableItems` | Postfix | Refreshes the catalogue when opening the picker. Appends compatible unlocked previews after all owned choices, including matching stash copies. A matching item already equipped in the selected slot hides its preview. Weapons use their standard build, and an equipped round may occupy an empty preview chamber. [Row filter](../Client/Selectors.cs) · [Matcher](../Client/PresetItems.cs) |
+| `EquipRowsPatch.Draw` | `EquipItemWindow.RefreshItemViews` | Prefix + finalizer | Scopes address queries to the drawing picker and restores the previous scope when the draw ends. [Source](../Client/Selectors.cs) |
+| `EquipRowsPatch` | `ItemManipulator.GetItemsForAddress` | Postfix | Refreshes the catalogue on opening. Each open picker subscribes once and sets EFT’s `_refreshRequired` flag when the catalogue changes. Closing the picker releases the subscription. Appends compatible unlocked previews after all owned choices, including matching stash copies. A matching item already equipped in the selected slot hides its preview. Weapons use their standard build, and an equipped round may occupy an empty preview chamber. [Hook](../Client/Selectors.cs) · [Row filter](../Client/PreviewRows.cs) · [Matcher](../Client/PresetItems.cs) |
 | `EquipPreviewTagPatch` | `EquipItemWindow.RefreshItemViews` | Postfix | Places the full-size **Spawn** tag at the upper left of grid and list previews in EFT’s native draw order. Restores the tag panel when EFT releases the row and hides the empty-list message when previews are available. [Source](../Client/Selectors.cs) |
-| `TextOnlyPickerRowPatch` | `TextOnlySelectableSlotItemView.NewTextOnlySelectableSlotItemView` | Prefix + finalizer | **Mod compatibility** (Foldables and other item-view hooks). Always registered on EFT. Supplies an inactive image to mod callbacks while EFT binds a text row that lacks artwork and clears it when binding exits. [Source](../Client/TextOnlyPickerRowPatch.cs) |
 | `EquipAvailabilityPatch` | `EquipItemWindow` implementation of `SelectableItemContext.ISelectionContext.IsActive` | Prefix | Disables previews until the catalogue is ready for this inventory. EFT checks equip availability and provides the conflict tooltip for ready previews. [Source](../Client/Selectors.cs) |
-| `EquipSelectionPatch` | `EquipItemWindow.ItemSelectedHandler` | Prefix | Rechecks catalogue readiness and simulates equipping the preview on click. A successful check requests one copy, then passes it to EFT’s equip action if the window, slot, and previous item still match. [Source](../Client/Selectors.cs) |
+| `EquipSelectionPatch` | `EquipItemWindow.ItemSelectedHandler` | Prefix | Rechecks catalogue readiness and simulates equipping the preview on click. A successful check requests one copy and equips it if the original window visit is still active and the slot and previous item still match. [Source](../Client/Selectors.cs) |
 
 ## Client Modding and Edit Build
 
@@ -48,20 +50,12 @@ Live Modding fits a physical attachment. Edit Build lets the player plan a weapo
 | `EditBuildCarts.Draw` | `ItemObserveScreen<EditBuildScreenController, EditBuildScreen>.CreateModSlotViews` and `DropDownMenu.Show` | Prefix + finalizer | Shares one supply count across each batch of Edit Build rows and releases it when the draw ends. [Source](../Client/EditBuildCarts.cs) |
 | `EditBuildCarts` | `ModdingSelectableItemView.NewModdingSelectableItemView` | Postfix | Sets the green card or red cart only for short, locked attachments in Edit Build. Checks unlocks for a fresh standalone build and counts physical parts for an owned receiver. [Row binding](../Client/EditBuildCarts.cs) · [Supply count](../Client/BuildSupplies.cs) |
 | `ReplaceModdingPartPatch` | `DropdownManipulation.SelectCheck(Item, Slot, out Error)` | Prefix | Checks live Modding rows for detached items and simulates a swap or a direct discard for **NONE**. Loaded magazines need storage space. [Source](../Client/Selectors.cs) |
-| `InstallPatch` | `DropdownManipulation.Select(Item, Slot, out Error)` | Prefix | Rejects stale rows, checks catalogue previews before issuing a copy, and submits one swap for an owned replacement. After a swap it stows loaded magazines and applies the discard setting to other displaced parts. Choosing **NONE** discards the fitted part directly when eligible. [Source](../Client/Selectors.cs) |
+| `InstallPatch` | `DropdownManipulation.Select(Item, Slot, out Error)` | Prefix | Rejects stale rows and installs an issued copy only during the Modding visit that requested it. For an owned replacement it submits one swap, stows loaded magazines and applies the discard setting to other displaced parts. Choosing **NONE** discards the fitted part directly when eligible. [Source](../Client/Selectors.cs) |
 | `MissingBuildItemsPatch` | `EditBuildScreen.GetMissingBuildItems` | Postfix | Corrects shortage quantities for unlocked parts, accounting for installed parts, loose copies, and children fitted to those copies. Each physical part counts once. |
 | `BuildAssembly.Availability` | `EditBuildScreen.CheckForVitalParts` | Postfix | Enables Assemble for an unlocked plan with no selected receiver after EFT checks the plan. [Source](../Client/BuildAssembly.cs) |
-| `BuildAssembly.BodyPicker` | `EditBuildScreen.OpenSelectBodyWindow` | Prefix | Skips the automatic body picker for an unlocked receiver. A pending catalogue read resolves before the automatic prompt. Explicit selection goes through EFT. [Source](../Client/BuildAssembly.cs) |
+| `BuildAssembly.BodyPicker` | `EditBuildScreen.OpenSelectBodyWindow(bool force)` | Prefix | Skips the automatic body picker for an unlocked receiver. A pending catalogue read resolves before the automatic prompt. Explicit selection goes through EFT. [Source](../Client/BuildAssembly.cs) |
 | `BuildAssembly` | `EditBuildScreen.TryToAssembleBuild` | Prefix + finalizer | With no selected body, sends the standalone plan for a single fitted stash grant. For an owned body, counts available parts and supplies unlocked shortages before EFT assembles it. [Click handling](../Client/BuildAssembly.cs) · [Standalone plan](../Client/StandaloneBuild.cs) · [Stash placement](../Server/SpawnBatch.cs) |
 | `DiscardUnfittedParts` | `WeaponAssembler.Assemble` | Prefix + postfix | Records attachments fitted to the selected Edit Build weapon when automatic discard is enabled. Awaits successful assembly before discarding eligible original parts left loose in the main stash. [Source](../Client/BuildAssembly.cs) |
-
-### Choo² Trader Modding compatibility
-
-| Patch | Target | Hook | Feature |
-| --- | --- | --- | --- |
-| `TraderModding.ShowPrice` | `TraderModdingUtils.AddItemPriceTag` | Prefix | **Mod compatibility**. Skips the price tag on unlocked dropdown and fitted parts in Edit Build. [Source](../Client/TraderModding.cs) |
-| `TraderModding.ExcludeUnlocked` | `TraderModdingUtils.GetColorForItem` | Postfix | **Mod compatibility**. Clears the purchase flag for an unlocked template before Choo² adds the slot to its Build Cost and Quick Buy list. [Source](../Client/TraderModding.cs) |
-| `TraderModding.AllowQuickBuy` | `TraderModdingScript.TryToBuyItems` | Prefix | **Mod compatibility**. Checks the active PMC, catalogue read and shopping list before a paid order can start. [Source](../Client/TraderModding.cs) |
 
 ## Client equipment presets
 
@@ -76,19 +70,19 @@ These hooks serve stash-backed loadouts. Preview and Equip share the same search
 
 ## Client trader and flea purchases
 
-With buy protection enabled, the price label, Deal validation, currency exchange and purchase submission all check the offered root and its eligible fitted parts, including nested parts. A single part not yet unlocked keeps the offer purchasable under the trader’s usual terms. Unlocked gear can still serve as barter payment. Fence uses ordinary purchase prices. [Trader purchase patches](../Client/TraderPurchases.cs) · [Slot traversal](../Client/GearClient.cs)
+With buy protection enabled, the price label, Deal validation, currency exchange and purchase submission all check the offered root and its eligible fitted parts, including nested parts. A single part not yet unlocked keeps the offer purchasable under the trader’s usual terms. Unlocked gear can still serve as barter payment. Fence uses ordinary purchase prices. [Trader purchase patches](../Client/TraderPurchases.cs) · [Slot traversal](../Client/GearClient.Items.cs)
 
 | Patch | Target | Hook | Feature |
 | --- | --- | --- | --- |
-| `TraderPurchases` | `TraderDealScreen.Show` | Prefix + postfix | Establishes which open shop the sale checks apply to, including Fence. Watches catalogue changes and refreshes sell quotes. With buy protection on, repaints non-Fence offers and updates Deal for the selected item. |
+| `TraderPurchases` | `TraderDealScreen.Show` | Prefix + postfix | Establishes which open shop the sale checks apply to, including Fence. The screen subscribes to catalogue changes on opening, refreshes visible sell quotes, and unsubscribes on close. With buy protection on, repaints non-Fence offers and updates Deal for the selected item. [Source](../Client/TraderPurchases.cs) |
 | `TraderPurchases.Price` | `TradingItemView.SetPrice` | Postfix | Replaces the cash price or barter requirement on a freely issuable offer with **NLCKD**. [Source](../Client/TraderPurchases.cs) |
-| `TraderPurchases.OfferTooltip` | `TradingItemView.ShowTooltip` | Postfix | Writes the spawn hint into the open tooltip for blocked stock and clears the price. Preserves the Mod Source origin tab. [Source](../Client/TraderPurchases.cs) |
-| `TraderPurchases.DealTooltip` | `TraderDealScreen.UpdateDealButton` | Postfix | Applies the same hover hint to disabled Deal for a blocked selection. [Source](../Client/TraderPurchases.cs) |
+| `TraderPurchases.OfferTooltip` | `TradingItemView.ShowTooltip` | Postfix | Writes the spawn hint into the open tooltip for blocked stock and clears the price. [Source](../Client/TraderPurchases.cs) |
+| `TraderPurchases.DealTooltip` | `TraderDealScreen.UpdateDealButton` | Postfix | Disables Deal after EFT’s affordability check when the catalogue read is pending or the selection is blocked. A marked selection gets the spawn hint. [Source](../Client/TraderPurchases.cs) |
 | `TraderPurchases.Validate` | `TraderDealScreen.IsValidDeal` | Prefix | Disables Deal and automatic exchange while the relevant catalogue read is pending, the selection is empty, or the selected offer is unlocked. |
 | `TraderPurchases.Exchange` | `AutoExchange.ExchangeCurrency` | Prefix | Refuses conversion on the active non-Fence Buy tab if the catalogue read is pending or the selected offer is empty or unlocked. |
 | `TraderPurchases.Purchase` | `Assortment.Purchase` | Prefix | Rechecks the active Buy assortment immediately before submitting a purchase. [Source](../Client/TraderPurchases.cs) |
 | `FleaPurchases` | `RagfairScreen.Show` | Postfix | Refreshes the catalogue on entry, binds the screen’s currency converter, and repaints visible offers on catalogue or F12 changes. [Flea purchase patches](../Client/FleaPurchases.cs) |
-| `FleaPurchases.Button` | `OfferView.AvailableOfferStatus` | Postfix | Marks an otherwise available purchase button **NLCKD** for a fully unlocked offer. Shows the spawn hint on the disabled button. Restores the native caption, control and hover behavior on reuse. [Source](../Client/FleaPurchases.cs) |
+| `FleaPurchases.Button` | `OfferView.AvailableOfferStatus` | Postfix | Marks an otherwise available purchase button **NLCKD** for a fully unlocked offer. Shows the spawn hint on the disabled button. Keeps the button wrapper while marked and restores the caption and control on reuse or screen close. [Source](../Client/FleaPurchases.cs) |
 | `FleaPurchases.OpenPurchase` | `RagfairScreen.OfferPurchaseHandler` | Prefix | Checks every selected offer before opening EFT’s cash or barter dialog. |
 | `FleaPurchases.Exchange` | `AutoExchange.ExchangeCurrency` | Prefix | Rechecks the goods in the flea cash dialog immediately before its converter spends roubles. |
 | `FleaPurchases.Purchase` | `RagfairScreen.PerformPurchase` | Prefix | Rechecks the final offers before the screen submits payment for either kind of deal. |
@@ -115,14 +109,4 @@ Trader sales and flea listings each have a default-on switch. Each enabled switc
 
 ## Test-only hooks
 
-- Prefixes on `EquipSelectionPatch.Equip` and `Slot.SlotBlockedError.GetLocalizedDescription` count equipment picker requests and supply the blocked-slot tooltip in the managed fixture. [Equipment picker fixture](../Tests/Test-EquipmentPresets.ps1)
-- The trader fixture intercepts `SimpleTooltip.SetText` to capture the two-line hint. With Mod Source installed it also registers the trader tooltip transpiler and display postfix from Mod Source to check compatibility. [Contract tests](../Tests/Test-Contracts.ps1)
-- With Choo² installed, the managed fixture registers the three production compatibility hooks against its DLL. It checks price and purchase decisions, detach eligibility, and Quick Buy with current, stale and pending quotes. The shared `GearClient.Warn` test prefix captures refusals. [Contract tests](../Tests/Test-Contracts.ps1)
-
-- `ItemController.TryRunNetworkTransaction` executes transactions against an in-memory inventory for live Modding and Edit Build discards. A test prefix on `WeaponAssembler.Assemble` controls when assembly succeeds or fails while the fixture applies EFT’s planned moves. [Contract tests](../Tests/Test-Contracts.ps1)
-- Prefixes on `WeaponModdingManipulation.Select`, `DropdownManipulation.PlayUseSound` and `PlayInstallationSound` count native selections and sound requests. The audio prefixes skip playback in the fixture. [Contract tests](../Tests/Test-Contracts.ps1)
-- `RequestHandler.GetJsonAsync` and `RequestHandler.PostJsonAsync` record catalogue requests and return fixture replies. Prefixes on `Assortment.Purchase` and `AutoExchange.ExchangeCurrency` supply controlled outcomes when the trader guards allow the call. [Contract tests](../Tests/Test-Contracts.ps1)
-- `ClientBackendSession.FlushOperationQueue` holds the mail transfer acknowledgement until the fixture releases it. [Contract tests](../Tests/Test-Contracts.ps1)
-- Prefixes on `RagfairScreen.OfferPurchaseHandler` and `PerformPurchase` count allowed dialogs and payments. A prefix on `GearClient.Warn` captures the refusal message. The row fixture uses a real `DefaultUIButton` and substitutes its `UpdateText`, `UpdateFontSize` and `Interactable` setter to exercise pooled controls without Unity layout or animation. [Flea purchase fixture](../Tests/Test-Contracts.ps1)
-- `EquipmentBuildsScreen.TryApplyBuild` counts simulations. `EquipmentBuildsScreen.ApplyBuild` counts applications and skips the real submission so the fixture can exercise transfers in memory. [Equipment preset tests](../Tests/Test-EquipmentPresets.ps1)
-- Prefixes on `EditBuildScreen.SetItemReadyToAssembleActive` and `BuildAssembly.Assemble` capture standalone button availability and the click with no selected receiver. The fixture checks the slot tree and locked parts directly. `BuildAssembly.Missing` counts shortage calculations and `EditBuildScreen.PerformAssemble` captures the native assembly handoff for a fully supplied owned weapon. [Edit Build fixture](../Tests/Test-EquipmentPresets.ps1)
+NUnit resolves the production patch targets against the installed wrappers. The contract script checks native call sites and compiled hooks. [Binding tests](../Tests/ClientPatchTests.cs) · [Contract checks](../Tests/Test-Contracts.ps1)

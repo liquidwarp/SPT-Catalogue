@@ -1,10 +1,11 @@
 using System.Collections.Generic;
-using System.Threading;
+using CancellationToken = Il2CppSystem.Threading.CancellationToken;
 using EFT;
 using EFT.InventoryLogic;
 using EFT.UI;
 using EFT.UI.DragAndDrop;
 using HarmonyLib;
+using Il2CppInterop.Runtime;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -12,28 +13,33 @@ using UnityEngine.UI;
 
 namespace Liquidwarp.Catalogue.Client;
 
-[HarmonyPatch(typeof(MainMenuShowOperation), nameof(MainMenuShowOperation.InventoryController), MethodType.Setter)]
+[HarmonyPatch(typeof(MainMenuShowOperation), nameof(MainMenuShowOperation.ActivatePreparedProfile))]
 internal static class MenuCataloguePatch
 {
-    // Load this profile's catalogue even if the player goes straight into a raid.
-    private static void Postfix(OfflineInventoryController __0) => GearClient.Enter(__0, bindMenuInventory: true);
+    private static void Prefix(MainMenuShowOperation __instance)
+    {
+        var inventory = __instance.InventoryController;
+        if (inventory == null) return;
+        GearClient.Enter(inventory, bindMenuInventory: true);
+        __instance._profileDisposables.AddDisposable(() => GearClient.LeaveMenu(inventory));
+    }
 }
 
 [HarmonyPatch(typeof(GridItemView), nameof(GridItemView.UpdateInfo))]
 internal static class ItemUnlockTabPatch
 {
-    private static void Postfix(GridItemView __instance, ItemUiContext ___ItemUiContext)
+    private static void Postfix(GridItemView __instance)
     {
         var panel = __instance._infoPanel;
         if (panel == null || __instance.Caption == null) return;
         if (!panel.TryGetComponent(out ItemUnlockTab tab))
         {
             var item = __instance.Item;
-            if (!__instance.IsSearched || item == null || ___ItemUiContext == null ||
+            if (!__instance.IsSearched || item == null || __instance.ItemUiContext == null ||
                 (!GearSales.CoversTemplate(item.Template) && !(item is CompoundItem { Slots.Length: > 0 }))) return;
             tab = panel.gameObject.AddComponent<ItemUnlockTab>();
         }
-        tab.Bind(__instance, ___ItemUiContext);
+        tab.Bind(__instance, __instance.ItemUiContext);
     }
 
     [HarmonyPatch(typeof(SlotItemView), nameof(SlotItemView.ValidateMastering))]
@@ -48,7 +54,7 @@ internal static class ItemUnlockTabPatch
 }
 
 // The panel and its tab share the tile's pool lifetime. Only visible panels receive catalogue updates.
-public sealed class ItemUnlockTab : MonoBehaviour
+public sealed class ItemUnlockTab(System.IntPtr pointer) : MonoBehaviour(pointer)
 {
     private const float Inset = 2f;
     private static readonly Vector2 Size = new(19, 13);
@@ -103,12 +109,13 @@ public sealed class ItemUnlockTab : MonoBehaviour
         if (_tab == null) CreateTab();
         _tab.gameObject.SetActive(true);
         SchedulePlacement();
-        if (_hover != null && _tooltip.CanBeCanceled && !_tooltip.IsCancellationRequested) ShowHint();
+        if (_hover != null && _tooltip is { CanBeCanceled: true } && !_tooltip.IsCancellationRequested) ShowHint();
     }
 
     private void CreateTab()
     {
-        var box = new GameObject("Catalogue unlock badge", typeof(RectTransform), typeof(Image), typeof(HoverTrigger));
+        var box = new GameObject("Catalogue unlock badge", Il2CppType.Of<RectTransform>(),
+            Il2CppType.Of<Image>(), Il2CppType.Of<HoverTrigger>());
         var image = box.GetComponent<Image>();
         image.color = new Color32(29, 24, 15, 230);
         _tab = image.rectTransform;
@@ -117,7 +124,7 @@ public sealed class ItemUnlockTab : MonoBehaviour
         _tab.sizeDelta = Size;
         _tab.anchoredPosition = Vector2.right * Inset;
 
-        var label = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
+        var label = new GameObject("Label", Il2CppType.Of<RectTransform>(), Il2CppType.Of<TextMeshProUGUI>()).GetComponent<TextMeshProUGUI>();
         var rect = label.rectTransform;
         rect.SetParent(_tab, false);
         rect.anchorMin = Vector2.zero;
@@ -179,7 +186,7 @@ public sealed class ItemUnlockTab : MonoBehaviour
         if (_hover == null || _hover.dragging || _context == null) return;
         var item = _view.Item;
         var state = (GearClient.IsUnlocked(item), GearClient.LockedAttachments(item));
-        if (_tooltip.CanBeCanceled && state == _shown) return;
+        if (_tooltip is { CanBeCanceled: true } && state == _shown) return;
         _shown = state;
         _view.HideTooltip();
         _tooltip = _context.Tooltip.Show(Hint(_shown.Unlocked, _shown.Attachments));
@@ -206,7 +213,7 @@ public sealed class ItemUnlockTab : MonoBehaviour
         if (_hover == null) return;
         Canvas.willRenderCanvases -= ShowHint;
         _hover = null;
-        if (_context != null && _tooltip.CanBeCanceled && !_tooltip.IsCancellationRequested) _context.Tooltip.Close();
+        if (_context != null && _tooltip is { CanBeCanceled: true } && !_tooltip.IsCancellationRequested) _context.Tooltip.Close();
         _tooltip = default;
     }
 }

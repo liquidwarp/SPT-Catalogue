@@ -61,7 +61,7 @@ internal static class Settings
             GUI.enabled = enabled;
             return;
         }
-        if (entry == _confirm && ReferenceEquals(session, _profileSession))
+        if (entry == _confirm && NativeIdentity.Same(session, _profileSession))
         {
             GUILayout.BeginVertical();
             GUILayout.Label(entry.Description.Description);

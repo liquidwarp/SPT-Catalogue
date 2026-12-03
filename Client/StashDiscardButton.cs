@@ -53,14 +53,15 @@ internal sealed class StashDiscardButton
     {
         using var reader = new BinaryReader(typeof(StashDiscardButton).Assembly.GetManifestResourceStream("Broom.png"));
         var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
-        texture.LoadImage(reader.ReadBytes((int)reader.BaseStream.Length), markNonReadable: true);
+        Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<byte> pixels = reader.ReadBytes((int)reader.BaseStream.Length);
+        texture.LoadImage(pixels, markNonReadable: true);
         return Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), new Vector2(0.5f, 0.5f));
     }
 
     private bool Current() => _current == this && _button != null && _button.transform.parent.gameObject.activeInHierarchy &&
         !_controller.InRaid && !_controller.IsInventoryBlocked && GearClient.ReadyFor(_controller.InventoryController) &&
-        ReferenceEquals(_controller.Session, ItemUiContext.Instance.Session) &&
-        ReferenceEquals(_controller.LootItem, _controller.Session.Profile.Inventory.Stash);
+        NativeIdentity.Same(_controller.Session, ItemUiContext.Instance.Session) &&
+        NativeIdentity.Same(_controller.LootItem, _controller.Session.Profile.Inventory.Stash);
 
     private void VisibilityChanged(object sender, EventArgs args)
     {

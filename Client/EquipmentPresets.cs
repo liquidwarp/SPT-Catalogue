@@ -1,6 +1,7 @@
+using SPTushonka.Reflection.Il2Cpp;
 using System;
 using System.Collections.Generic;
-using System.Threading;
+using CancellationToken = Il2CppSystem.Threading.CancellationToken;
 using System.Threading.Tasks;
 using EFT;
 using EFT.Builds;
@@ -14,8 +15,6 @@ namespace Liquidwarp.Catalogue.Client;
 [HarmonyPatch(typeof(EquipmentBuildsScreen), nameof(EquipmentBuildsScreen.EquipBuild))]
 internal static class EquipmentPresets
 {
-    private static readonly AccessTools.FieldRef<EquipmentBuildsScreen, EquipmentBuild> CurrentBuild =
-        AccessTools.FieldRefAccess<EquipmentBuildsScreen, EquipmentBuild>("_currentBuild");
     private static bool _equipping;
 
     [HarmonyPatch(typeof(EquipmentBuildsScreen), nameof(EquipmentBuildsScreen.UpdatePreview))]
@@ -33,7 +32,7 @@ internal static class EquipmentPresets
                 if (screen == null || !screen.isActiveAndEnabled || !GearClient.ReadyFor(inventory)) return;
                 // EFT keeps input blocked through the final sorting-table move and screen close.
                 if (!screen.CanvasGroup.blocksRaycasts) return;
-                var build = CurrentBuild(screen);
+                var build = screen._currentBuild;
                 if (build == null || build.BuildType == EEquipmentBuildType.Storage) return;
                 var containersSelected = tabs._selectedTab == screen._containersTab;
                 screen.SetCurrentBuild(build);
@@ -47,17 +46,15 @@ internal static class EquipmentPresets
             });
         }
 
-        private static void Prefix(EquipmentBuildsScreen __instance, EquipmentBuild ____currentBuild,
-            BackEndInventoryController ____realInventoryController, ref IEnumerable<Item> notFoundItems,
-            TabGroup ____equipmentTabs, UIParent ___UI)
+        private static void Prefix(EquipmentBuildsScreen __instance, ref Il2CppSystem.Collections.Generic.IEnumerable<Item> notFoundItems)
         {
-            if (____currentBuild.BuildType == EEquipmentBuildType.Storage || !GearClient.OutOfRaid) return;
-            if (Bound.Add(___UI)) Bind(__instance, ____realInventoryController, ____equipmentTabs, ___UI);
+            if (__instance._currentBuild.BuildType == EEquipmentBuildType.Storage || !GearClient.OutOfRaid) return;
+            if (Bound.Add(__instance.UI)) Bind(__instance, __instance._realInventoryController, __instance._equipmentTabs, __instance.UI);
             // SetCurrentBuild has already set the Equip icon and disabled the button on simulation errors.
-            if (!GearClient.ReadyFor(____realInventoryController) ||
+            if (!GearClient.ReadyFor(__instance._realInventoryController) ||
                 !__instance._equipButton.Interactable || notFoundItems is ICollection<Item> { Count: 0 }) return;
 
-            var remaining = new List<Item>();
+            var remaining = new Il2CppSystem.Collections.Generic.List<Item>();
             foreach (var item in notFoundItems)
                 if (!GearClient.IsUnlocked(item)) remaining.Add(item);
             notFoundItems = remaining;
@@ -65,21 +62,20 @@ internal static class EquipmentPresets
         }
     }
 
-    private static bool Prefix(EquipmentBuildsScreen __instance, EquipmentBuild ____currentBuild,
-        BackEndInventoryController ____realInventoryController, bool ____isApplying, UIParent ___UI)
+    private static bool Prefix(EquipmentBuildsScreen __instance)
     {
         // The mannequin's storage action transfers from its own equipment, not the stash.
-        if (!GearClient.OutOfRaid || ____currentBuild == null || ____currentBuild.BuildType == EEquipmentBuildType.Storage)
+        if (!GearClient.OutOfRaid || __instance._currentBuild == null || __instance._currentBuild.BuildType == EEquipmentBuildType.Storage)
             return true;
-        if (_equipping || ____isApplying) return false;
+        if (_equipping || __instance._isApplying) return false;
         if (!__instance.TryApplyBuild(out var missing, out _)) return false;
         if (missing.Count == 0)
         {
-            __instance.ApplyBuild(____currentBuild);
+            __instance.ApplyBuild(__instance._currentBuild);
             return false;
         }
-        if (GearClient.ReadyFor(____realInventoryController) && !missing.Exists(GearClient.IsUnlocked)) return true;
-        GearClient.Run(Equip(__instance, ____currentBuild, ____realInventoryController, ___UI.CancellationToken, missing));
+        if (GearClient.ReadyFor(__instance._realInventoryController) && !missing.Exists(GearClient.IsUnlocked)) return true;
+        GearClient.Run(Equip(__instance, __instance._currentBuild, __instance._realInventoryController, __instance.UI.CancellationToken, new List<Item>(missing)));
         return false;
     }
 
@@ -90,12 +86,17 @@ internal static class EquipmentPresets
         try
         {
             bool Current() => !lifetime.IsCancellationRequested && screen != null && screen.isActiveAndEnabled &&
-                ReferenceEquals(build, CurrentBuild(screen)) && GearClient.OutOfRaid;
+                NativeIdentity.Same(build, screen._currentBuild) && GearClient.OutOfRaid;
 
             var catalogue = GearClient.EnsureCatalogue(inventory);
             bool recheck = missing == null || !catalogue.IsCompleted;
             bool catalogueReady = await catalogue;
-            if (!Current() || (recheck && !screen.TryApplyBuild(out missing, out _))) return;
+            if (!Current()) return;
+            if (recheck)
+            {
+                if (!screen.TryApplyBuild(out var refreshed, out _)) return;
+                missing = new List<Item>(refreshed);
+            }
             if (missing.Count == 0)
             {
                 screen.ApplyBuild(build);
@@ -109,10 +110,10 @@ internal static class EquipmentPresets
 
             void OfferPurchase(List<Item> shortages, Action equip)
             {
-                var toBuy = GroupForPurchase(shortages);
+                var toBuy = GroupForPurchase(shortages).ToIl2CppList();
                 ItemUiContext.Instance.ShowMissingItemsWindow(toBuy, null, false,
-                    () => { if (Current() && !_equipping) equip(); },
-                    _ => { if (Current()) screen.FindPresetParts(toBuy); });
+                    (Action)(() => { if (Current() && !_equipping) equip(); }),
+                    (Action<bool>)(_ => { if (Current()) screen.FindPresetParts(toBuy); }));
             }
 
             if (!allowPartial)
@@ -141,7 +142,8 @@ internal static class EquipmentPresets
                 PresetItems.NewBodies = assigned;
                 try
                 {
-                    if (!screen.TryApplyBuild(out var remaining, out _)) return;
+                    if (!screen.TryApplyBuild(out var nativeRemaining, out _)) return;
+                    var remaining = new List<Item>(nativeRemaining);
                     var outstanding = partial ? PresetItems.Supplies(build.Equipment, remaining) : remaining;
                     if (outstanding.Exists(GearClient.IsUnlocked))
                     {

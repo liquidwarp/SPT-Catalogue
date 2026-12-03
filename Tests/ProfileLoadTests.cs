@@ -1,4 +1,5 @@
 using HarmonyLib;
+using SPTarkov.Server.Core.Helpers.Quest;
 using Liquidwarp.Catalogue.Server;
 using Microsoft.AspNetCore.Http;
 using NUnit.Framework;
@@ -30,8 +31,13 @@ public sealed class ProfileLoadTests : ServerFixture
 
     private async Task<PmcData> ReadProfileList(Action? beforeStockAction = null)
     {
-        var controller = new ProfileController(TestLog.For<ProfileController>(), Saves, null!, null!, null!, Profiles);
-        var callbacks = new ProfileCallbacks(Http, new(), controller, Profiles);
+        var chapters = new MainStoryChapterHelper(Templates, new(), null!);
+        var story = new StoryProgressHelper(Templates, new(), Outputs, null!, null!, null!, null!, chapters, null!, Cloner);
+        var quests = new QuestHelper(TestLog.For<QuestHelper>(), Templates, new(), Outputs, Profiles, null!, null!,
+            null!, null!, story, null!, Localizer, null!, chapters, Cloner);
+        var controller = new ProfileController(TestLog.For<ProfileController>(), Saves, null!, null!, Profiles, quests,
+            ItemHelper, Templates, Cloner, null!);
+        var callbacks = new ProfileCallbacks(Http, new(), controller, null!, Profiles);
         var stock = new ProfileStaticRouter(callbacks, Json);
         if (beforeStockAction != null) stock.OnBeforeAction += (_, _) => beforeStockAction();
         // A later Catalogue route returning a string would erase SPT's streamed response.

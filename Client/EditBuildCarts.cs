@@ -11,8 +11,6 @@ namespace Liquidwarp.Catalogue.Client;
 [HarmonyPatch(typeof(ModdingSelectableItemView), nameof(ModdingSelectableItemView.NewModdingSelectableItemView))]
 internal static class EditBuildCarts
 {
-    private static readonly AccessTools.FieldRef<EditBuildScreen, EditBuildManipulation> AllParts =
-        AccessTools.FieldRefAccess<EditBuildScreen, EditBuildManipulation>("_useAllManipulation");
     private static Batch _batch;
 
     // The stock list and the missing fitted occurrences are shared only while EFT is drawing these rows.
@@ -32,7 +30,7 @@ internal static class EditBuildCarts
             var screen = __instance as EditBuildScreen;
             if (screen == null && __0 is ModdingSelectableItemContext context)
                 screen = context.ModdingSelectionContext as EditBuildScreen;
-            _batch = screen != null && GearClient.ReadyFor(screen.InventoryController) && BuildAssembly.Plan(screen) is Weapon plan
+            _batch = screen != null && GearClient.ReadyFor(screen.InventoryController) && screen.Item is Weapon plan
                 ? new Batch(screen, plan) : null;
         }
 
@@ -51,14 +49,14 @@ internal static class EditBuildCarts
             Screen = screen;
             _plan = plan;
             if (!BuildAssembly.CanSupplyBody(screen, plan))
-                _supplies = new BuildSupplies(screen, BuildAssembly.Target(screen) as Weapon);
+                _supplies = new BuildSupplies(screen, screen._itemBody as Weapon);
         }
 
         internal EEditBuildItemAvailability Availability(Slot slot, Mod option)
         {
             if (GearClient.IsUnlocked(option) || !NeedsCopy(slot, option)) return EEditBuildItemAvailability.InInventory;
             // The owned-only selector omits trader data. Use Edit Build's full list for a short copy.
-            return AllParts(Screen)?.GetItemAvailability(option) == EEditBuildItemAvailability.AvailableFromMerchants
+            return Screen._useAllManipulation?.GetItemAvailability(option) == EEditBuildItemAvailability.AvailableFromMerchants
                 ? EEditBuildItemAvailability.AvailableFromMerchants : EEditBuildItemAvailability.NotAvailable;
         }
 
@@ -80,22 +78,20 @@ internal static class EditBuildCarts
     private static void Postfix(ModdingSelectableItemView __instance, Item item, ModdingSelectableItemContext sourceContext)
     {
         if (sourceContext.ModdingSelectionContext is not EditBuildScreen screen || sourceContext.Slot == null ||
-            item is not Mod mod || !GearClient.ReadyFor(screen.InventoryController) || BuildAssembly.Plan(screen) is not Weapon plan) return;
-        var batch = _batch != null && ReferenceEquals(_batch.Screen, screen) ? _batch : new Batch(screen, plan);
+            item is not Mod mod || !GearClient.ReadyFor(screen.InventoryController) || screen.Item is not Weapon plan) return;
+        var batch = _batch != null && NativeIdentity.Same(_batch.Screen, screen) ? _batch : new Batch(screen, plan);
         SetIcons(__instance, batch.Availability(sourceContext.Slot, mod));
     }
 
-    internal static void RefreshVisible(EditBuildScreen screen, bool hideCoveredOnly)
+    internal static void RefreshVisible(EditBuildScreen screen)
     {
-        if (BuildAssembly.Plan(screen) is not Weapon plan) return;
+        if (screen.Item is not Weapon plan) return;
         var batch = new Batch(screen, plan);
         foreach (var view in screen.GetComponentsInChildren<ModdingSelectableItemView>())
         {
             if (view.Item is not Mod mod || view.ItemContext is not ModdingSelectableItemContext context ||
-                !ReferenceEquals(context.ModdingSelectionContext, screen) || context.Slot == null) continue;
-            var availability = batch.Availability(context.Slot, mod);
-            // Choo² may already have replaced a shortage icon with a price on this binding.
-            if (!hideCoveredOnly || availability == EEditBuildItemAvailability.InInventory) SetIcons(view, availability);
+                !NativeIdentity.Same(context.ModdingSelectionContext, screen) || context.Slot == null) continue;
+            SetIcons(view, batch.Availability(context.Slot, mod));
         }
     }
 

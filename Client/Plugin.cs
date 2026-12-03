@@ -1,23 +1,23 @@
 using BepInEx;
-using BepInEx.Bootstrap;
+using BepInEx.Unity.IL2CPP;
 using BepInEx.Logging;
 using HarmonyLib;
+using SPTushonka.Reflection.Il2Cpp;
 
 namespace Liquidwarp.Catalogue.Client;
 
 [BepInPlugin(MyModInfo.MOD_GUID, MyModInfo.MOD_NAME, MyModInfo.MOD_VERSION)]
-[BepInDependency("com.SPT.core", MyModInfo.CLIENT_SPT_VERSION)]
-[BepInDependency(TraderModding.PluginId, BepInDependency.DependencyFlags.SoftDependency)]
-public sealed class Plugin : BaseUnityPlugin
+[BepInDependency("com.sptushonka.custom", MyModInfo.CLIENT_SPT_VERSION)]
+public sealed class Plugin : BasePlugin
 {
-    internal static ManualLogSource Log;
-    private void Awake()
+    internal new static ManualLogSource Log;
+    public override void Load()
     {
-        Log = Logger;
+        Log = base.Log;
         Settings.Bind(Config);
+        var assembly = typeof(Plugin).Assembly;
+        Il2CppInjection.RegisterAll(assembly, Log);
         var harmony = new Harmony(MyModInfo.MOD_GUID);
-        harmony.PatchAll(typeof(Plugin).Assembly);
-        if (Chainloader.PluginInfos.TryGetValue(TraderModding.PluginId, out var traderModding) && traderModding.Instance != null)
-            TraderModding.Install(traderModding.Instance.GetType().Assembly);
+        harmony.PatchAll(assembly);
     }
 }

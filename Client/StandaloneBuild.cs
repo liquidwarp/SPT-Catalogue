@@ -12,7 +12,7 @@ internal static class StandaloneBuild
     {
         var parts = new List<WeaponBuildPart> { new() { TemplateId = plan.StringTemplateId, ParentIndex = -1 } };
         var shortages = new List<Item>();
-        void Visit(Slot[] slots, int parent)
+        void Visit(Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<Slot> slots, int parent)
         {
             foreach (var slot in slots)
             {
@@ -37,7 +37,7 @@ internal static class StandaloneBuild
     {
         if (EftScreenManager.Instance.CurrentScreenController is not EditBuildScreen.EditBuildScreenController editor ||
             editor.Closed || editor.Screen != screen) return;
-        var counts = new Dictionary<string, int>();
+        var counts = new Il2CppSystem.Collections.Generic.Dictionary<string, int>();
         foreach (var part in locked)
         {
             counts.TryGetValue(part.StringTemplateId, out var count);

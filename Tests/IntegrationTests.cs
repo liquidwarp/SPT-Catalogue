@@ -14,6 +14,13 @@ namespace Liquidwarp.Catalogue.Tests;
 
 public sealed class IntegrationTests : ServerFixture
 {
+    [Test]
+    public void InstalledServerSatisfiesModMetadata()
+    {
+        var version = SPTarkov.Server.Core.Utils.ProgramStatics.SPT_VERSION();
+        Assert.That(new ModMetadata().SptVersion.IsSatisfied(version, includePrerelease: true), Is.True, version.ToString());
+    }
+
     private async Task<CatalogueResponse> ReadCatalogue(int? knownRevision = null)
     {
         var body = knownRevision.HasValue ? JsonSerializer.Serialize(new { knownRevision }) : null;
@@ -35,8 +42,9 @@ public sealed class IntegrationTests : ServerFixture
         var grant = await Issue(1, (Optic, 1));
         Assert.That(grant.Warnings, Is.Empty);
         var issuedId = grant.ProfileChanges[Session].Items!.NewItems!.Single().Id.ToString();
-        var cleanup = new { Action = GearProtocol.Discard, sequence = 1, requestId = Guid.NewGuid().ToString("N") };
-        Assert.That((await Send(Callbacks(new SpawnRouter(Service)), cleanup)).Warnings, Is.Empty);
+        var cleanupRequest = new DiscardReceipt { Sequence = 1, RequestId = Guid.NewGuid().ToString("N") };
+        using var cleanup = JsonDocument.Parse(GearProtocol.DiscardCommand(cleanupRequest));
+        Assert.That((await Send(Callbacks(new SpawnRouter(Service)), cleanup.RootElement)).Warnings, Is.Empty);
         Assert.That(Items.Any(i => i.Template == Optic), Is.False);
 
         var start = new ProcessStartInfo("dotnet")
@@ -60,8 +68,8 @@ public sealed class IntegrationTests : ServerFixture
         Assert.That(restored.Revision, Is.EqualTo(earned.Revision));
         Assert.That(restored.Receipt.RootIds, Is.EqualTo(new[] { issuedId }));
         var discard = (await Service.Read(Session, false, default)).Discard!;
-        Assert.That(discard.Sequence, Is.EqualTo(cleanup.sequence));
-        Assert.That(discard.RequestId, Is.EqualTo(cleanup.requestId));
+        Assert.That(discard.Sequence, Is.EqualTo(cleanupRequest.Sequence));
+        Assert.That(discard.RequestId, Is.EqualTo(cleanupRequest.RequestId));
         Assert.That(discard.RootIds, Is.EquivalentTo(new[] { optic.Id.ToString(), issuedId }));
         var replay = await Issue(1, (Optic, 1));
         Assert.That(replay.Warnings, Is.Empty);
@@ -156,7 +164,8 @@ public sealed class IntegrationTests : ServerFixture
         var before = await ReadCatalogue();
         Items.RemoveAll(i => i.Template == Magazine);
         var stock = Callbacks(new SpawnRouter(Service));
-        Assert.That((await Send(stock, new { Action = GearProtocol.UnlockAll })).Warnings, Is.Empty);
+        using var unlock = JsonDocument.Parse(GearProtocol.DebugCommand(false));
+        Assert.That((await Send(stock, unlock.RootElement)).Warnings, Is.Empty);
         var all = await ReadCatalogue(before.Revision);
         Assert.That(all.Templates, Does.Contain(Optic));
         Assert.That(all.Templates, Does.Not.Contain(Ammo));
@@ -164,7 +173,8 @@ public sealed class IntegrationTests : ServerFixture
         Assert.That(Items.Any(i => i.Template == Magazine), Is.False);
         var box = NewItem("5c127c4486f7745625356c13", Inventory.Stash!.Value, "hideout");
         Items.AddRange([box, NewItem(Optic, box.Id, "main")]);
-        Assert.That((await Send(stock, new { Action = GearProtocol.ResetCatalogue })).Warnings, Is.Empty);
+        using var reset = JsonDocument.Parse(GearProtocol.DebugCommand(true));
+        Assert.That((await Send(stock, reset.RootElement)).Warnings, Is.Empty);
         var rebuilt = await ReadCatalogue(before.Revision);
         Assert.That(rebuilt.Revision, Is.GreaterThan(all.Revision));
         Assert.That(rebuilt.Templates, Is.EqualTo(new[] { Optic }));
@@ -228,8 +238,8 @@ public sealed class IntegrationTests : ServerFixture
             await Send(stock, new { Action = "ClaimFixture" }, new { Action = "DiscardFixture" });
             Assert.That(Items, Does.Not.Contain(mail));
             Assert.That(UnlockLedger.Read(Profile).Templates, Does.Contain(Optic));
-            var spawn = new { Action = GearProtocol.Action, sequence = 1, lines = new[] { new { templateId = Optic, quantity = 1 } } };
-            var results = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => Task.Run(() => Send(stock, spawn))));
+            using var spawn = JsonDocument.Parse(GearProtocol.SpawnCommand(1, [new() { TemplateId = Optic, Quantity = 1 }]));
+            var results = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => Task.Run(() => Send(stock, spawn.RootElement))));
             Assert.That(results.Select(r => r.ProfileChanges[Session].Items!.NewItems!.Count), Is.EquivalentTo(new[] { 0, 1 }));
             Assert.That(Items.Count(i => i.Template == Optic), Is.EqualTo(1));
 

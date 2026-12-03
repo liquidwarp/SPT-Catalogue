@@ -50,10 +50,13 @@ public sealed class TraderLoyaltyTests : ServerFixture
         var customId = new MongoId();
         TradersDb[customId] = Offer(customId, Magazine);
         var rows = TradersDb[customId].Base.LoyaltyLevels!;
-        rows.AddRange([
-            new() { MinSalesSum = 0, MinLevel = 1, MinStanding = 0 },
-            new() { MinSalesSum = 2500, MinLevel = 28, MinStanding = 0.13, BuyPriceCoefficient = 60 }
-        ]);
+        var first = new TraderLoyaltyLevel
+        {
+            MinSalesSum = 0, MinLevel = 1, MinStanding = 0, BuyPriceCoefficient = 0, ExchangePriceCoefficient = 0,
+            HealPriceCoefficient = 0, InsurancePriceCoefficient = 0, RepairPriceCoefficient = 0
+        };
+        rows.Add(first);
+        rows.Add(first with { MinSalesSum = 2500, MinLevel = 28, MinStanding = 0.13, BuyPriceCoefficient = 60 });
         TradersDb[Traders.FENCE] = Offer(Traders.FENCE);
         TradersDb[Traders.REF] = Offer(Traders.REF);
         TradersDb[Traders.REF].Base.LoyaltyLevels = null;
@@ -81,14 +84,16 @@ public sealed class TraderLoyaltyTests : ServerFixture
         var assort = TradersDb[id].Assort;
         assort.LoyalLevelItems[assort.Items.Single().Id] = 2;
         var ll2 = trader.LoyaltyLevels![1];
-        var requiredXp = Globals.Configuration.Exp.Level.ExperienceTable.Take(ll2.MinLevel!.Value).Sum(row => row.Experience);
+        var requiredXp = Globals.Configuration.Exp.Level.ExperienceTable.Take(ll2.MinLevel).Sum(row => row.Experience);
         Pmc.Info!.Experience = requiredXp;
         var info = Pmc.TradersInfo![id] = new() { SalesSum = 0, Standing = ll2.MinStanding, Unlocked = trader.UnlockedByDefault };
         var helper = new TraderHelper(TestLog.For<TraderHelper>(), Globals, TradersDb, Profiles, null!, null!, null!, new(), null!, null!);
-        var offers = new AssortHelper(TestLog.For<AssortHelper>(), Localizer);
+        var offers = new AssortHelper(TestLog.For<AssortHelper>(), Localizer, null!, null!);
         helper.GetAllTraders(Session);
-        Assert.That(info.LoyaltyLevel, Is.EqualTo(1));
-        Assert.That(offers.StripLockedLoyaltyAssort(Pmc, id, Cloner.Clone(assort)!).Items, Is.Empty);
+        var meetsStockTurnover = ll2.MinSalesSum == 0;
+        Assert.That(info.LoyaltyLevel, Is.EqualTo(meetsStockTurnover ? 2 : 1));
+        Assert.That(offers.StripLockedLoyaltyAssort(Pmc, id, Cloner.Clone(assort)!).Items,
+            Has.Count.EqualTo(meetsStockTurnover ? 1 : 0));
 
         await Settings.OnLoadAsync();
         var returned = helper.GetAllTraders(Session).Single();

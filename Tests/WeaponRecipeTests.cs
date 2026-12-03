@@ -14,7 +14,7 @@ public sealed class WeaponRecipeTests : ServerFixture
 {
     private static Slot Mount(string name, bool required, params MongoId[] allowed) => new()
     {
-        Name = name, Required = required, MergeSlotWithChildren = true,
+        Id = new MongoId(), Parent = new MongoId(), Name = name, Required = required, MergeSlotWithChildren = true,
         Properties = new() { Filters = [new() { Filter = [.. allowed] }] }
     };
 
@@ -251,7 +251,7 @@ public sealed class WeaponRecipeTests : ServerFixture
                 var props = JsonNode.Parse(Json.Serialize(original.Properties)!)!.AsObject();
                 foreach (var (key, value) in overlay["overrideProperties"]!.AsObject()) props[key] = value?.DeepClone();
                 Templates.Items[id] = original with { Id = id, Parent = overlay["parentId"]!.GetValue<string>(),
-                    Properties = Json.Deserialize<TemplateItemProperties>(props.ToJsonString()) };
+                    Properties = Json.Deserialize<TemplateItemProperties>(props.ToJsonString())! };
             }
         var vendor = Assort(Traders.JAEGER);
         foreach (var file in new[] { "MP-12 polymer", "Nitro", "MP700_SHORTY", "MP-12 wood" })

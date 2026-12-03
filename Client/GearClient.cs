@@ -1,3 +1,4 @@
+using SPTushonka.Reflection.Il2Cpp;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -8,18 +9,19 @@ using EFT.InventoryLogic;
 using EFT.UI;
 using EFT.UI.Screens;
 using EFT.UI.WeaponModding;
-using Newtonsoft.Json;
-using SPT.Common.Http;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using SPTushonka.Common.Http;
 
 namespace Liquidwarp.Catalogue.Client;
 
-internal static class GearClient
+internal static partial class GearClient
 {
     private sealed class Envelope
     {
-        [JsonProperty("err")] public int Error { get; set; }
-        [JsonProperty("errmsg")] public string Message { get; set; }
-        [JsonProperty("data")] public CatalogueResponse Data { get; set; }
+        [JsonPropertyName("err")] public int Error { get; set; }
+        [JsonPropertyName("errmsg")] public string Message { get; set; }
+        [JsonPropertyName("data")] public CatalogueResponse Data { get; set; }
     }
 
     internal const string UnlockedLabel = "NLCKD";
@@ -35,7 +37,7 @@ internal static class GearClient
     internal static IEftSession DebugSession =>
         Ready && _session?.Profile != null && (_debugChange == null || _debugChange.IsCompleted) &&
         Singleton<ClientApplication<IEftSession>>.Instantiated &&
-        ReferenceEquals(_session, Singleton<ClientApplication<IEftSession>>.Instance.GetClientBackEndSession()) ? _session : null;
+        NativeIdentity.Same(_session, Singleton<ClientApplication<IEftSession>>.Instance.GetClientBackEndSession()) ? _session : null;
     private static int _revision = -1;
     private static SpawnSession _requests;
     private static DiscardReceipt _pendingDiscard;
@@ -43,47 +45,8 @@ internal static class GearClient
     internal static Task CurrentRead => _loading ?? Task.CompletedTask;
     internal static bool Ready => _revision >= 0 && OutOfRaid;
     internal static bool OutOfRaid => !(Singleton<AbstractGame>.Instantiated && Singleton<AbstractGame>.Instance.InRaid);
-    internal static bool ReadyFor(InventoryController inventory) => Ready && ReferenceEquals(Inventory, inventory);
+    internal static bool ReadyFor(InventoryController inventory) => inventory != null && Ready && NativeIdentity.Same(Inventory, inventory);
     internal static bool IsUnlocked(Item item) => item != null && Unlocked.Contains(item.StringTemplateId);
-
-    internal static bool IsOfferUnlocked(Item item) => Ready && IsUnlocked(item) && LockedAttachments(item, firstOnly: true) == 0;
-
-    // The menu snapshot also belongs to this PMC during Scav raids. An empty snapshot is valid.
-    internal static bool NeedsUnlock(Item item) =>
-        _revision >= 0 && item != null && CountLocked(item, firstOnly: true) != 0;
-
-    private static int CountLocked(Item item, bool firstOnly)
-    {
-        int root = MissingFromCatalogue(item) ? 1 : 0;
-        return firstOnly && root != 0 ? root : root + LockedAttachments(item, firstOnly);
-    }
-
-    internal static int LockedAttachments(Item item, bool firstOnly = false)
-    {
-        if (!(item is CompoundItem compound) || compound.Slots == null) return 0;
-        int count = 0;
-        foreach (var slot in compound.Slots)
-        {
-            var part = slot.ContainedItem;
-            if (part == null) continue;
-            count += CountLocked(part, firstOnly);
-            if (firstOnly && count != 0) return count;
-        }
-        return count;
-    }
-
-    private static bool MissingFromCatalogue(Item item) => !IsUnlocked(item) && GearSales.CoversTemplate(item.Template);
-
-    internal static bool AcquisitionMayUnlock(Item item)
-    {
-        if (item == null) return false;
-        if (MissingFromCatalogue(item)) return true;
-        // Discovery credits the contents of a delivered bag too, even though its tile ignores them.
-        if (item is ContainerCollection collection)
-            foreach (var child in collection.GetAllItemsFromCollection())
-                if (MissingFromCatalogue(child)) return true;
-        return false;
-    }
 
     internal static void Enter(InventoryController inventory, bool bindMenuInventory = false)
     {
@@ -93,7 +56,7 @@ internal static class GearClient
             return;
         }
         var session = Singleton<ClientApplication<IEftSession>>.Instance.GetClientBackEndSession();
-        if (!ReferenceEquals(session, _session))
+        if (!NativeIdentity.Same(session, _session))
         {
             WatchMenuInventory(null);
             _session = session;
@@ -107,11 +70,17 @@ internal static class GearClient
             ItemUnlockTab.RefreshVisible();
         }
         Inventory = inventory;
-        if (bindMenuInventory && session != null && !ReferenceEquals(_menuInventory, inventory))
+        if (bindMenuInventory && session != null && !NativeIdentity.Same(_menuInventory, inventory))
             WatchMenuInventory(inventory);
         // A read already in flight may predate this screen opening or belong to a retired controller.
         if (inventory != null && session != null && !CurrentRead.IsCompleted) QueueRefresh(flushMail: false);
         else Refresh();
+    }
+
+    internal static void LeaveMenu(InventoryController inventory)
+    {
+        if (NativeIdentity.Same(_menuInventory, inventory)) WatchMenuInventory(null);
+        if (NativeIdentity.Same(Inventory, inventory)) Inventory = null;
     }
 
     private static void WatchMenuInventory(InventoryController inventory)
@@ -134,7 +103,7 @@ internal static class GearClient
 
     private static bool InMailTransfer =>
         EftScreenManager.Instance.CurrentScreenController is TransferItemsScreen.TransferItemsScreenController transfer &&
-        ReferenceEquals(transfer.InventoryController, _menuInventory);
+        NativeIdentity.Same(transfer.InventoryController, _menuInventory);
 
     private static void ScreenChanged(EEftScreenType screen)
     {
@@ -155,7 +124,7 @@ internal static class GearClient
                 Enter(editor.InventoryController);
                 break;
             case TransferItemsScreen.TransferItemsScreenController transfer
-                when ReferenceEquals(transfer.InventoryController, _menuInventory):
+                when NativeIdentity.Same(transfer.InventoryController, _menuInventory):
                 Enter(_menuInventory);
                 break;
         }
@@ -165,8 +134,10 @@ internal static class GearClient
     {
         if (EftScreenManager.Instance.CurrentScreenController is EditBuildScreen.EditBuildScreenController { Closed: false } editor &&
             ReadyFor(editor.InventoryController) && editor.Screen != null && editor.Screen.isActiveAndEnabled)
+        {
             editor.Screen.CheckForVitalParts();
-        TraderModding.RefreshEditor();
+            EditBuildCarts.RefreshVisible(editor.Screen);
+        }
     }
 
     private static void ItemAdded(AddItemEventArgs change)
@@ -193,7 +164,7 @@ internal static class GearClient
 
     internal static void ChangeCatalogue(IEftSession session, bool reset)
     {
-        if (session == null || !ReferenceEquals(session, DebugSession)) return;
+        if (session == null || !NativeIdentity.Same(session, DebugSession)) return;
         _loading = _debugChange = ChangeCatalogueAsync(session, reset, CurrentRead);
     }
 
@@ -202,21 +173,19 @@ internal static class GearClient
         try
         {
             await previous;
-            if (!OutOfRaid || !ReferenceEquals(session, _session)) return;
+            if (!OutOfRaid || !NativeIdentity.Same(session, _session)) return;
             // A reset can revoke a visible choice even if its acknowledgement or refresh is lost.
             if (reset) _revision = -1;
-            var done = new TaskCompletionSource<IResult>();
-            session.SendOperationRightNow(new { Action = reset ? GearProtocol.ResetCatalogue : GearProtocol.UnlockAll }, done.SetResult);
-            var result = await done.Task;
+            var result = await SendOperation(session, GearProtocol.DebugCommand(reset));
             if (!result.Succeed) throw new InvalidOperationException(result.Error);
             await ReadAndApply(session);
-            if (ReferenceEquals(session, _session))
+            if (NativeIdentity.Same(session, _session))
                 NotificationManager.DisplayMessageNotification($"Catalogue updated. {Unlocked.Count} gear models available.");
         }
         catch (Exception ex)
         {
             Plugin.Log.LogWarning(ex);
-            if (ReferenceEquals(session, _session)) Warn("Could not confirm the catalogue update. Reopen the stash to refresh.");
+            if (NativeIdentity.Same(session, _session)) Warn("Could not confirm the catalogue update. Reopen the stash to refresh.");
         }
     }
 
@@ -225,7 +194,7 @@ internal static class GearClient
         await previous;
         // A mail add can join while the previous read is pending. Let its move reach EFT's queue before flushing.
         await Task.Yield();
-        if (!ReferenceEquals(session, _session) || !ReferenceEquals(inventory, _menuInventory)) return;
+        if (!NativeIdentity.Same(session, _session) || !NativeIdentity.Same(inventory, _menuInventory)) return;
         var flush = _flushMail;
         _readQueued = _flushMail = false;
         if (OutOfRaid) await RefreshAsync(session, flush ? inventory : null);
@@ -234,7 +203,7 @@ internal static class GearClient
     internal static async Task<bool> EnsureCatalogue(InventoryController inventory)
     {
         if (!OutOfRaid) return false;
-        if (!ReadyFor(inventory) && (!ReferenceEquals(Inventory, inventory) || CurrentRead.IsCompleted)) Enter(inventory);
+        if (!ReadyFor(inventory) && (!NativeIdentity.Same(Inventory, inventory) || CurrentRead.IsCompleted)) Enter(inventory);
         await CurrentRead;
         return ReadyFor(inventory);
     }
@@ -246,8 +215,8 @@ internal static class GearClient
         {
             if (mailInventory != null)
             {
-                var result = await session.FlushOperationQueue();
-                if (result.Failed || !ReferenceEquals(session, _session) || !ReferenceEquals(mailInventory, _menuInventory) || !OutOfRaid)
+                var result = await session.FlushOperationQueue().AsManaged();
+                if (result.Failed || !NativeIdentity.Same(session, _session) || !NativeIdentity.Same(mailInventory, _menuInventory) || !OutOfRaid)
                     return;
             }
             await ReadAndApply(session);
@@ -261,7 +230,7 @@ internal static class GearClient
     private static async Task ReadAndApply(IEftSession session)
     {
         var data = await Fetch(GearProtocol.Catalogue, _revision);
-        if (!ReferenceEquals(session, _session)) return;
+        if (!NativeIdentity.Same(session, _session)) return;
         _requests.Resume(data.Receipt.Sequence);
         if (_revision == data.Revision) return;
         var pmc = session.Profile;
@@ -282,14 +251,22 @@ internal static class GearClient
     {
         var json = knownRevision < 0
             ? await RequestHandler.GetJsonAsync(path)
-            : await RequestHandler.PostJsonAsync(path, JsonConvert.SerializeObject(new { knownRevision }));
-        var reply = JsonConvert.DeserializeObject<Envelope>(json);
+            : await RequestHandler.PostJsonAsync(path, JsonSerializer.Serialize(new { knownRevision }));
+        var reply = JsonSerializer.Deserialize<Envelope>(json);
         if (reply?.Data == null || reply.Error != 0)
             throw new InvalidOperationException(reply?.Message ?? "The gear catalogue server did not respond.");
         return reply.Data;
     }
 
     internal static void Warn(string message) => NotificationManager.DisplayWarningNotification(message);
+
+    private static Task<IResult> SendOperation(IEftSession session, string command)
+    {
+        var completion = new TaskCompletionSource<IResult>();
+        var payload = Newtonsoft.Json.Linq.JObject.Parse(command);
+        session.SendOperationRightNow(payload, (Action<IResult>)completion.SetResult);
+        return completion.Task;
+    }
 
     internal static async void Run(Task operation)
     {
@@ -303,25 +280,23 @@ internal static class GearClient
 
     internal static async Task<List<Item>> Spawn(IReadOnlyList<SpawnLine> lines)
     {
-        if (!Ready) return null;
         var session = _session;
         var inventory = Inventory;
+        bool Current() => NativeIdentity.Same(session, _session) && ReadyFor(inventory);
+        if (!Current()) return null;
         try
         {
             await CurrentRead;
-            if (!ReferenceEquals(session, _session) || !Ready) return null;
+            if (!Current()) return null;
             async Task<string> Send(long sequence, IReadOnlyList<SpawnLine> request)
             {
                 // Receipt recovery can span a session change, raid start, or catalogue reset.
-                if (!ReferenceEquals(session, _session) || !Ready)
+                if (!Current())
                     throw new SpawnNotice("Reopen your stash to request gear.");
-                var done = new TaskCompletionSource<IResult>();
-                var action = request.Count == 1 && request[0].BuildParts != null ? GearProtocol.Assemble : GearProtocol.Action;
-                session.SendOperationRightNow(new { Action = action, sequence, lines = request }, done.SetResult);
-                return (await done.Task).Error;
+                return (await SendOperation(session, GearProtocol.SpawnCommand(sequence, request))).Error;
             }
             var receipt = await _requests.Issue(lines, Unlocked, Send, async () => (await Fetch(GearProtocol.Receipt)).Receipt);
-            if (!ReferenceEquals(session, _session)) return null;
+            if (!Current()) return null;
             var found = new Dictionary<string, Item>();
             foreach (var item in inventory.Inventory.GetPlayerItems(EPlayerItems.Stash))
                 found[item.Id] = item;
@@ -348,15 +323,12 @@ internal static class GearClient
 
     internal static async Task Discard(IEftSession session, InventoryController inventory, Func<bool> screenCurrent)
     {
-        bool Current() => ReferenceEquals(session, _session) && ReadyFor(inventory);
+        bool Current() => NativeIdentity.Same(session, _session) && ReadyFor(inventory);
         async Task<DiscardReceipt> Read() => (await Fetch(GearProtocol.Receipt)).Discard ??
             throw new InvalidOperationException("The server did not return a stash cleanup receipt.");
         async Task<string> Send(DiscardReceipt request)
         {
-            var done = new TaskCompletionSource<IResult>();
-            session.SendOperationRightNow(new { Action = GearProtocol.Discard, sequence = request.Sequence,
-                requestId = request.RequestId }, done.SetResult);
-            return (await done.Task).Error;
+            return (await SendOperation(session, GearProtocol.DiscardCommand(request))).Error;
         }
 
         var receipt = await Read();

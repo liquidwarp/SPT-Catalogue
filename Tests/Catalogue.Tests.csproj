@@ -10,16 +10,15 @@
     </PropertyGroup>
     <ItemGroup>
         <ProjectReference Include="..\Server\Catalogue.Server.csproj" />
+        <ProjectReference Include="..\Client\Catalogue.Client.csproj" ReferenceOutputAssembly="false"
+                          OutputItemType="ClientPlugin" />
         <Compile Include="..\Shared\SpawnSession.cs" />
         <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
         <PackageReference Include="NUnit" Version="4.3.2" />
         <PackageReference Include="NUnit3TestAdapter" Version="5.0.0" />
     </ItemGroup>
-    <!-- Run the stock save and its model converters with matching installed SPT assemblies. -->
-    <Target Name="UseInstalledServerAssemblies" AfterTargets="Build">
-        <ItemGroup>
-            <StockAssembly Include="SPTarkov.Server.Core;SPTarkov.Common;SPTarkov.DI;SPTarkov.Reflection" />
-        </ItemGroup>
-        <Copy SourceFiles="@(StockAssembly->'$(SPTPath)\SPT_Runtime\%(Identity).dll')" DestinationFolder="$(TargetDir)" />
+    <Target Name="CopyClientForMetadataTests" AfterTargets="Build">
+        <Copy SourceFiles="@(ClientPlugin)" DestinationFolder="$(TargetDir)" />
     </Target>
+    <Import Project="..\Server\ServerReferences.props" />
 </Project>

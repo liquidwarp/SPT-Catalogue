@@ -42,7 +42,9 @@ internal static class StockProfileSave
     internal static TemplateTable LoadTemplates(JsonUtil json, string data)
     {
         var items = json.DeserializeFromFile<Dictionary<MongoId, TemplateItem>>(Path.Combine(data, "database/templates/items.json"))!;
-        return new() { Items = items, Character = [], CustomisationStorage = [], Prestige = null!, Quests = [],
+        return new() { MainQuestNotes = [], MainQuests = new() { Chapters = [] }, QuestChains = new() { Elements = [] },
+            VariableGroups = [], QuestVariables = [], SubtitleTracks = [], Tapes = [], Endings = new() { Elements = [] },
+            LeagueRanks = [], Items = items, Character = [], CustomisationStorage = [], Prestige = null!, Quests = [],
             RepeatableQuests = null!, Handbook = null!, Customization = [], Dialogue = null!, Profiles = [], Prices = [],
             DefaultEquipmentPresets = [], Achievements = [], CustomAchievements = [], LocationServices = null! };
     }

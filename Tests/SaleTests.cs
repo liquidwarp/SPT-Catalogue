@@ -1,4 +1,5 @@
 using HarmonyLib;
+using SPTarkov.Server.Core.Services.Ragfair;
 using Liquidwarp.Catalogue.Server;
 using NUnit.Framework;
 using SPTarkov.Server.Core.Callbacks;
@@ -31,10 +32,20 @@ public sealed class SaleTests : ServerFixture
     [TearDown]
     public void UnpatchEvents() => new Harmony(MyModInfo.MOD_GUID).UnpatchSelf();
 
+    // Seed a known handbook price so the stock Fence payout can be asserted exactly.
+    private sealed class ScavPrices : RagfairPriceService
+    {
+        internal ScavPrices() : base(TestLog.For<RagfairPriceService>(), null!, null!, null!, null!, null!, null!, null!, null!, null!) =>
+            StaticPrices = new() { [Rifle] = 37580 };
+    }
+
     private TradeItemEventRouter Trades(TradeHelper? trade = null, MailSendService? mail = null)
     {
+        var trader = new TraderHelper(TestLog.For<TraderHelper>(), Globals, TradersDb, Profiles, null!, Localizer, null!, new(), null!, null!);
+        var fence = new FenceService(TestLog.For<FenceService>(), Globals, TradersDb, new(), null!, null!, ItemHelper, null!, Localizer, null!, Cloner);
         var controller = new TradeController(TestLog.For<TradeController>(), TradersDb, Outputs, trade!, new(),
-            new(TestLog.For<RandomUtil>(), Cloner), ItemHelper, null!, null!, Http, Localizer, mail!, null!, new() { Fence = null! });
+            new(TestLog.For<RandomUtil>(), Cloner), ItemHelper, null!, null!, null!, Http, Localizer, mail!, null!,
+            new() { Fence = null! }, Profiles, trader, fence, new ScavPrices(), Globals);
         return new TradeItemEventRouter(new TradeCallbacks(controller));
     }
 
@@ -42,12 +53,13 @@ public sealed class SaleTests : ServerFixture
     {
         var handbook = new HandbookHelper(TestLog.For<HandbookHelper>(), Templates, null!, Cloner);
         var trader = new TraderHelper(TestLog.For<TraderHelper>(), Globals, TradersDb, Profiles, handbook, null!, null!, new(), null!, null!);
-        var quests = new QuestHelper(TestLog.For<QuestHelper>(), Templates, new(), null!, null!, Profiles, null!, null!, null!, null!, null!, null!, Cloner);
+        var quests = new SellToTraderQuestHelper(TestLog.For<SellToTraderQuestHelper>(), Templates, Localizer);
         var payments = new PaymentService(TestLog.For<PaymentService>(), TradersDb, Http, handbook, trader, ItemHelper, Placement,
             Localizer, new PaymentHelper(InventoryConfig), InventoryConfig);
         var purchases = new TraderPurchasePersisterService(TestLog.For<TraderPurchasePersisterService>(), null!, new(), Profiles, Localizer, null!);
         var assorts = new TraderAssortHelper(TestLog.For<TraderAssortHelper>(), TradersDb, new(), Profiles,
-            new(TestLog.For<AssortHelper>(), Localizer), purchases, trader, null!, Cloner);
+            new(TestLog.For<AssortHelper>(), Localizer, null!, null!), purchases, trader, null!,
+            new(TestLog.For<BattlePassAssortHelper>(), new() { Active = null!, BattlePass = null!, Perks = null!, BattlePassAssort = [] }, TradersDb, handbook, Cloner), Cloner);
         return new(TestLog.For<TradeHelper>(), trader, ItemHelper, quests, payments, null!, Localizer, Http, Placement, null!, assorts, purchases, Cloner);
     }
 
@@ -180,9 +192,14 @@ public sealed class SaleTests : ServerFixture
     public async Task ScavSellAllPaysItsFullQuoteAndKeptGearUnlocks()
     {
         TradersDb[Traders.FENCE] = Offer(Traders.FENCE);
+        var fence = TradersDb[Traders.FENCE].Base;
+        fence.ItemsBuy = new() { IdList = [Rifle], Category = [] };
+        fence.LoyaltyLevels = [new() { BuyPriceCoefficient = 50, ExchangePriceCoefficient = 0, HealPriceCoefficient = 0,
+            InsurancePriceCoefficient = 0, RepairPriceCoefficient = 0, MinLevel = 0, MinStanding = 0, MinSalesSum = 0 }];
+        Pmc.TradersInfo![Traders.FENCE] = new() { LoyaltyLevel = 1, Standing = 0 };
         TradersDb[Traders.FENCE].Dialogue["soldItems"] = ["test"];
         var connections = new SptWebSocketConnectionHandler(TestLog.For<SptWebSocketConnectionHandler>(), null!, Json, Profiles, []);
-        var notifications = new NotificationSendHelper(TestLog.For<NotificationSendHelper>(), connections, Saves, new(), new(), Json);
+        var notifications = new NotificationSendHelper(TestLog.For<NotificationSendHelper>(), connections, new(Json), Saves, new(), new(), Json);
         var mail = new MailSendService(TestLog.For<MailSendService>(), Templates, new(), Saves, new(null!),
             new(TestLog.For<DialogueHelper>(), Profiles), notifications, null!, ItemHelper, Cloner);
         var stock = Callbacks(Trades(mail: mail));
@@ -191,7 +208,7 @@ public sealed class SaleTests : ServerFixture
             Items = [NewItem(Rifle, scavEquipment, "FirstPrimaryWeapon")] } };
         var kept = NewItem(Optic, Inventory.Stash!.Value, "hideout");
         Items.Add(kept);
-        Assert.That((await Send(stock, new { Action = "SellAllFromSavage", totalValue = 18790 })).Warnings, Is.Empty);
+        Assert.That((await Send(stock, new { Action = "SellAllFromSavage" })).Warnings, Is.Empty);
         var reward = Profile.DialogueRecords![Traders.FENCE].Messages!.Single().Items!.Data!.Single();
         Assert.That(reward.Template, Is.EqualTo(Money.ROUBLES));
         Assert.That(reward.Upd!.StackObjectsCount, Is.EqualTo(18790));

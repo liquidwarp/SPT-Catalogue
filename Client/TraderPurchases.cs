@@ -15,25 +15,22 @@ internal sealed class TraderPurchases
     internal const string BlockedHint = "Already unlocked\nSpawn it from equipment or modding screens";
     private const string FenceId = "579dc571d53a0658a154fbec";
     private static TraderPurchases _current;
-    private static readonly AccessTools.FieldRef<TraderDealScreen, Trader> ScreenTrader =
-        AccessTools.FieldRefAccess<TraderDealScreen, Trader>("_trader");
-    private static readonly AccessTools.FieldRef<TraderDealScreen, AutoExchange> ScreenExchange =
-        AccessTools.FieldRefAccess<TraderDealScreen, AutoExchange>("_autoExchange");
+
     internal static Trader CurrentTrader => _current?.Trader;
     private readonly TraderDealScreen _screen;
-    private Trader Trader => ScreenTrader(_screen);
+    private Trader Trader => _screen._trader;
     private Task _catalogueRead;
-    private SelectorRefresh _watcher;
+    private Il2CppSystem.Action<ETradeMode> _modeChanged;
 
     private TraderPurchases(TraderDealScreen screen) => _screen = screen;
 
     // Set the sale scope before EFT binds its first quote, including at Fence.
-    private static void Prefix(TraderDealScreen __instance, UIParent ___UI)
+    private static void Prefix(TraderDealScreen __instance)
     {
         _current?.Close();
         if (!GearClient.OutOfRaid) return;
         _current = new TraderPurchases(__instance);
-        ___UI.AddDisposable(_current.Close);
+        __instance.UI.AddDisposable(_current.Close);
     }
 
     private static void Postfix(InventoryController stashController)
@@ -41,8 +38,9 @@ internal sealed class TraderPurchases
         var shop = _current;
         if (shop == null || stashController == null) return;
         GearClient.Enter(stashController);
-        shop._watcher = SelectorRefresh.Watch(shop._screen.gameObject, shop.Refresh);
-        shop._screen.OnTradingModeChanged += shop.ModeChanged;
+        GearClient.Updated += shop.Refresh;
+        shop._modeChanged = (System.Action<ETradeMode>)shop.ModeChanged;
+        shop._screen.add_OnTradingModeChanged(shop._modeChanged);
         if (shop.Trader.Id != FenceId) shop.WatchRead(GearClient.CurrentRead);
     }
 
@@ -74,11 +72,11 @@ internal sealed class TraderPurchases
     [HarmonyPatch(typeof(Assortment), nameof(Assortment.Purchase))]
     private static class Purchase
     {
-        private static bool Prefix(Assortment __instance, ref Task<IResult> __result)
+        private static bool Prefix(Assortment __instance, ref Il2CppSystem.Threading.Tasks.Task<IResult> __result)
         {
-            if (BuyTab is not { } shop || !ReferenceEquals(__instance, shop.Trader.CurrentAssortment) ||
+            if (BuyTab is not { } shop || !NativeIdentity.Same(__instance, shop.Trader.CurrentAssortment) ||
                 shop.CanBuy(__instance.SelectedItem)) return true;
-            __result = Task.FromResult<IResult>(new FailedResult("This offer is unavailable."));
+            __result = Il2CppSystem.Threading.Tasks.Task.FromResult<IResult>(new FailedResult("This offer is unavailable."));
             return false;
         }
     }
@@ -87,9 +85,9 @@ internal sealed class TraderPurchases
     {
         if (_current != this) return;
         _current = null;
-        if (_watcher == null) return;
-        _screen.OnTradingModeChanged -= ModeChanged;
-        _watcher.StopWatching();
+        if (_modeChanged == null) return;
+        GearClient.Updated -= Refresh;
+        _screen.remove_OnTradingModeChanged(_modeChanged);
         Repaint();
     }
 
@@ -97,7 +95,7 @@ internal sealed class TraderPurchases
 
     private void Refresh()
     {
-        if (Trader.CurrentAssortment == null) return;
+        if (!_screen.isActiveAndEnabled || Trader.CurrentAssortment == null) return;
         Repaint();
         if (_screen.TradeMode == ETradeMode.Sale)
             foreach (var row in _screen._stashGridView.GridItemViews)
@@ -118,15 +116,15 @@ internal sealed class TraderPurchases
     }
 
     private static bool Marked(TradingItemView view, Assortment assortment) =>
-        BuyTab is { } shop && ReferenceEquals(view.Container, shop._screen._traderGridView) &&
-        ReferenceEquals(assortment, shop.Trader.CurrentAssortment) && GearClient.IsOfferUnlocked(view.Item);
+        BuyTab is { } shop && NativeIdentity.Same(view.Container, shop._screen._traderGridView) &&
+        NativeIdentity.Same(assortment, shop.Trader.CurrentAssortment) && GearClient.IsOfferUnlocked(view.Item);
 
     [HarmonyPatch(typeof(TradingItemView), nameof(TradingItemView.SetPrice))]
     private static class Price
     {
-        private static void Postfix(TradingItemView __instance, Assortment ____traderAssortment)
+        private static void Postfix(TradingItemView __instance)
         {
-            if (!Marked(__instance, ____traderAssortment)) return;
+            if (!Marked(__instance, __instance._traderAssortment)) return;
             __instance._currency.gameObject.SetActive(false);
             __instance._schemeIcon.gameObject.SetActive(false);
             __instance._price.text = GearClient.UnlockedLabel;
@@ -137,17 +135,16 @@ internal sealed class TraderPurchases
     [HarmonyPatch(typeof(TradingItemView), nameof(TradingItemView.ShowTooltip))]
     private static class OfferTooltip
     {
-        private static void Postfix(TradingItemView __instance, Assortment ____traderAssortment, ItemUiContext ___ItemUiContext,
-            bool ___ModSlotView, bool __runOriginal)
+        private static void Postfix(TradingItemView __instance, bool __runOriginal)
         {
-            if (!__runOriginal || !Marked(__instance, ____traderAssortment)) return;
-            // Mod Source attaches its origin tab during Show. Edit the tooltip EFT already opened.
-            if (___ModSlotView)
+            if (!__runOriginal || !Marked(__instance, __instance._traderAssortment)) return;
+            // Update the tooltip that EFT opened for this offer.
+            if (__instance.ModSlotView)
             {
-                ___ItemUiContext.Tooltip.SetText(BlockedHint);
+                __instance.ItemUiContext.Tooltip.SetText(BlockedHint);
                 return;
             }
-            var tooltip = ___ItemUiContext.PriceTooltip;
+            var tooltip = __instance.ItemUiContext.PriceTooltip;
             tooltip.SetText(BlockedHint);
             tooltip._currencyIcon.gameObject.SetActive(false);
             tooltip._price.text = string.Empty;
@@ -167,9 +164,11 @@ internal sealed class TraderPurchases
     {
         private static void Postfix(TraderDealScreen __instance)
         {
-            if (BuyTab is { } shop && ReferenceEquals(__instance, shop._screen) && !__instance._dealButton.Interactable &&
-                GearClient.IsOfferUnlocked(shop.Trader.CurrentAssortment?.SelectedItem))
-                SetBlockedHint(__instance._dealButton);
+            if (BuyTab is not { } shop || !NativeIdentity.Same(__instance, shop._screen)) return;
+            var selected = shop.Trader.CurrentAssortment?.SelectedItem;
+            if (shop.CanBuy(selected)) return;
+            __instance._dealButton.Interactable = false;
+            if (GearClient.IsOfferUnlocked(selected)) SetBlockedHint(__instance._dealButton);
         }
     }
 
@@ -179,7 +178,7 @@ internal sealed class TraderPurchases
         private static bool Prefix(TraderDealScreen __instance, ref bool withAutoExchange,
             ref AutoExchange.AutoExchangeData exchangeData, ref bool __result)
         {
-            if (BuyTab is not { } shop || !ReferenceEquals(__instance, shop._screen)) return true;
+            if (BuyTab is not { } shop || !NativeIdentity.Same(__instance, shop._screen)) return true;
             if (shop.CanBuy(shop.Trader.CurrentAssortment?.SelectedItem)) return true;
             withAutoExchange = false;
             exchangeData = default;
@@ -191,11 +190,11 @@ internal sealed class TraderPurchases
     [HarmonyPatch(typeof(AutoExchange), nameof(AutoExchange.ExchangeCurrency))]
     private static class Exchange
     {
-        private static bool Prefix(AutoExchange __instance, ref Task<bool> __result)
+        private static bool Prefix(AutoExchange __instance, ref Il2CppSystem.Threading.Tasks.Task<bool> __result)
         {
-            if (BuyTab is not { } shop || !ReferenceEquals(__instance, ScreenExchange(shop._screen)) ||
+            if (BuyTab is not { } shop || !NativeIdentity.Same(__instance, shop._screen._autoExchange) ||
                 shop.CanBuy(shop.Trader.CurrentAssortment?.SelectedItem)) return true;
-            __result = Task.FromResult(false);
+            __result = Il2CppSystem.Threading.Tasks.Task.FromResult(false);
             return false;
         }
     }

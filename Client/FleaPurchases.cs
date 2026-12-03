@@ -1,8 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.CompilerServices;
-using System.Threading.Tasks;
+using Il2CppSystem.Threading.Tasks;
 using EFT;
 using EFT.InventoryLogic;
 using EFT.UI;
@@ -17,11 +16,10 @@ internal static class FleaPurchases
     private static AutoExchange _exchange;
     private static HandoverRagfairMoneyWindow _moneyWindow;
 
-    private static void Postfix(RagfairScreen __instance, InventoryController inventoryController,
-        AutoExchange ____autoExchange, UIParent ___UI)
+    private static void Postfix(RagfairScreen __instance, InventoryController inventoryController)
     {
         GearClient.Enter(inventoryController);
-        _exchange = ____autoExchange;
+        _exchange = __instance._autoExchange;
         _moneyWindow = __instance._handoverMoneyWindow;
 
         void Refresh()
@@ -32,13 +30,15 @@ internal static class FleaPurchases
         void SettingChanged(object sender, EventArgs args) => Refresh();
         GearClient.Updated += Refresh;
         Settings.PreventFleaBuying.SettingChanged += SettingChanged;
-        ___UI.AddDisposable(() =>
+        __instance.UI.AddDisposable(() =>
         {
             GearClient.Updated -= Refresh;
             Settings.PreventFleaBuying.SettingChanged -= SettingChanged;
             _exchange = null;
             _moneyWindow = null;
+            Button.RestoreAll();
         });
+        Refresh();
     }
 
     // Only the purchase button belongs to this restriction. The row, price and inspect action stay usable.
@@ -52,10 +52,25 @@ internal static class FleaPurchases
             internal Caption(DefaultUIButton button) => (Text, Raw) = (button.HeaderText, button._rawText);
         }
 
-        private static readonly ConditionalWeakTable<DefaultUIButton, Caption> Marked = new();
+        // Keep the wrapper alive for as long as the native button displays our caption.
+        private static readonly Dictionary<DefaultUIButton, Caption> Marked = new();
+
+        internal static void RestoreAll()
+        {
+            foreach (var pair in Marked)
+                if (pair.Key != null) Restore(pair.Key, pair.Value);
+            Marked.Clear();
+        }
+
+        private static void Restore(DefaultUIButton button, Caption previous)
+        {
+            button.SetText(previous.Text, button.HeaderSize, previous.Raw);
+            button.Interactable = true;
+        }
 
         private static void Postfix(OfferView __instance)
         {
+            if (_exchange == null) return;
             var button = __instance._purchaseButton;
             UpdateButton(button, button.gameObject.activeSelf ? __instance.Offer?.Item : null);
         }
@@ -66,8 +81,7 @@ internal static class FleaPurchases
             if (Marked.TryGetValue(button, out var previous))
             {
                 if (blocked) return;
-                button.SetText(previous.Text, button.HeaderSize, previous.Raw);
-                button.Interactable = true;
+                Restore(button, previous);
                 Marked.Remove(button);
             }
             else if (blocked && button.Interactable)
@@ -101,7 +115,7 @@ internal static class FleaPurchases
     [HarmonyPatch(typeof(RagfairScreen), nameof(RagfairScreen.OfferPurchaseHandler))]
     private static class OpenPurchase
     {
-        private static bool Prefix(Dictionary<IExchangeable, int> offers) => CanPurchase(offers.Keys);
+        private static bool Prefix(Il2CppSystem.Collections.Generic.Dictionary<IExchangeable, int> offers) => CanPurchase(offers.Keys);
     }
 
     [HarmonyPatch(typeof(AutoExchange), nameof(AutoExchange.ExchangeCurrency))]
@@ -109,7 +123,7 @@ internal static class FleaPurchases
     {
         private static bool Prefix(AutoExchange __instance, ref Task<bool> __result)
         {
-            if (!ReferenceEquals(__instance, _exchange) || CanPurchase(_moneyWindow.Goods.Keys)) return true;
+            if (!NativeIdentity.Same(__instance, _exchange) || CanPurchase(_moneyWindow.Goods.Keys)) return true;
             __result = Task.FromResult(false);
             return false;
         }

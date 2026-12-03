@@ -11,20 +11,20 @@ using UnityEngine;
 namespace Liquidwarp.Catalogue.Client;
 
 [HarmonyPatch(typeof(InventoryItemContextInteractions), MethodType.Constructor,
-    typeof(ItemContext), typeof(ItemUiContext), typeof(CompoundItem[]), typeof(Action))]
+    typeof(ItemContext), typeof(ItemUiContext), typeof(Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<CompoundItem>), typeof(Il2CppSystem.Action))]
 internal static class SpareMagazines
 {
     private static void Postfix(InventoryItemContextInteractions __instance)
     {
         if (__instance.Item is not Weapon weapon || UnlockedMagazine(weapon) is not { } magazine) return;
         var template = magazine.StringTemplateId;
-        __instance.method_2(MyModInfo.MOD_GUID + ".spareMagazines", "Spawn spare magazines",
-            () => GearClient.Run(SpawnCopies(weapon, template)), ResourcesCache.Pop<Sprite>("Characteristics/Icons/UnloadAmmo"));
+        __instance.AddDynamicInteraction(MyModInfo.MOD_GUID + ".spareMagazines", "Spawn spare magazines",
+            (Action)(() => GearClient.Run(SpawnCopies(weapon, template))), ResourcesCache.Pop<Sprite>("Characteristics/Icons/UnloadAmmo"));
     }
 
     private static Magazine UnlockedMagazine(Weapon weapon)
     {
-        if (!GearClient.Ready || GearClient.Inventory == null || !ReferenceEquals(weapon.Owner, GearClient.Inventory) ||
+        if (!GearClient.Ready || GearClient.Inventory == null || !NativeIdentity.Same(weapon.Owner, GearClient.Inventory) ||
             weapon.GetMagazineSlot() is not { Locked: false, ContainedItem: Magazine magazine })
             return null;
 

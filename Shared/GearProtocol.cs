@@ -1,11 +1,8 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-#if NET10_0_OR_GREATER
-using WireName = System.Text.Json.Serialization.JsonPropertyNameAttribute;
-#else
-using WireName = Newtonsoft.Json.JsonPropertyAttribute;
-#endif
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Liquidwarp.Catalogue;
 
@@ -18,6 +15,18 @@ public static class GearProtocol
     public const string Discard = "CatalogueDiscard";
     public const string UnlockAll = "CatalogueUnlockAll";
     public const string ResetCatalogue = "CatalogueResetCatalogue";
+
+    internal static string SpawnCommand(long sequence, IReadOnlyList<SpawnLine> lines)
+    {
+        var action = lines.Count == 1 && lines[0].BuildParts != null ? Assemble : Action;
+        return JsonSerializer.Serialize(new { Action = action, sequence, lines });
+    }
+
+    internal static string DiscardCommand(DiscardReceipt request) =>
+        JsonSerializer.Serialize(new { Action = Discard, sequence = request.Sequence, requestId = request.RequestId });
+
+    internal static string DebugCommand(bool reset) =>
+        JsonSerializer.Serialize(new { Action = reset ? ResetCatalogue : UnlockAll });
 
     // Both sides use one line per template, sorted by template ID.
     public static bool SameRequest(IReadOnlyList<SpawnLine> requested, SpawnLine[] recorded)
@@ -82,41 +91,41 @@ public static class GearProtocol
 
 public sealed class SpawnLine
 {
-    [WireName("templateId")] public string TemplateId { get; set; } = "";
-    [WireName("quantity")] public int Quantity { get; set; }
-    [WireName("bareWeapon")] public bool BareWeapon { get; set; }
-    [WireName("buildParts")] public WeaponBuildPart[]? BuildParts { get; set; }
+    [JsonPropertyName("templateId")] public string TemplateId { get; set; } = "";
+    [JsonPropertyName("quantity")] public int Quantity { get; set; }
+    [JsonPropertyName("bareWeapon")] public bool BareWeapon { get; set; }
+    [JsonPropertyName("buildParts")] public WeaponBuildPart[]? BuildParts { get; set; }
 }
 
 public sealed class SpawnReceipt
 {
-    [WireName("sequence")] public long Sequence { get; set; }
-    [WireName("lines")] public SpawnLine[] Lines { get; set; } = Array.Empty<SpawnLine>();
-    [WireName("rootIds")] public string[] RootIds { get; set; } = Array.Empty<string>();
+    [JsonPropertyName("sequence")] public long Sequence { get; set; }
+    [JsonPropertyName("lines")] public SpawnLine[] Lines { get; set; } = Array.Empty<SpawnLine>();
+    [JsonPropertyName("rootIds")] public string[] RootIds { get; set; } = Array.Empty<string>();
 }
 
 public sealed class DiscardReceipt
 {
-    [WireName("sequence")] public long Sequence { get; set; }
-    [WireName("requestId")] public string RequestId { get; set; } = "";
-    [WireName("rootIds")] public string[] RootIds { get; set; } = Array.Empty<string>();
-    [WireName("skipped")] public int Skipped { get; set; }
+    [JsonPropertyName("sequence")] public long Sequence { get; set; }
+    [JsonPropertyName("requestId")] public string RequestId { get; set; } = "";
+    [JsonPropertyName("rootIds")] public string[] RootIds { get; set; } = Array.Empty<string>();
+    [JsonPropertyName("skipped")] public int Skipped { get; set; }
 }
 
 public sealed class CatalogueResponse
 {
-    [WireName("revision")] public int Revision { get; set; }
-    [WireName("templates")] public string[] Templates { get; set; } = Array.Empty<string>();
-    [WireName("examined")] public string[] Examined { get; set; } = Array.Empty<string>();
-    [WireName("weaponBuilds")] public Dictionary<string, WeaponBuildPart[]> WeaponBuilds { get; set; } = new();
-    [WireName("receipt")] public SpawnReceipt Receipt { get; set; } = new SpawnReceipt();
-    [WireName("discard")] public DiscardReceipt? Discard { get; set; }
+    [JsonPropertyName("revision")] public int Revision { get; set; }
+    [JsonPropertyName("templates")] public string[] Templates { get; set; } = Array.Empty<string>();
+    [JsonPropertyName("examined")] public string[] Examined { get; set; } = Array.Empty<string>();
+    [JsonPropertyName("weaponBuilds")] public Dictionary<string, WeaponBuildPart[]> WeaponBuilds { get; set; } = new();
+    [JsonPropertyName("receipt")] public SpawnReceipt Receipt { get; set; } = new SpawnReceipt();
+    [JsonPropertyName("discard")] public DiscardReceipt? Discard { get; set; }
 }
 
 // Parent precedes child. The root has index -1 and no slot. Item IDs belong to each new copy.
 public sealed class WeaponBuildPart
 {
-    [WireName("templateId")] public string TemplateId { get; set; } = "";
-    [WireName("parentIndex")] public int ParentIndex { get; set; }
-    [WireName("slotId")] public string? SlotId { get; set; }
+    [JsonPropertyName("templateId")] public string TemplateId { get; set; } = "";
+    [JsonPropertyName("parentIndex")] public int ParentIndex { get; set; }
+    [JsonPropertyName("slotId")] public string? SlotId { get; set; }
 }

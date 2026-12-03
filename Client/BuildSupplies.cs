@@ -57,8 +57,6 @@ internal sealed class BuildSupplies
     {
         var slots = new Stack<Slot>(weapon.Slots);
         foreach (var chamber in weapon.Chambers) slots.Push(chamber);
-        if (changedSlot == null)
-            return WeaponAssembler.ConvertSlotsLayerByLayer(slots, (mod, _) => mod);
 
         // Follow the assembler's slot order with the dropdown candidate substituted in memory.
         var result = new List<Mod>();

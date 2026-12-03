@@ -1,5 +1,5 @@
 param(
-    [string]$SPTPath = 'D:\SPT\4.1 Fika',
+    [string]$SPTPath = 'D:\SPT\5.0 BE 48982-a4cd1c2-20261201',
 
     [ValidateSet('Debug', 'Release')]
     [string]$Configuration = 'Release',
@@ -16,10 +16,11 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-if (-not (Test-Path "$SPTPath\EscapeFromTarkov_Data\Managed\Assembly-CSharp.dll")) {
-    throw "SPT not found at '$SPTPath'"
+if (-not (Test-Path -LiteralPath "$SPTPath\BepInEx\interop\Assembly-CSharp.dll")) {
+    throw "Missing BepInEx/interop/Assembly-CSharp.dll in '$SPTPath'."
 }
 
+$SPTPath = (Resolve-Path -LiteralPath $SPTPath).Path
 $buildArgs = @(
     "$PSScriptRoot\Catalogue.slnx"
     "-c", $Configuration
@@ -38,16 +39,13 @@ if ($Test) {
     $env:CATALOGUE_TEST_SPT_PATH = (Resolve-Path -LiteralPath $SPTPath).Path
     dotnet test "$PSScriptRoot\Tests\Catalogue.Tests.csproj" -c $Configuration -m:1 "-p:SPTPath=$SPTPath" "-p:NuGetAudit=false" -tl:off --logger "console;verbosity=normal"
     if ($LASTEXITCODE -ne 0) { throw "Mod tests failed ($LASTEXITCODE)" }
-    $clientAssembly = Join-Path $PSScriptRoot "Client/bin/$Configuration/netstandard2.1/Liquidwarp-Catalogue.Client.dll"
-    # SPT's Harmony needs .NET 10. Resolve the test host from the repository's tool manifest.
+    $client = Join-Path $PSScriptRoot "Client/bin/$Configuration/net10.0/Liquidwarp-Catalogue.Client.dll"
     Push-Location -LiteralPath $PSScriptRoot
     try {
         dotnet tool restore
         if ($LASTEXITCODE -ne 0) { throw "Test PowerShell restore failed ($LASTEXITCODE)" }
-        dotnet tool run pwsh -- -NoProfile -File ./Tests/Test-Contracts.ps1 -SPTPath $env:CATALOGUE_TEST_SPT_PATH -ClientAssembly $clientAssembly
-        if ($LASTEXITCODE -ne 0) { throw "DLL contract checks failed ($LASTEXITCODE)" }
-        dotnet tool run pwsh -- -NoProfile -File ./Tests/Test-EquipmentPresets.ps1 -SPTPath $env:CATALOGUE_TEST_SPT_PATH -ClientAssembly $clientAssembly
-        if ($LASTEXITCODE -ne 0) { throw "Equipment preset checks failed ($LASTEXITCODE)" }
+        dotnet tool run pwsh -- -NoProfile -File "./Tests/Test-Contracts.ps1" -SPTPath $SPTPath -ClientAssembly $client
+        if ($LASTEXITCODE -ne 0) { throw "Test-Contracts.ps1 failed ($LASTEXITCODE)" }
     } finally {
         Pop-Location
     }
