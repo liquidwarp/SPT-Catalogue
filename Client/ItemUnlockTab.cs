@@ -58,6 +58,8 @@ public sealed class ItemUnlockTab(System.IntPtr pointer) : MonoBehaviour(pointer
 {
     private const float Inset = 2f;
     private static readonly Vector2 Size = new(19, 13);
+    private static readonly Il2CppSystem.Nullable<Vector2> DefaultOffset = new();
+    private static readonly Il2CppSystem.Nullable<float> DefaultMaxWidth = new();
     private static readonly HashSet<ItemUnlockTab> Visible = new();
     private GridItemView _view;
     private ItemUiContext _context;
@@ -189,7 +191,7 @@ public sealed class ItemUnlockTab(System.IntPtr pointer) : MonoBehaviour(pointer
         if (_tooltip is { CanBeCanceled: true } && state == _shown) return;
         _shown = state;
         _view.HideTooltip();
-        _tooltip = _context.Tooltip.Show(Hint(_shown.Unlocked, _shown.Attachments));
+        _tooltip = _context.Tooltip.Show(Hint(_shown.Unlocked, _shown.Attachments), offset: DefaultOffset, maxWidth: DefaultMaxWidth);
     }
 
     internal static string Hint(bool unlocked, int attachments)

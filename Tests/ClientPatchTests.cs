@@ -61,6 +61,8 @@ public sealed class ClientPatchTests
                 catch (Exception ex) { errors.Add($"{patch.FullName}: {ex.GetBaseException().Message}"); }
             }
             Assert.That(errors, Is.Empty, string.Join(Environment.NewLine, errors));
+            Assert.That(targets.Any(m => m.IsConstructor && m.DeclaringType?.FullName == "EFT.UI.BaseInventoryItemContextInteractions"),
+                Is.True, "The inventory context menu calls the base constructor directly when creating its interactions.");
             var liveSelect = targets.SingleOrDefault(m => m.DeclaringType?.FullName == "EFT.InventoryLogic.WeaponModdingManipulation" &&
                 m.Name == "Select");
             Assert.That(liveSelect?.GetParameters().Select(p => p.Name), Is.EqualTo(new[] { "item", "slot", "simulate", "error" }),

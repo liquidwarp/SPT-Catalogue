@@ -207,6 +207,8 @@ try {
     Assert-Code 'ManageNewItems supplies CommandStatus.Succeed' 0xAF41F6 '41B801000000'
     Assert-Call 'ManageNewItems raises successful add events' 0xAF4203 0x1165FF0
     Assert-Code 'Item context menu queries UnlockWeaponModification' 0x1538ECB 'BA10000000'
+    Assert-Call 'ShowContextMenu gets interactions for the right-clicked item' 0x15A8867 0x15A4170
+    Assert-Call 'The inventory menu factory calls the patched base constructor' 0x15A4821 0x15291C0
     Assert-Call 'Item context menu checks the bonus' 0x1538ED3 0x253E080
     Assert-Code 'Taskbar queries UnlockWeaponModification' 0x15C800E 'BA10000000'
     Assert-Call 'Taskbar checks the bonus' 0x15C8013 0x253E080
@@ -233,6 +235,15 @@ if ($ClientAssembly) {
                 $_ -is [Mono.Cecil.MethodReference] -and $_.DeclaringType.Name -ceq 'DropDownMenu' -and $_.Name -in 'Show', 'Close'
             }
             if ($menuCalls) { throw "$($type.FullName) controls the attachment dropdown." }
+        }
+        $hint = $plugin.GetType("$namespace.ItemUnlockTab").Methods | Where-Object Name -ceq 'ShowHint'
+        $show = $hint.Body.Instructions | Where-Object {
+            $_.Operand.DeclaringType.FullName -ceq 'EFT.UI.SimpleTooltip' -and $_.Operand.Name -ceq 'Show'
+        }
+        # The four arguments after the hint text are offset, delay, maxWidth and locked.
+        if (!$show -or $show.Previous.Previous.OpCode.Code -eq 'Ldnull' -or
+            $show.Previous.Previous.Previous.Previous.OpCode.Code -eq 'Ldnull') {
+            throw 'Badge hover must supply native nullable values for tooltip offset and maxWidth.'
         }
         $traderUi = $plugin.GetType("$namespace.TraderPurchases")
         $offerHover = $traderUi.NestedTypes | Where-Object Name -ceq 'OfferTooltip'

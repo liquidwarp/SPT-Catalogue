@@ -10,13 +10,15 @@ using UnityEngine;
 
 namespace Liquidwarp.Catalogue.Client;
 
-[HarmonyPatch(typeof(InventoryItemContextInteractions), MethodType.Constructor,
+[HarmonyPatch(typeof(BaseInventoryItemContextInteractions), MethodType.Constructor,
     typeof(ItemContext), typeof(ItemUiContext), typeof(Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<CompoundItem>), typeof(Il2CppSystem.Action))]
 internal static class SpareMagazines
 {
-    private static void Postfix(InventoryItemContextInteractions __instance)
+    private static void Postfix(BaseInventoryItemContextInteractions __instance)
     {
-        if (__instance.Item is not Weapon weapon || UnlockedMagazine(weapon) is not { } magazine) return;
+        // EFT inlines the inventory menu's derived constructor. The matching menu also calls this base constructor.
+        if (__instance.TryCast<InventoryItemContextInteractions>() == null ||
+            __instance.Item?.TryCast<Weapon>() is not { } weapon || UnlockedMagazine(weapon) is not { } magazine) return;
         var template = magazine.StringTemplateId;
         __instance.AddDynamicInteraction(MyModInfo.MOD_GUID + ".spareMagazines", "Spawn spare magazines",
             (Action)(() => GearClient.Run(SpawnCopies(weapon, template))), ResourcesCache.Pop<Sprite>("Characteristics/Icons/UnloadAmmo"));
@@ -25,7 +27,7 @@ internal static class SpareMagazines
     private static Magazine UnlockedMagazine(Weapon weapon)
     {
         if (!GearClient.Ready || GearClient.Inventory == null || !NativeIdentity.Same(weapon.Owner, GearClient.Inventory) ||
-            weapon.GetMagazineSlot() is not { Locked: false, ContainedItem: Magazine magazine })
+            weapon.GetMagazineSlot() is not { Locked: false } slot || slot.ContainedItem?.TryCast<Magazine>() is not { } magazine)
             return null;
 
         if (magazine.ReloadMagType is not (Weapon.EReloadMode.ExternalMagazine or Weapon.EReloadMode.ExternalMagazineWithInternalReloadSupport))

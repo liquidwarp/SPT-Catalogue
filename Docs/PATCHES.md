@@ -25,7 +25,7 @@ The main menu loads the PMC’s catalogue for inventory tiles in and out of raid
 | `ItemUnlockTabPatch.Mastery` | `SlotItemView.ValidateMastering` | Postfix | Repositions the tab after layout when the equipment slot shows or hides its weapon mastery bar. [Source](../Client/ItemUnlockTab.cs) |
 | `WeaponModificationBonusPatch` | `BonusController.HasBonus` | Postfix | With early access enabled, grants the weapon-modification bonus for the stash context menu, making Modding and Edit Build available before Workbench construction. |
 | `EditBuildTaskBarPatch` | `MenuTaskBar.BonusChangedHandler` | Prefix | Supplies the same active bonus to the taskbar’s separate event handler so the bottom-menu Edit Build button is available. |
-| `SpareMagazines` | `InventoryItemContextInteractions(ItemContext, ItemUiContext, Il2CppReferenceArray<CompoundItem>, Il2CppSystem.Action)` constructor | Postfix | Adds **Spawn spare magazines** to an owned weapon with an unlocked detachable magazine fitted. Rechecks the fitted model on click and issues empty copies to the main stash. A 1×1 gives three, a 1×2 or 1×3 gives two in either orientation, and other shapes give one. [Source](../Client/SpareMagazines.cs) |
+| `SpareMagazines` | `BaseInventoryItemContextInteractions(ItemContext, ItemUiContext, Il2CppReferenceArray<CompoundItem>, Il2CppSystem.Action)` constructor | Postfix | Adds **Spawn spare magazines** only to the ordinary inventory menu for an owned weapon with an unlocked detachable magazine fitted. Rechecks the fitted model on click and issues empty copies to the main stash. A 1×1 gives three, a 1×2 or 1×3 gives two in either orientation, and other shapes give one. [Source](../Client/SpareMagazines.cs) |
 
 ## Client equipment-slot picker
 

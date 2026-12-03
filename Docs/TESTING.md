@@ -50,7 +50,7 @@ Use a verified disposable PMC with room in the main stash. For the equipment and
 | SM-04 · Spawn a standalone weapon build | From bottom-menu **Builds**, open an unlocked weapon plan such as the default M9A3. Leave the receiver unselected and click **Assemble**. | The main stash contains one additional weapon matching the plan, with its planned parts fitted. |
 | SM-05 · Buy an unlock from a trader | At a non-Fence trader, buy one unearned item marked **+**. Select the same in-stock offer again. | One item arrives. The offer shows **NLCKD** and **Deal** is disabled for a second purchase. |
 | SM-06 · Buy an unlock from the flea | On the flea, buy one unearned item marked **+** from a simulated seller. Check a remaining offer for the same model. | One item arrives. The remaining offer shows **NLCKD** and its purchase button cannot open a second purchase. |
-| SM-07 · Spawn spare magazines | Count loose M9A3 17-round magazines in the main stash. Right-click an owned M9A3 with that magazine fitted and choose **Spawn spare magazines** once. | Three additional empty magazines of the fitted model appear loose in the main stash. The pistol still has its magazine fitted. |
+| SM-07 · Spawn spare magazines | Count loose M9A3 17-round magazines in the main stash. Fit an unlocked one to a stashed M9A3. Right-click the pistol, check for **Spawn spare magazines**, then dismiss the menu. Equip the pistol, reopen its menu and choose the action once. | The action appears in both menus. Dismissing it leaves the count unchanged. Choosing it adds three empty magazines of the fitted model to the main stash and leaves the original fitted. |
 
 ## Record results
 

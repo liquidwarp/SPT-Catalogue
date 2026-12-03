@@ -225,6 +225,8 @@ Inspect displays EFT’s localized description. The catalogue indicator lives on
 
 Offer **Spawn spare magazines** out of raid on a PMC-owned weapon with an unlocked, detachable magazine fitted. A 1×1 magazine gives three empty copies, a 1×2 or 1×3 gives two, and any other shape, including 2×2, gives one. Rotation preserves the count. All copies go into the main stash whether the weapon is equipped or stored.
 
+On EFT build 48982, `ItemUiContext.GetItemContextInteractions` inlines the ordinary inventory menu constructor and calls `BaseInventoryItemContextInteractions` directly. Catalogue adds the action after the base constructor finishes and checks the native menu type because the matching screen also uses that constructor.
+
 On click, the client rechecks the fitted model and requests the batch through the usual stash grant. Once it finds the issued items in the stash, it shows the confirmed count in an EFT message such as **Spawned 2 spare magazines in your stash.**
 
 ## Trader purchase controls
@@ -321,6 +323,8 @@ For a PMC sale, check each offered item and everything that would go with it, in
 The server owns unlocks and item creation. In `BasePlugin.Load`, the client calls SPT’s `Il2CppInjection.RegisterAll` on the plugin assembly before applying patches. The item unlock badge is Catalogue’s only custom Unity component. SPT Core installs the shared main-thread dispatcher that Catalogue uses for managed continuations. Patches use native tasks and collections at the EFT boundary. When different wrappers can refer to one item, controller or session, the client compares their native pointers. [Plugin](../Client/Plugin.cs) · [SPT Core startup](https://github.com/SP-Tushonka/modules/blob/7249fb9a4866f140fe55c021a28ece9b047ef5af/SPTushonka.Core/Plugin.cs#L14-L17) · [Native identity](../Client/NativeIdentity.cs)
 
 Profile and screen hooks register cleanup callbacks with `CompositeDisposable.AddDisposable(destroy: ...)`. On SPT 5.0 BE revision `a4cd1c2`, the named argument selects the action overload, which converts the managed callback to an `Il2CppSystem.Action`. A positional callback can bind to `AddDisposable<System.Action>` and throw during profile activation when IL2CPP tries to resolve the managed delegate type. [Menu hook](../Client/ItemUnlockTab.cs) · [Compiled client checks](../Tests/Test-Contracts.ps1)
+
+The unlock badge passes reusable, empty IL2CPP nullable values for the tooltip offset and maximum width. This lets EFT choose both defaults. On revision `a4cd1c2`, omitting the arguments passes managed nulls, and the generated `SimpleTooltip.Show` wrapper throws while unboxing the maximum width. [Badge hover](../Client/ItemUnlockTab.cs)
 
 The equipment picker and live Modding capture the current UI lifetime token before requesting a copy. Closing the window cancels that visit, even when EFT reuses the same window and slot before the receipt arrives. The spawn path rechecks the session and inventory controller before submission and before resolving issued IDs. [Selector callbacks](../Client/Selectors.cs) · [Spawn transport](../Client/GearClient.cs)
 
