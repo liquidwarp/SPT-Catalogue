@@ -163,7 +163,7 @@ internal static class EquipSelectionPatch
         var outcome = await StashSelection.IssueAndUse(template, GearClient.One, item =>
         {
             if (lifetime.IsCancellationRequested || window == null || !window.isActiveAndEnabled ||
-                window._slot != slot || before != slot.ContainedItem) return false;
+                !NativeIdentity.Same(window._slot, slot) || !NativeIdentity.Same(before, slot.ContainedItem)) return false;
             window.ItemSelectedHandler(item);
             return !window.isActiveAndEnabled;
         });
@@ -225,7 +225,7 @@ internal static class ReplaceModdingPartPatch
             result = false;
             return false;
         }
-        if (previous == null || item == previous) return true;
+        if (previous == null || NativeIdentity.Same(item, previous)) return true;
 
         var controller = live.InventoryController;
         var keep = !Settings.DiscardParts.Value || previous.TryCast<Magazine>() is { Count: > 0 };
@@ -251,7 +251,7 @@ internal static class ReplaceModdingPartPatch
         // A loaded magazine goes straight to the stash, including the cell freed by the incoming part.
         var destination = keep ? null : inventory.SortingTable?.Grid.FindLocationForItem(previous);
         destination ??= inventory.Stash?.Grid.FindLocationForItem(previous);
-        if (destination == null && (!keep || source?.Grid == inventory.Stash?.Grid)) destination = source;
+        if (destination == null && (!keep || NativeIdentity.Same(source?.Grid, inventory.Stash?.Grid))) destination = source;
         OperationResult swap = destination == null ? new NoFreeSpaceError(previous)
             : ItemManipulator.Swap(previous, destination, item, slot.CreateItemAddress(), controller, simulate: true);
         error = swap.Error;
@@ -313,8 +313,9 @@ internal static class ReplaceModdingPartPatch
         {
             if (lifetime.IsCancellationRequested || !Current() || !GearClient.ReadyFor(controller.InventoryController)) return false;
             var parent = slot.ParentItem;
-            if (screen.Item != target ||
-                slot.ContainedItem != previous || parent == null || (parent != target && !parent.IsChildOf(target)) ||
+            if (!NativeIdentity.Same(screen.Item, target) ||
+                !NativeIdentity.Same(slot.ContainedItem, previous) || parent == null ||
+                (!NativeIdentity.Same(parent, target) && !parent.IsChildOf(target)) ||
                 !selector.Select(item, slot, simulate: false, out _)) return false;
             screen.WeaponUpdate();
             return true;

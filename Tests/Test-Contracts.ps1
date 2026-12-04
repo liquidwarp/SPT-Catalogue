@@ -262,12 +262,23 @@ if ($ClientAssembly) {
         foreach ($call in 'get__itemsCollection','MissingMods','CreateDropdownModdingItemView') {
             if ($calls.Name -cnotcontains $call) { throw "Missing attachment dropdown integration: $call" }
         }
-        $spare = $plugin.GetType("$namespace.PreviewRows").Methods | Where-Object Name -ceq 'RememberLooseStashCopy'
-        $gridCheck = $spare.Body.Instructions.Operand | Where-Object {
-            $_ -is [Mono.Cecil.GenericInstanceMethod] -and $_.Name -ceq 'TryCast' -and
-            $_.GenericArguments[0].FullName -ceq 'EFT.InventoryLogic.GridItemAddress'
+        foreach ($method in @(
+            ($plugin.GetType("$namespace.PreviewRows").Methods | Where-Object Name -ceq 'RememberLooseStashCopy')
+            ($plugin.GetType("$namespace.BuildSupplies").Methods | Where-Object Name -ceq 'Missing')
+        )) {
+            $gridCheck = $method.Body.Instructions.Operand | Where-Object {
+                $_ -is [Mono.Cecil.GenericInstanceMethod] -and $_.Name -ceq 'TryCast' -and
+                $_.GenericArguments[0].FullName -ceq 'EFT.InventoryLogic.GridItemAddress'
+            }
+            if (!$gridCheck) { throw "$($method.FullName) must count only grid-addressed parts as loose spares." }
         }
-        if (!$gridCheck) { throw 'A part fitted to a stashed weapon must not count as a loose Modding spare.' }
+        $sameBuild = $plugin.GetType("$namespace.PresetItems").Methods | Where-Object Name -ceq 'SameBuild'
+        $containerCasts = $sameBuild.Body.Instructions.Operand | Where-Object {
+            $_ -is [Mono.Cecil.GenericInstanceMethod] -and $_.Name -ceq 'TryCast'
+        } | ForEach-Object { $_.GenericArguments[0].FullName }
+        foreach ($kind in 'Slot','Grid','StackSlot') {
+            if ($containerCasts -cnotcontains "EFT.InventoryLogic.$kind") { throw "Preset matching must resolve native $kind containers." }
+        }
         $picker = $plugin.GetType("$namespace.EquipRowsPatch")
         $pickerCalls = @($picker.Methods.Body.Instructions.Operand.Name) + @($picker.NestedTypes.Methods.Body.Instructions.Operand.Name)
         foreach ($call in 'add_Updated','remove_Updated','AddDisposable','set__refreshRequired') {

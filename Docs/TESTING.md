@@ -4,9 +4,9 @@
 
 Use the .NET 10 SDK and an SPT installation with generated wrappers in `BepInEx/interop`. The client references those wrappers and the installation’s BepInEx loader. The server references the assemblies under `SPT_Runtime`. [Client project](../Client/Catalogue.Client.csproj) · [Server references](../Server/ServerReferences.props)
 
-From the checkout root, set `$sptPath` to that SPT folder and run `./build.ps1 -Test -SPTPath $sptPath`. This builds both components, runs NUnit against the installed assemblies and database with temporary profiles, then runs the PowerShell contract checks. The build installs the mod only when an install switch is supplied. [Build script](../build.ps1) · [NUnit project](../Tests/Catalogue.Tests.csproj)
+From the checkout root, run `./build.ps1 -Test` for BE `0208cf7` (EFT 48982). To use another installation, pass its root with `-SPTPath`. This builds both components, runs NUnit against the installed assemblies and database with temporary profiles, then runs the PowerShell contract checks. The build installs the mod only when an install switch is supplied. [Build script](../build.ps1) · [NUnit project](../Tests/Catalogue.Tests.csproj)
 
-The profile-load test deliberately uses catalogue schema 99, and the purchase test starts with an out-of-stock offer. Both log errors while exercising recovery or rejection. A missing `location` message during stash placement indicates a fixture issue. Give each seeded stash item a non-overlapping grid position so SPT counts its occupied cells. [Profile-load test](../Tests/ProfileLoadTests.cs) · [Purchase test](../Tests/SaleTests.cs) · [Stash fixture helper](../Tests/ServerFixture.cs)
+The profile-load test deliberately uses catalogue schema 99, and the purchase test starts with an out-of-stock offer. Both log errors while exercising recovery or rejection. A missing `location` message during stash placement indicates a fixture issue. Give each seeded stash item a non-overlapping grid position so SPT counts its occupied cells. On BE `0208cf7`, wrap the grid position in `new ItemLocationOrIndex(grid)` and read it back through `item.Location?.Value`. [Profile-load test](../Tests/ProfileLoadTests.cs) · [Purchase test](../Tests/SaleTests.cs) · [Stash fixture helper](../Tests/ServerFixture.cs)
 
 NUnit resolves all 44 EFT patch targets through the client’s Harmony and interop assemblies. It checks for native method pointer fields and binds each hook to its target overload. [Binding tests](../Tests/ClientPatchTests.cs) · [Patch inventory](PATCHES.md)
 
@@ -20,7 +20,7 @@ $client = 'Client/bin/Release/net10.0/Liquidwarp-Catalogue.Client.dll'
 dotnet tool run pwsh -- -NoProfile -File Tests/Test-Contracts.ps1 -SPTPath $sptPath -ClientAssembly $client
 ~~~
 
-The script round-trips profile data with SPT’s serializer, checks the installed wrapper signatures, and verifies native call sites for profile activation, inventory delivery, picker rows and trader payment. With a client DLL, it flags cleanup callbacks compiled as `AddDisposable<System.Action>` and checks compiled preset hooks, F12 configuration and insurance eligibility. [Contract script](../Tests/Test-Contracts.ps1)
+The script round-trips profile data with SPT’s serializer, checks the installed wrapper signatures, and verifies native call sites for profile activation, inventory delivery, picker rows and trader payment. With a client DLL, it flags cleanup callbacks compiled as `AddDisposable<System.Action>` and checks the grid-address filter for loose spares, native container casts in preset matching, compiled preset hooks, F12 configuration and insurance eligibility. [Contract script](../Tests/Test-Contracts.ps1)
 
 If a later build changes a checked RVA or instruction, inspect the new native call path before updating its expected bytes. [Native call-site checks](../Tests/Test-Contracts.ps1)
 
@@ -101,7 +101,7 @@ The following checks run as part of the [offline test suite](#build-and-offline-
 | Feature | Offline verification |
 | --- | --- |
 | Purchases and sales | The contract script verifies EFT’s native validation, currency exchange and purchase call sites. Server tests use the stock battle-pass helper when resolving trader offers and check Fence’s payout for a Scav loadout. [Client contracts](../Tests/Test-Contracts.ps1) · [Sale tests](../Tests/SaleTests.cs) |
-| Stash and progression | NUnit exercises ownership, rollback, replay, examination, loyalty and saving. A profile-list request waits for the inventory lock before returning the PMC. [Profile list](../Tests/ProfileLoadTests.cs) · [Progression](../Tests/ProgressionTests.cs) · [Cleanup](../Tests/StashCleanupTests.cs) · [Persistence](../Tests/IntegrationTests.cs) |
+| Stash and progression | NUnit exercises ownership, rollback, replay, examination and saving. The loyalty test uses the installed Prapor definition. A profile-list request waits for the inventory lock before returning the PMC. [Profile list](../Tests/ProfileLoadTests.cs) · [Progression](../Tests/ProgressionTests.cs) · [Cleanup](../Tests/StashCleanupTests.cs) · [Persistence](../Tests/IntegrationTests.cs) |
 | Presets and assembly | The contract script checks which methods the compiled preset hooks call. NUnit verifies batch supplies, weapon placement and receipt handling. Exercise preset matching and transfers in-game. [Client contracts](../Tests/Test-Contracts.ps1) · [Batch supplies](../Tests/ClientDecisionTests.cs) · [Placement](../Tests/ProgressionTests.cs) |
 
 ## Human raid checks

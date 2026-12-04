@@ -145,7 +145,7 @@ public abstract class ServerFixture
         new() { Id = new MongoId(), Template = tpl, ParentId = parent, SlotId = slot };
 
     protected Item NewStashItem(string tpl, int x, int y) =>
-        NewItem(tpl, Inventory.Stash!.Value, "hideout") with { Location = new ItemLocation { X = x, Y = y } };
+        NewItem(tpl, Inventory.Stash!.Value, "hideout") with { Location = new ItemLocationOrIndex(new ItemLocation { X = x, Y = y }) };
 
     protected static Trader Offer(MongoId trader, params string[] outputs)
     {

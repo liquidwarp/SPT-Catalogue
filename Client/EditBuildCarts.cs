@@ -11,7 +11,7 @@ namespace Liquidwarp.Catalogue.Client;
 [HarmonyPatch(typeof(ModdingSelectableItemView), nameof(ModdingSelectableItemView.NewModdingSelectableItemView))]
 internal static class EditBuildCarts
 {
-    private static Batch _batch;
+    [System.ThreadStatic] private static Batch _batch;
 
     // The stock list and the missing fitted occurrences are shared only while EFT is drawing these rows.
     [HarmonyPatch]
@@ -29,7 +29,7 @@ internal static class EditBuildCarts
             __state = _batch;
             var screen = __instance as EditBuildScreen;
             if (screen == null && __0 is ModdingSelectableItemContext context)
-                screen = context.ModdingSelectionContext as EditBuildScreen;
+                screen = context.ModdingSelectionContext.TryCast<EditBuildScreen>();
             _batch = screen != null && GearClient.ReadyFor(screen.InventoryController) && screen.Item is Weapon plan
                 ? new Batch(screen, plan) : null;
         }
@@ -77,7 +77,7 @@ internal static class EditBuildCarts
 
     private static void Postfix(ModdingSelectableItemView __instance, Item item, ModdingSelectableItemContext sourceContext)
     {
-        if (sourceContext.ModdingSelectionContext is not EditBuildScreen screen || sourceContext.Slot == null ||
+        if (sourceContext.ModdingSelectionContext.TryCast<EditBuildScreen>() is not { } screen || sourceContext.Slot == null ||
             item is not Mod mod || !GearClient.ReadyFor(screen.InventoryController) || screen.Item is not Weapon plan) return;
         var batch = _batch != null && NativeIdentity.Same(_batch.Screen, screen) ? _batch : new Batch(screen, plan);
         SetIcons(__instance, batch.Availability(sourceContext.Slot, mod));

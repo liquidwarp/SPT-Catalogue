@@ -28,7 +28,7 @@ internal sealed class BuildSupplies
             _loose = new Dictionary<string, List<Mod>>();
             foreach (var item in _screen.InventoryController.Inventory.GetPlayerItems(EPlayerItems.Stash))
             {
-                if (item is not Mod mod || !mod.Parent.Container.ParentItem.IsContainer || !_screen.IsAcceptableItem(mod)) continue;
+                if (item is not Mod mod || mod.CurrentAddress?.TryCast<GridItemAddress>() == null || !_screen.IsAcceptableItem(mod)) continue;
                 if (!_loose.TryGetValue(mod.StringTemplateId, out var copies))
                     _loose.Add(mod.StringTemplateId, copies = new List<Mod>());
                 copies.Add(mod);
@@ -64,7 +64,7 @@ internal sealed class BuildSupplies
         {
             var slot = slots.Pop();
             var mod = slot.ContainedItem as Mod;
-            if (slot == changedSlot)
+            if (changedSlot != null && NativeIdentity.Same(slot, changedSlot))
             {
                 mod = candidate;
                 changedSlot = null;

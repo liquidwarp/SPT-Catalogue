@@ -80,7 +80,7 @@ public sealed class SaleTests : ServerFixture
         assort.Items[1].Upd!.StackObjectsCount = 5;
         Pmc.TradersInfo![Traders.PRAPOR] = new() { SalesSum = 0, LoyaltyLevel = 1, Standing = 0, Unlocked = true };
         var cash = NewItem(Money.ROUBLES, Inventory.Stash!.Value, "hideout");
-        cash.Location = new ItemLocation { X = 0, Y = 0 };
+        cash.Location = new ItemLocationOrIndex(new ItemLocation { X = 0, Y = 0 });
         cash.Upd = new() { StackObjectsCount = 1000 };
         Items.Add(cash);
         var buy = new { Action = "TradingConfirm", type = "buy_from_trader", tid = Traders.PRAPOR.ToString(),

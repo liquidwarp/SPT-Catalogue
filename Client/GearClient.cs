@@ -103,7 +103,7 @@ internal static partial class GearClient
     }
 
     private static bool InMailTransfer =>
-        EftScreenManager.Instance.CurrentScreenController is TransferItemsScreen.TransferItemsScreenController transfer &&
+        EftScreenManager.Instance.CurrentScreenController.TryCast<TransferItemsScreen.TransferItemsScreenController>() is { } transfer &&
         NativeIdentity.Same(transfer.InventoryController, _menuInventory);
 
     private static void ScreenChanged(EEftScreenType screen)
@@ -118,7 +118,7 @@ internal static partial class GearClient
             case EEftScreenType.EditBuild when controller?.TryCast<EditBuildScreen.EditBuildScreenController>() is { } editor:
                 Enter(editor.InventoryController);
                 break;
-            case EEftScreenType.TransferItems when controller is TransferItemsScreen.TransferItemsScreenController transfer &&
+            case EEftScreenType.TransferItems when controller?.TryCast<TransferItemsScreen.TransferItemsScreenController>() is { } transfer &&
                 NativeIdentity.Same(transfer.InventoryController, _menuInventory):
                 Enter(_menuInventory);
                 break;
@@ -127,7 +127,7 @@ internal static partial class GearClient
 
     private static void RefreshEditBuild()
     {
-        if (EftScreenManager.Instance.CurrentScreenController is EditBuildScreen.EditBuildScreenController { Closed: false } editor &&
+        if (EftScreenManager.Instance.CurrentScreenController.TryCast<EditBuildScreen.EditBuildScreenController>() is { Closed: false } editor &&
             ReadyFor(editor.InventoryController) && editor.Screen != null && editor.Screen.isActiveAndEnabled)
         {
             editor.Screen.CheckForVitalParts();

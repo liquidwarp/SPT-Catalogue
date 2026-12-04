@@ -35,7 +35,7 @@ internal static class StandaloneBuild
 
     internal static void FindParts(EditBuildScreen screen, Weapon plan, List<Item> locked)
     {
-        if (EftScreenManager.Instance.CurrentScreenController is not EditBuildScreen.EditBuildScreenController editor ||
+        if (EftScreenManager.Instance.CurrentScreenController.TryCast<EditBuildScreen.EditBuildScreenController>() is not { } editor ||
             editor.Closed || editor.Screen != screen) return;
         var counts = new Il2CppSystem.Collections.Generic.Dictionary<string, int>();
         foreach (var part in locked)

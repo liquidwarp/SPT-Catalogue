@@ -119,7 +119,7 @@ public sealed class ProgressionTests : ServerFixture
         Items[0].Template = tiny;
         owned[0].ParentId = Inventory.Stash!.Value.ToString();
         owned[0].SlotId = "hideout";
-        owned[0].Location = new ItemLocation { X = 0, Y = spareRows, R = rotation, Rotation = rotate };
+        owned[0].Location = new ItemLocationOrIndex(new ItemLocation { X = 0, Y = spareRows, R = rotation, Rotation = rotate });
         Items.AddRange(owned);
         Service.Observe(Session);
         var originalWeapon = Json.Serialize(owned);
@@ -142,7 +142,9 @@ public sealed class ProgressionTests : ServerFixture
         Assert.That(added.Single(i => i.ParentId == Inventory.Stash!.Value.ToString()).Id, Is.Not.EqualTo(owned[0].Id));
         for (int i = 1; i < plan.Length; i++)
             Assert.That((added[i].ParentId, added[i].SlotId), Is.EqualTo((added[plan[i].ParentIndex].Id.ToString(), plan[i].SlotId)));
-        var body = (ItemLocation)added[0].Location!;
+        var location = added[0].Location?.Value;
+        Assert.That(location, Is.TypeOf<ItemLocation>());
+        var body = (ItemLocation)location!;
         Assert.That((body.X, body.Y, body.R), Is.EqualTo((0, spareRows + rows, rotation)));
         Assert.That((await Issue(request)).ProfileChanges[Session].Items!.NewItems, Is.Empty);
         var changed = JsonSerializer.Deserialize<SpawnRequest>(JsonSerializer.Serialize(request))!;

@@ -7,6 +7,7 @@ using SPTarkov.Server.Core.Callbacks;
 using SPTarkov.Server.Core.Controllers;
 using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Eft.HttpResponse;
+using SPTarkov.Server.Core.Models.Spt.Config;
 using SPTarkov.Server.Core.Models.Spt.Servers;
 using SPTarkov.Server.Core.Routers;
 using SPTarkov.Server.Core.Routers.Static;
@@ -31,8 +32,10 @@ public sealed class ProfileLoadTests : ServerFixture
 
     private async Task<PmcData> ReadProfileList(Action? beforeStockAction = null)
     {
+        var install = Environment.GetEnvironmentVariable("CATALOGUE_TEST_SPT_PATH")!;
+        var questConfig = Json.DeserializeFromFile<QuestConfig>(Path.Combine(install, "SPT_Runtime/SPT_Data/configs/quest.json"))!;
         var chapters = new MainStoryChapterHelper(Templates, new(), null!);
-        var story = new StoryProgressHelper(Templates, new(), Outputs, null!, null!, null!, null!, chapters, null!, Cloner);
+        var story = new StoryProgressHelper(Templates, new(), Outputs, null!, null!, null!, null!, chapters, questConfig, Cloner);
         var quests = new QuestHelper(TestLog.For<QuestHelper>(), Templates, new(), Outputs, Profiles, null!, null!,
             null!, null!, story, null!, Localizer, null!, chapters, Cloner);
         var controller = new ProfileController(TestLog.For<ProfileController>(), Saves, null!, null!, Profiles, quests,

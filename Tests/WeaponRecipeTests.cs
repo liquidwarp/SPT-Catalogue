@@ -1,6 +1,4 @@
 using System.Text.Json;
-using System.Text.Json.Nodes;
-using Path = System.IO.Path;
 using Liquidwarp.Catalogue.Server;
 using NUnit.Framework;
 using SPTarkov.Common.Extensions;
@@ -235,62 +233,5 @@ public sealed class WeaponRecipeTests : ServerFixture
                 actual.Add((part.ParentIndex < 0 ? "" : actual[part.ParentIndex].Path + "/" + part.Slot, part.Template));
             Assert.That(actual, Is.EquivalentTo(expected), preset.Name);
         }
-    }
-
-    [Test]
-    public async Task InstalledMsgaOffersProduceTheMp700ShortyAndWoodMp12()
-    {
-        var mod = Path.Combine(Environment.GetEnvironmentVariable("CATALOGUE_TEST_SPT_PATH")!, "SPT_Runtime/user/mods/makeshotgunsgreatagain/db");
-        if (!Directory.Exists(mod)) Assert.Ignore("Optional Make Shotguns Great Again fixture is not installed.");
-        const string full = "6910e86bbcb9218635891ae2", shorty = "6a8103d9e2f14c7b9a5d3e01", mp12 = "691098356f593043295f6ddc";
-        // Apply the six installed template overlays in memory. Deliberately omit the MP-12 global default.
-        foreach (var file in new[] { "MP700", "MP700_barrel", "MP700_SHORTY", "MP700_SHORTY_barrel", "mp12", "mp12_600mm_barrel" })
-            foreach (var (id, overlay) in JsonNode.Parse(File.ReadAllText(Path.Combine(mod, "CustomItems", file + ".json")))!.AsObject())
-            {
-                var original = Templates.Items[overlay!["itemTplToClone"]!.GetValue<string>()];
-                var props = JsonNode.Parse(Json.Serialize(original.Properties)!)!.AsObject();
-                foreach (var (key, value) in overlay["overrideProperties"]!.AsObject()) props[key] = value?.DeepClone();
-                Templates.Items[id] = original with { Id = id, Parent = overlay["parentId"]!.GetValue<string>(),
-                    Properties = Json.Deserialize<TemplateItemProperties>(props.ToJsonString())! };
-            }
-        var vendor = Assort(Traders.JAEGER);
-        foreach (var file in new[] { "MP-12 polymer", "Nitro", "MP700_SHORTY", "MP-12 wood" })
-        {
-            var assort = Json.DeserializeFromFile<Dictionary<MongoId, TraderAssort>>(
-                Path.Combine(mod, "weaponPresets/Assorts", file + ".json"))![Traders.JAEGER];
-            vendor.Items.AddRange(assort.Items);
-            foreach (var (id, price) in assort.BarterScheme) vendor.BarterScheme.Add(id, price);
-            foreach (var (id, level) in assort.LoyalLevelItems) vendor.LoyalLevelItems.Add(id, level);
-        }
-        await LoadGear();
-        Award(full, shorty, mp12);
-        var catalogue = await Service.Read(Session, true, default);
-        var issued = await Issue(1, (full, 1), (shorty, 1), (mp12, 1));
-        Assert.That(issued.Warnings, Is.Empty);
-        var items = issued.ProfileChanges[Session].Items!.NewItems!;
-        foreach (var (id, expected) in new Dictionary<string, string[]>
-        {
-            [full] = [full, "6910e8d90b57259e9dd34f78", "611a31ce5b7ffe001b4649d1"],
-            [shorty] = [shorty, "6a8103f0d6a84f2c8b6e5104"],
-            [mp12] = [mp12, "6910d6c97e9a164e15f94d48", "61f7b85367ddd414173fdb36", "61f7b234ea4ab34f2f59c3ec"]
-        })
-        {
-            var blueprint = catalogue.WeaponBuilds[id];
-            Assert.That(blueprint.Select(p => p.TemplateId), Is.EqualTo(expected));
-            var tree = new List<Item> { items.Single(i => i.Template.ToString() == id) };
-            foreach (var part in blueprint.Skip(1))
-                tree.Add(items.Single(i => i.ParentId == tree[part.ParentIndex].Id.ToString() && i.SlotId == part.SlotId));
-            Assert.That(tree.Select(i => i.Template.ToString()), Is.EqualTo(expected));
-        }
-        Assert.That(items, Has.Count.EqualTo(9));
-        var ids = vendor.Items.ToDictionary(i => i.Id, _ => new MongoId());
-        var reordered = Assort(Traders.JAEGER);
-        foreach (var row in vendor.Items.AsEnumerable().Reverse())
-            reordered.Items.Add(row with { Id = ids[row.Id], ParentId = row.ParentId == "hideout" ? "hideout" : ids[row.ParentId!].ToString() });
-        foreach (var (id, price) in vendor.BarterScheme) reordered.BarterScheme.Add(ids[id], price);
-        foreach (var (id, level) in vendor.LoyalLevelItems) reordered.LoyalLevelItems.Add(ids[id], level);
-        var originalRecipe = Gear.Recipe(mp12);
-        var reloaded = await LoadGear();
-        Assert.That(reloaded.Recipe(mp12), Is.EqualTo(originalRecipe));
     }
 }

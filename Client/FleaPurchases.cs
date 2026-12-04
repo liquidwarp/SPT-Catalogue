@@ -105,7 +105,7 @@ internal static class FleaPurchases
         foreach (var offer in offers)
         {
             if (!GearClient.IsOfferUnlocked(offer.Item)) continue;
-            var listing = offer is Offer fleaOffer ? $"Offer #{fleaOffer.IntId}" : "The selected offer";
+            var listing = offer.TryCast<Offer>() is { } fleaOffer ? $"Offer #{fleaOffer.IntId}" : "The selected offer";
             GearClient.Warn($"{listing} contains gear you can already spawn. Remove the offer to continue.");
             return false;
         }

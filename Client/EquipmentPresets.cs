@@ -52,7 +52,7 @@ internal static class EquipmentPresets
             if (Bound.Add(__instance.UI)) Bind(__instance, __instance._realInventoryController, __instance._equipmentTabs, __instance.UI);
             // SetCurrentBuild has already set the Equip icon and disabled the button on simulation errors.
             if (!GearClient.ReadyFor(__instance._realInventoryController) ||
-                !__instance._equipButton.Interactable || notFoundItems is ICollection<Item> { Count: 0 }) return;
+                !__instance._equipButton.Interactable || notFoundItems.TryCast<Il2CppSystem.Collections.Generic.ICollection<Item>>() is { Count: 0 }) return;
 
             var remaining = new Il2CppSystem.Collections.Generic.List<Item>();
             foreach (var item in notFoundItems)
@@ -139,6 +139,7 @@ internal static class EquipmentPresets
 
             void Finish(bool partial)
             {
+                var previousBodies = PresetItems.NewBodies;
                 PresetItems.NewBodies = assigned;
                 try
                 {
@@ -155,7 +156,7 @@ internal static class EquipmentPresets
                     else
                         screen.ApplyBuild(build);
                 }
-                finally { PresetItems.NewBodies = null; }
+                finally { PresetItems.NewBodies = previousBodies; }
             }
             Finish(allowPartial);
         }

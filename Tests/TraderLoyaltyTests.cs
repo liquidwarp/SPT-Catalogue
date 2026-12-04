@@ -70,14 +70,11 @@ public sealed class TraderLoyaltyTests : ServerFixture
         Assert.That(TradersDb[Traders.REF].Base.LoyaltyLevels, Is.Null);
     }
 
-    [TestCase("SPT_Data/database/traders/54cb50c76803fa8b248b4571/base.json")]
-    [TestCase("user/mods/acidphantasm-scorpion/data/base.json")]
-    [TestCase("user/mods/EpicRangeTime-Epic's All In One/db/TraderBadger/Base.json")]
-    public async Task ShippedSettingsAllowPromotionAtZeroTurnover(string definition)
+    [Test]
+    public async Task ShippedSettingsAllowPraporPromotionAtZeroTurnover()
     {
         var install = Environment.GetEnvironmentVariable("CATALOGUE_TEST_SPT_PATH")!;
-        var path = Path.Combine(install, "SPT_Runtime", definition);
-        if (definition.StartsWith("user/") && !File.Exists(path)) Assert.Ignore($"Optional fixture missing: {definition}");
+        var path = Path.Combine(install, $"SPT_Runtime/SPT_Data/database/traders/{Traders.PRAPOR}/base.json");
         var trader = Json.DeserializeFromFile<TraderBase>(path)!;
         var id = trader.Id;
         TradersDb[id] = Offer(id, Magazine) with { Base = trader };

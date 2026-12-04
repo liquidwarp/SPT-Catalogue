@@ -10,7 +10,7 @@ namespace Liquidwarp.Catalogue.Client;
 internal static class PresetItems
 {
     // Only set around synchronous EFT planning. A receipt assigns each new body to one preset item.
-    internal static Dictionary<Item, string> NewBodies;
+    [ThreadStatic] internal static Dictionary<Item, string> NewBodies;
 
     // "Equip available" can omit a build whose ammunition or other contents still need buying.
     // Supplying its receiver or its loose parts would create another incomplete copy on every retry.
@@ -24,7 +24,7 @@ internal static class PresetItems
         foreach (var item in entries.Values)
         {
             if (GearClient.IsUnlocked(item)) continue;
-            for (var entry = item; entry != null && entry != plan; entry = entry.CurrentAddress?.Container.ParentItem)
+            for (var entry = item; entry != null && !NativeIdentity.Same(entry, plan); entry = entry.CurrentAddress?.Container.ParentItem)
                 if (entries.ContainsKey(entry.Id)) incomplete.Add(entry.Id);
         }
         if (incomplete.Count == 0) return missing;
@@ -32,9 +32,9 @@ internal static class PresetItems
         foreach (var item in missing)
         {
             if (!entries.TryGetValue(item.Id, out var entry)) continue;
-            for (; entry != null && entry != plan; entry = entry.CurrentAddress?.Container.ParentItem)
+            for (; entry != null && !NativeIdentity.Same(entry, plan); entry = entry.CurrentAddress?.Container.ParentItem)
                 if (incomplete.Contains(entry.Id)) break;
-            if (entry == plan) supplies.Add(item);
+            if (NativeIdentity.Same(entry, plan)) supplies.Add(item);
         }
         return supplies;
     }
@@ -60,7 +60,7 @@ internal static class PresetItems
     // children. A loadout identifies what is packed or fitted, including its location and quantity.
     internal static bool SameBuild(Item plan, Item owned)
     {
-        if (plan == owned) return true;
+        if (NativeIdentity.Same(plan, owned)) return true;
         if (plan == null || owned == null || plan.TemplateId != owned.TemplateId ||
             plan.StackObjectsCount != owned.StackObjectsCount) return false;
         if (!(plan is ContainerCollection expected)) return true;
@@ -70,17 +70,17 @@ internal static class PresetItems
         {
             count++;
             var other = actual.GetContainer(container.ID);
-            if (container is Slot slot)
+            if (container.TryCast<Slot>() is { } slot)
             {
-                if (!(other is Slot fitted)) return false;
+                if (other.TryCast<Slot>() is not { } fitted) return false;
                 // An unspecified chamber accepts the round already in the physical weapon or launcher.
-                if (slot.ContainedItem == null && fitted.ContainedItem is Ammo && plan is IWeapon weapon &&
+                if (slot.ContainedItem == null && fitted.ContainedItem is Ammo && plan.TryCast<IWeapon>() is { } weapon &&
                     weapon.Chambers.Contains(slot)) continue;
                 if (!SameBuild(slot.ContainedItem, fitted.ContainedItem)) return false;
             }
-            else if (container is Grid grid)
+            else if (container.TryCast<Grid>() is { } grid)
             {
-                if (!(other is Grid packed) || packed.ItemCollection.Count != grid.ItemCollection.Count) return false;
+                if (other.TryCast<Grid>() is not { } packed || packed.ItemCollection.Count != grid.ItemCollection.Count) return false;
                 foreach (var pair in grid.ItemCollection)
                 {
                     var item = packed.GetItemAt(pair.Value);
@@ -88,9 +88,9 @@ internal static class PresetItems
                         return false;
                 }
             }
-            else if (container is StackSlot stack)
+            else if (container.TryCast<StackSlot>() is { } stack)
             {
-                if (!(other is StackSlot loaded) || !SameRounds(stack, loaded)) return false;
+                if (other.TryCast<StackSlot>() is not { } loaded || !SameRounds(stack, loaded)) return false;
             }
             else
             {
@@ -132,10 +132,10 @@ internal static class PresetItems
     {
         // Loose supplies can live inside storage cases. Leave everything carried by another
         // weapon, rig, bag or other piece of equipment with its owner.
-        while (item.CurrentAddress is GridItemAddress address)
+        while (item.CurrentAddress?.TryCast<GridItemAddress>() is { } address)
         {
             item = address.Container.ParentItem;
-            if (item == stash || item == table) return true;
+            if (NativeIdentity.Same(item, stash) || NativeIdentity.Same(item, table)) return true;
             if (!(item is SimpleContainer || item is LootContainer)) break;
         }
         return false;

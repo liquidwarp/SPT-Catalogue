@@ -18,7 +18,7 @@ public sealed class StashCleanupTests : ServerFixture
         await Issue(1, (Magazine, 1));
         var empty = Items.Single(i => i.Template == Magazine);
         var box = NewStashItem(Case, 0, 0);
-        var inner = NewItem(Case, box.Id, "main") with { Location = new ItemLocation { X = 0, Y = 0 } };
+        var inner = NewItem(Case, box.Id, "main") with { Location = new ItemLocationOrIndex(new ItemLocation { X = 0, Y = 0 }) };
         empty.ParentId = inner.Id;
         empty.SlotId = "main";
         var rifle = NewStashItem(Rifle, 0, 2);
@@ -30,7 +30,7 @@ public sealed class StashCleanupTests : ServerFixture
         var retained = new[] { box, inner, loaded, NewItem(Ammo, loaded.Id, chamber), loadedMag,
             NewItem(Ammo, loadedMag.Id, "cartridges"), NewStashItem(Ammo, 0, 8),
             NewItem(Rifle, Inventory.Equipment!.Value, "FirstPrimaryWeapon"),
-            NewItem(Optic, Inventory.SortingTable!.Value, "main") with { Location = new ItemLocation { X = 0, Y = 0 } } };
+            NewItem(Optic, Inventory.SortingTable!.Value, "main") with { Location = new ItemLocationOrIndex(new ItemLocation { X = 0, Y = 0 }) } };
         Items.AddRange([rifle, round, sight, .. retained]);
         Pmc.InsuredItems!.AddRange([new() { ItemId = sight.Id }, new() { ItemId = loadedMag.Id }]);
         var request = Request(1);

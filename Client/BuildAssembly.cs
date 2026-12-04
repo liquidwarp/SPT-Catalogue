@@ -16,7 +16,8 @@ internal static class BuildAssembly
 {
     private static bool _assembling;
     // EFT immediately asks for shortages again when the click continues into its native buy/assemble flow.
-    [ThreadStatic] private static (EditBuildScreen Screen, Weapon Body, Weapon Plan, List<SpawnLine> Missing) _nativeClick;
+    private readonly record struct AssemblyClick(EditBuildScreen Screen, Weapon Body, Weapon Plan, List<SpawnLine> Missing);
+    [ThreadStatic] private static AssemblyClick _nativeClick;
 
     internal static bool CanSupplyBody(EditBuildScreen screen, Weapon plan) =>
         screen._itemBody == null && GearClient.ReadyFor(screen.InventoryController) && GearClient.IsUnlocked(plan);
@@ -60,8 +61,9 @@ internal static class BuildAssembly
         return GearProtocol.Missing(required, Array.Empty<string>());
     }
 
-    private static bool Prefix(EditBuildScreen __instance)
+    private static bool Prefix(EditBuildScreen __instance, out AssemblyClick __state)
     {
+        __state = _nativeClick;
         _nativeClick = default;
         if (!GearClient.OutOfRaid || __instance.Item is not Weapon plan) return true;
         var target = __instance._itemBody as Weapon;
@@ -76,14 +78,14 @@ internal static class BuildAssembly
         if (missing.Count == 0 || (GearClient.ReadyFor(__instance.InventoryController) && GearClient.CurrentRead.IsCompleted &&
             !missing.Exists(line => GearClient.Unlocked.Contains(line.TemplateId))))
         {
-            _nativeClick = (__instance, target, plan, missing);
+            _nativeClick = new(__instance, target, plan, missing);
             return true;
         }
         GearClient.Run(Assemble(__instance, target, plan, missing, __instance.UI.CancellationToken));
         return false;
     }
 
-    private static void Finalizer() => _nativeClick = default;
+    private static void Finalizer(AssemblyClick __state) => _nativeClick = __state;
 
     internal static List<SpawnLine> MissingForPreview(EditBuildScreen screen, Weapon target)
     {
@@ -147,9 +149,10 @@ internal static class BuildAssembly
             }
             var installed = WeaponAssembler.GetInstalledMods(target);
             Il2CppSystem.Collections.Generic.List<Item> remaining;
-            if (missing.Count == 0) _nativeClick = (screen, target, plan, missing);
+            var previousClick = _nativeClick;
+            _nativeClick = missing.Count == 0 ? new(screen, target, plan, missing) : default;
             try { remaining = screen.GetMissingBuildItems(installed); }
-            finally { _nativeClick = default; }
+            finally { _nativeClick = previousClick; }
             foreach (var item in remaining)
                 if (GearClient.IsUnlocked(item))
                 {
@@ -174,8 +177,8 @@ internal static class DiscardUnfittedParts
     {
         __state = null;
         if (!Settings.DiscardParts.Value || !GearClient.OutOfRaid ||
-            EftScreenManager.Instance.CurrentScreenController is not EditBuildScreen.EditBuildScreenController editor ||
-            editor.Closed || editor.Item != itemBody || editor.InventoryController != inventoryController) return;
+            EftScreenManager.Instance.CurrentScreenController.TryCast<EditBuildScreen.EditBuildScreenController>() is not { } editor ||
+            editor.Closed || !NativeIdentity.Same(editor.Item, itemBody) || !NativeIdentity.Same(editor.InventoryController, inventoryController)) return;
 
         __state = BuildSupplies.Parts(itemBody);
         // EFT can empty a cylinder while stowing it. Remember that it was loaded.
