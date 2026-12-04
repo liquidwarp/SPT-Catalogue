@@ -4,6 +4,8 @@ Catalogue patches **48 runtime targets** across 45 EFT client methods and 3 SPT 
 
 NUnit resolves the EFT targets and checks each hook against the generated IL2CPP wrapper signature. [Binding tests](../Tests/ClientPatchTests.cs)
 
+EFT build 48982 reports three expected Il2CppInterop warnings for the insurance eligibility helper, the Workbench taskbar handler and the Edit Build slot draw. [Warning explanations](DESIGN.md#expected-il2cpp-patch-warnings)
+
 ## Server ownership scans
 
 Gear earns unlocks when a scan finds it in the PMC’s equipment, stash, sorting table, or supported hideout displays, including nested contents. Each new unlock also examines the template for the PMC and Scav. Scav loot qualifies after transfer to the PMC. Catalogue reads also trigger a scan. The client checks that it is out of raid before sending a spawn request, and the server handles the grant through an SPT item-event route. [Lifecycle patches](../Server/Lifecycle.cs) · [Discovery](../Server/Discovery.cs) · [Gear service](../Server/GearService.cs) · [Routes](../Server/Routers.cs)
@@ -106,7 +108,7 @@ Trader sales and flea listings each have a default-on switch. Each enabled switc
 | `InsuranceMenuPatch` | `ItemContextInteractionsSwitcher.IsActive(EItemInfoButton)` | Postfix | Hides **Insure** when **Disable insurance** is on. [Source](../Client/Insurance.cs) |
 | `InsuranceEligibilityPatch` | `InsuranceCompany.ItemTypeAvailableForInsurance(Item)` | Postfix | Marks the item ineligible on direct interop calls when **Disable insurance** is on. [Source](../Client/Insurance.cs) |
 | `InsuranceEligibilityPatch` | `InsuranceCompany.ItemTypeAvailableForInsurance(InsuredItem)` | Postfix | Applies the same switch to the wrapped item. [Source](../Client/Insurance.cs) |
-| `SkipInsuranceScreenPatch` | `InsuranceScreenController.ShowScreen(EScreenState)` (inherited) | Prefix | Advances past the insurance screen when the switch is on. Other controllers proceed normally. [Source](../Client/Insurance.cs) |
+| `SkipInsuranceScreenPatch` | `MatchmakerOperation.CanShowInsuranceScreen()` | Postfix | Returns false when insurance is disabled so the matchmaker takes its usual path to the accept screen. [Source](../Client/Insurance.cs) |
 
 ## Test-only hooks
 

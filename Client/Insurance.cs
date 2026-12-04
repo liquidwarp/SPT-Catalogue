@@ -1,11 +1,10 @@
 using System.Collections.Generic;
 using System.Reflection;
+using EFT;
 using EFT.InventoryLogic;
 using EFT.UI;
 using EFT.UI.Insurance;
-using EFT.UI.Screens;
 using HarmonyLib;
-using InsuranceScreen = EFT.UI.Matchmaker.MatchmakerInsuranceScreen.InsuranceScreenController;
 
 namespace Liquidwarp.Catalogue.Client;
 
@@ -35,19 +34,12 @@ internal static class InsuranceEligibilityPatch
     }
 }
 
-[HarmonyPatch]
+[HarmonyPatch(typeof(MatchmakerOperation), nameof(MatchmakerOperation.CanShowInsuranceScreen))]
 internal static class SkipInsuranceScreenPatch
 {
-    private static MethodBase TargetMethod() =>
-        AccessTools.Method(typeof(InsuranceScreen), nameof(InsuranceScreen.ShowScreen), [typeof(EScreenState)]);
-
-    private static bool Prefix(object __instance)
+    private static void Postfix(ref bool __result)
     {
-        // ShowScreen is inherited and can also run for other controllers.
-        if (__instance is not InsuranceScreen controller || !Settings.DisableInsurance.Value)
-            return true;
-
-        controller.ShowNextScreen();
-        return false;
+        if (Settings.DisableInsurance.Value)
+            __result = false;
     }
 }

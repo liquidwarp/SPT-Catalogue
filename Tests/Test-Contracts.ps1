@@ -213,6 +213,9 @@ try {
     Assert-Call 'Item context menu checks the bonus' 0x1538ED3 0x253E080
     Assert-Code 'Taskbar queries UnlockWeaponModification' 0x15C800E 'BA10000000'
     Assert-Call 'Taskbar checks the bonus' 0x15C8013 0x253E080
+    Assert-Call 'Raid setup checks whether to show insurance' 0xA43134 0xA3FAE0
+    Assert-Call 'Group invitation checks whether to show insurance' 0xA43671 0xA3FAE0
+    Assert-Call 'The preview completion callback draws the fitted slots' 0x3588AAC 0x323E6C0
     Assert-Call 'Deal validates the offer' 0x16E5114 0x16E3AB0
     Assert-Call 'Deal approves exchange' 0x16E515B 0x1F26170
     Assert-Call 'Deal exchanges currency' 0x16E52F5 0x1F26F10

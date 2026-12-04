@@ -23,7 +23,7 @@ The player’s F12 menu exposes eight switches, all **on** by default, and two o
 
 All switches live in the player’s BepInEx config. Their values apply to every PMC played from that client installation. [Plugin](../Client/Plugin.cs)
 
-On EFT build 48982, the stash menu uses `ItemContextInteractionsSwitcher.IsActive` to decide which actions appear. Catalogue hides **Insure** there when the F12 switch is on. EFT separately inlines the plain-item eligibility check into `IsInteractive`, so patching that eligibility helper alone left **Insure** visible on an MP9. Both insurance eligibility overloads still read the setting when called directly. The pre-raid prefix checks the controller type because EFT shares the inherited screen method. For the insurance controller, it calls `ShowNextScreen()` once and skips the original display when the switch is on. SPT processes existing policies and returns as usual. [Insurance patches](../Client/Insurance.cs)
+On EFT build 48982, Catalogue hides **Insure** in the stash menu through `ItemContextInteractionsSwitcher.IsActive` and applies the F12 switch to both insurance eligibility overloads. Normal raid preparation and group invitations consult `MatchmakerOperation.CanShowInsuranceScreen`. Returning false sends the player through EFT’s usual accept-screen branch. SPT processes existing policies and returns as usual. [Insurance patches](../Client/Insurance.cs)
 
 Stash button visibility and flea purchase controls update on their config entries’ change events. Players reopen the affected view for other switches. EFT reads the current setting when binding trader offers, quoting a sale, or checking Workbench access. Deal and sale submission also read the switch at click time. A live Modding swap and an Edit Build assembly each use the discard choice made at the start of the operation. [Stash button](../Client/StashDiscardButton.cs) · [Live swaps](../Client/Selectors.cs) · [Trader UI](../Client/TraderPurchases.cs) · [Workbench hooks](../Client/WorkbenchAccess.cs)
 
@@ -327,6 +327,14 @@ Profile and screen hooks register cleanup callbacks with `CompositeDisposable.Ad
 The unlock badge passes reusable, empty IL2CPP nullable values for the tooltip offset and maximum width. This lets EFT choose both defaults. On revision `a4cd1c2`, omitting the arguments passes managed nulls, and the generated `SimpleTooltip.Show` wrapper throws while unboxing the maximum width. [Badge hover](../Client/ItemUnlockTab.cs)
 
 The equipment picker and live Modding capture the current UI lifetime token before requesting a copy. Closing the window cancels that visit, even when EFT reuses the same window and slot before the receipt arrives. The spawn path rechecks the session and inventory controller before submission and before resolving issued IDs. [Selector callbacks](../Client/Selectors.cs) · [Spawn transport](../Client/GearClient.cs)
+
+### Expected IL2CPP patch warnings
+
+On EFT build 48982, Il2CppInterop reports three warnings when Catalogue loads.
+
+- **Insurance eligibility.** EFT inlines `ItemTypeAvailableForInsurance(Item)` into `IsInteractive`. Catalogue keeps the postfix so other mods calling the helper directly see the configured restriction. The separate `IsActive` hook controls whether **Insure** appears on the item menu. [Insurance patches](../Client/Insurance.cs)
+- **Workbench taskbar.** `InitBonusController` inlines `BonusChangedHandler`, but it also calls the patched `HasBonus(UnlockWeaponModification)` to set the initial **Builds** button state. The handler prefix covers calls that reach the handler directly. **Builds** was confirmed available immediately after profile load with early Workbench access enabled. [Workbench hooks](../Client/WorkbenchAccess.cs) · [Native call-site checks](../Tests/Test-Contracts.ps1)
+- **Edit Build slots.** `CreateModSlotViews` is inherited from the generic `ItemObserveScreen`, so sibling screens can enter the same hook. Catalogue starts a supply count only for an Edit Build weapon with a ready inventory controller. Its finalizer restores the previous count, and the row hook checks the editor and slot before changing any cart icons. [Edit Build hooks](../Client/EditBuildCarts.cs)
 
 ### Why the catalogue lives in the profile
 
