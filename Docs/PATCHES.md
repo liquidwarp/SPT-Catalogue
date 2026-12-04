@@ -48,7 +48,7 @@ Live Modding fits a physical attachment. Edit Build lets the player plan a weapo
 
 | Patch | Target | Hook | Feature |
 | --- | --- | --- | --- |
-| `ModdingDropdown` | `DropDownMenu.Show(ModdingSelectableItemContext, ModdingScreenSlotView, ItemController)` | Postfix | Resolves the native editor type and appends compatible unlocked parts after EFT builds its rows, including when the native list is empty. Labels catalogue previews **Spawn** in live Modding. [Dropdown](../Client/Selectors.cs) · [Loose stash check](../Client/PreviewRows.cs) |
+| `ModdingDropdown` | `DropDownMenu.Show(ModdingSelectableItemContext, ModdingScreenSlotView, ItemController)` | Postfix | Resolves the native editor type and appends compatible unlocked parts after EFT builds its rows, including when the native list is empty. [Dropdown](../Client/Selectors.cs) · [Loose stash check](../Client/PreviewRows.cs) |
 | `EquippedModdingSlotPatch` | `ModdingScreenSlotView.Show` | Postfix | Restores hover and click on editable vital slots of equipped weapons. [Source](../Client/Selectors.cs) |
 | `EditBuildCarts.Draw` | `ItemObserveScreen<EditBuildScreenController, EditBuildScreen>.CreateModSlotViews` and `DropDownMenu.Show` | Prefix + finalizer | Resolves the native editor and shares one supply count during each synchronous draw, restoring the enclosing draw on exit. [Source](../Client/EditBuildCarts.cs) |
 | `EditBuildCarts` | `ModdingSelectableItemView.NewModdingSelectableItemView` | Postfix | Sets the green card or red cart only for short, locked attachments in Edit Build. Checks unlocks for a fresh standalone build and counts physical parts for an owned receiver. [Row binding](../Client/EditBuildCarts.cs) · [Supply count](../Client/BuildSupplies.cs) |

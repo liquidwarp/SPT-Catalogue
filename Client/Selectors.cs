@@ -339,26 +339,5 @@ internal static class ModdingDropdown
         // Show has collected all native choices, including an empty list for an unowned attachment.
         foreach (var preview in PreviewRows.MissingMods(__instance._itemsCollection, itemContext.Slot, inventory.Inventory.Stash, editBuild))
             __instance.CreateDropdownModdingItemView(itemContext, preview, inventory, __instance._itemsContainer);
-        if (!editBuild) LabelSpawnRows(__instance._itemsContainer);
-    }
-
-    private static void LabelSpawnRows(RectTransform container)
-    {
-        for (var i = 0; i < container.childCount; i++)
-        {
-            if (!container.GetChild(i).TryGetComponent(out ModdingSelectableItemView row) || row.Caption == null) continue;
-            if (!PreviewRows.IsPreview(row.Item)) continue;
-
-            var caption = row.Caption;
-            var original = caption.text;
-            caption.text = "Spawn\n" + original;
-            var binding = row.ItemContext;
-            void Restore()
-            {
-                binding.OnDisposed -= Restore;
-                caption.text = original;
-            }
-            binding.OnDisposed += Restore;
-        }
     }
 }
