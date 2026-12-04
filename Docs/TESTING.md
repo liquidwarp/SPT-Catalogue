@@ -8,7 +8,7 @@ From the checkout root, run `./build.ps1 -Test` for BE `0208cf7` (EFT 48982). To
 
 The profile-load test deliberately uses catalogue schema 99, and the purchase test starts with an out-of-stock offer. Both log errors while exercising recovery or rejection. A missing `location` message during stash placement indicates a fixture issue. Give each seeded stash item a non-overlapping grid position so SPT counts its occupied cells. On BE `0208cf7`, wrap the grid position in `new ItemLocationOrIndex(grid)` and read it back through `item.Location?.Value`. [Profile-load test](../Tests/ProfileLoadTests.cs) · [Purchase test](../Tests/SaleTests.cs) · [Stash fixture helper](../Tests/ServerFixture.cs)
 
-NUnit resolves all 44 EFT patch targets through the client’s Harmony and interop assemblies. It checks for native method pointer fields and binds each hook to its target overload. [Binding tests](../Tests/ClientPatchTests.cs) · [Patch inventory](PATCHES.md)
+NUnit resolves all 45 EFT patch targets through the client’s Harmony and interop assemblies. It checks for native method pointer fields and binds each hook to its target overload. [Binding tests](../Tests/ClientPatchTests.cs) · [Patch inventory](PATCHES.md)
 
 ### Client contract checks
 
@@ -66,7 +66,7 @@ Use one uninsured, normally insurable starter item, such as the M9A3. Equip it s
 
 1. Record the original value of **F12 → Catalogue → Insurance → Disable insurance**, then turn it **off**. Reopen the item’s context menu. **Insure** should be available. Dismiss the menu.
 2. From the main menu, choose the PMC and advance through raid preparation using **Next**. The insurance screen should appear. Select the item, verify that it offers an insurance quote, then deselect it. Choose **Next** and record the title of the following pre-raid screen. Back out to the main menu before starting a raid.
-3. Turn **Disable insurance** **on**. Reopen the same item’s menu and verify **Insure** is unavailable. Repeat the same raid preparation. **Next** should take you directly past insurance to the screen recorded in step 2. Verify its title and that you can back out.
+3. Turn **Disable insurance** **on**. Reopen the same item’s menu and verify the **Insure** row is absent. Repeat the same raid preparation. **Next** should take you directly past insurance to the screen recorded in step 2. Verify its title and that you can back out.
 4. Record the item, the **Insure** action state, and the observed screen sequence for each setting in the suite report. Restore the original F12 value.
 
 ### UI-09 · Trader sales and flea listings

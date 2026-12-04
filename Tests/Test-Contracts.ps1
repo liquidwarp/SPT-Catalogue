@@ -94,6 +94,7 @@ $expectedMethods = [ordered]@{
         'EFT.UI.DragAndDrop.ItemView CreateSlotItemView(EFT.InventoryLogic.Item,EFT.InventoryLogic.ItemContext,EFT.InventoryLogic.ItemController,EFT.InventoryLogic.IItemOwner,EFT.SkillManager)'
     )
     'EFT.UI.ItemContextInteractionsSwitcher' = @(
+        'System.Boolean IsActive(EFT.InventoryLogic.EItemInfoButton)'
         'Comfort.Common.IResult IsInteractive(EFT.InventoryLogic.EItemInfoButton)'
     )
     'EFT.BonusController' = @('System.Boolean HasBonus(EFT.EBonusType)')
@@ -361,12 +362,21 @@ if ($ClientAssembly) {
         if ($settings.GetField('ShowStashDiscard', $flags).GetValue($null).Value -or
             !$settings.GetField('DiscardParts', $flags).GetValue($null).Value) { throw 'The stash and modding switches are coupled.' }
         $insurance = $client.GetType("$namespace.InsuranceEligibilityPatch", $true).GetMethod('Postfix', $flags)
+        $menu = $client.GetType("$namespace.InsuranceMenuPatch", $true).GetMethod('Postfix', $flags)
+        $buttonType = $menu.GetParameters()[0].ParameterType
         foreach ($disabled in $true, $false) {
             $config['Insurance', 'Disable insurance'].BoxedValue = $disabled
             foreach ($eligible in $true, $false) {
                 $arguments = [object[]]@($eligible)
                 $insurance.Invoke($null, $arguments)
                 if ($arguments[0] -ne ($eligible -and !$disabled)) { throw 'Incorrect insurance eligibility result.' }
+                foreach ($button in 'Insure', 'Modding') {
+                    $arguments = [object[]]@([Enum]::Parse($buttonType, $button), $eligible)
+                    $menu.Invoke($null, $arguments)
+                    if ($arguments[1] -ne ($eligible -and !($disabled -and $button -eq 'Insure'))) {
+                        throw "Incorrect menu visibility for $button with Disable insurance set to $disabled."
+                    }
+                }
             }
         }
         Write-Output 'PASS  F12 defaults, debug drawers, independent stash/discard switches and the compiled insurance hook.'

@@ -67,7 +67,7 @@ public sealed class ClientPatchTests
                 m.Name == "Select");
             Assert.That(liveSelect?.GetParameters().Select(p => p.Name), Is.EqualTo(new[] { "item", "slot", "simulate", "error" }),
                 "The Modding screen dispatches directly to the concrete selection override for hover and click.");
-            Assert.That(targets, Has.Count.EqualTo(44), "Update the runtime patch inventory when the number of EFT targets changes.");
+            Assert.That(targets, Has.Count.EqualTo(45), "Update the runtime patch inventory when the number of EFT targets changes.");
         }
         finally { context.Unload(); }
     }

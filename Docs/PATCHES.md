@@ -1,6 +1,6 @@
 # Harmony patch inventory
 
-Catalogue patches **47 runtime targets** across 44 EFT client methods and 3 SPT server methods. A target with multiple hooks counts once. [Client registration](../Client/Plugin.cs) · [Server registration](../Server/Lifecycle.cs)
+Catalogue patches **48 runtime targets** across 45 EFT client methods and 3 SPT server methods. A target with multiple hooks counts once. [Client registration](../Client/Plugin.cs) · [Server registration](../Server/Lifecycle.cs)
 
 NUnit resolves the EFT targets and checks each hook against the generated IL2CPP wrapper signature. [Binding tests](../Tests/ClientPatchTests.cs)
 
@@ -103,7 +103,8 @@ Trader sales and flea listings each have a default-on switch. Each enabled switc
 
 | Patch | Target | Hook | Feature |
 | --- | --- | --- | --- |
-| `InsuranceEligibilityPatch` | `InsuranceCompany.ItemTypeAvailableForInsurance(Item)` | Postfix | Marks the item ineligible when **Disable insurance** is on. [Source](../Client/Insurance.cs) |
+| `InsuranceMenuPatch` | `ItemContextInteractionsSwitcher.IsActive(EItemInfoButton)` | Postfix | Hides **Insure** when **Disable insurance** is on. [Source](../Client/Insurance.cs) |
+| `InsuranceEligibilityPatch` | `InsuranceCompany.ItemTypeAvailableForInsurance(Item)` | Postfix | Marks the item ineligible on direct interop calls when **Disable insurance** is on. [Source](../Client/Insurance.cs) |
 | `InsuranceEligibilityPatch` | `InsuranceCompany.ItemTypeAvailableForInsurance(InsuredItem)` | Postfix | Applies the same switch to the wrapped item. [Source](../Client/Insurance.cs) |
 | `SkipInsuranceScreenPatch` | `InsuranceScreenController.ShowScreen(EScreenState)` (inherited) | Prefix | Advances past the insurance screen when the switch is on. Other controllers proceed normally. [Source](../Client/Insurance.cs) |
 
