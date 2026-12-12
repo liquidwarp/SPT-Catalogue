@@ -4,11 +4,11 @@
 
 Use the .NET 10 SDK and an SPT installation with generated wrappers in `BepInEx/interop`. The client references those wrappers and the installation’s BepInEx loader. The server references the assemblies under `SPT_Runtime`. [Client project](../Client/Catalogue.Client.csproj) · [Server references](../Server/ServerReferences.props)
 
-From the checkout root, run `./build.ps1 -Test` for BE `0208cf7` (EFT 48982). To use another installation, pass its root with `-SPTPath`. This builds both components, runs NUnit against the installed assemblies and database with temporary profiles, then runs the PowerShell contract checks. The build installs the mod only when an install switch is supplied. [Build script](../build.ps1) · [NUnit project](../Tests/Catalogue.Tests.csproj)
+From the checkout root, run `./build.ps1 -Test` for BE `c8ab681` (EFT 48982). To use another installation, pass its root with `-SPTPath`. This builds both components, runs NUnit against the installed assemblies and database with temporary profiles, then runs the PowerShell contract checks. The build installs the mod only when an install switch is supplied. [Build script](../build.ps1) · [NUnit project](../Tests/Catalogue.Tests.csproj)
 
-The profile-load test deliberately uses catalogue schema 99, and the purchase test starts with an out-of-stock offer. Both log errors while exercising recovery or rejection. A missing `location` message during stash placement indicates a fixture issue. Give each seeded stash item a non-overlapping grid position so SPT counts its occupied cells. On BE `0208cf7`, wrap the grid position in `new ItemLocationOrIndex(grid)` and read it back through `item.Location?.Value`. [Profile-load test](../Tests/ProfileLoadTests.cs) · [Purchase test](../Tests/SaleTests.cs) · [Stash fixture helper](../Tests/ServerFixture.cs)
+The profile-load test deliberately uses catalogue schema 99, and the purchase test starts with an out-of-stock offer. Both log errors while exercising recovery or rejection. A missing `location` message during stash placement indicates a fixture issue. Give each seeded stash item a non-overlapping grid position so SPT counts its occupied cells. On BE `c8ab681`, wrap the grid position in `new ItemLocationOrIndex(grid)` and read it back through `item.Location?.Value`. [Profile-load test](../Tests/ProfileLoadTests.cs) · [Purchase test](../Tests/SaleTests.cs) · [Stash fixture helper](../Tests/ServerFixture.cs)
 
-NUnit resolves all 45 EFT patch targets through the client’s Harmony and interop assemblies. It checks for native method pointer fields and binds each hook to its target overload. [Binding tests](../Tests/ClientPatchTests.cs) · [Patch inventory](PATCHES.md)
+NUnit resolves all 45 EFT patch targets through the client’s Harmony and interop assemblies. It checks for native method pointer fields and binds each hook to its target overload. The only expected generic target is `CreateModSlotViews` on the base type of `EditBuildScreen`. Review sibling callers if another generic target appears. [Binding tests](../Tests/ClientPatchTests.cs) · [Patch inventory](PATCHES.md)
 
 ### Client contract checks
 
@@ -21,6 +21,8 @@ dotnet tool run pwsh -- -NoProfile -File Tests/Test-Contracts.ps1 -SPTPath $sptP
 ~~~
 
 The script round-trips profile data with SPT’s serializer, checks the installed wrapper signatures, and verifies native call sites for profile activation, inventory delivery, picker rows and trader payment. With a client DLL, it flags cleanup callbacks compiled as `AddDisposable<System.Action>` and checks the grid-address filter for loose spares, native container casts in preset matching, compiled preset hooks, F12 configuration and insurance eligibility. [Contract script](../Tests/Test-Contracts.ps1)
+
+The compiled slot draw prefix must check the native editor type. In a requested UI session, open the same item in Edit Build and live Modding. Check fitted slots and dropdown rows in each screen. Only Edit Build should change availability icons. [Edit Build hooks](../Client/EditBuildCarts.cs)
 
 If a later build changes a checked RVA or instruction, inspect the new native call path before updating its expected bytes. [Native call-site checks](../Tests/Test-Contracts.ps1)
 
@@ -55,6 +57,8 @@ Use a verified disposable PMC with room in the main stash. For the equipment and
 ## Record results
 
 Check the affected gear and loose stash counts in the game before and after each action. Record one row per selected case in the runner’s report with **Pass**, **Fail** or **Blocked** and the observation. If the PMC lacks a required item or market, record the missing prerequisite and continue independent cases. Use the runner’s archived saves or logs to investigate an unclear result. [Session reporting](../Skills/spt-ui-session/SKILL.md#finish-the-suite-report)
+
+The [session runner](../Skills/spt-ui-session/scripts/Invoke-UiSession.ps1) counts `Native crash` and `Unhandled exception, the process is ending` as possible errors even on warning lines. After an unexpected exit, inspect the end of the archived `BepInEx/LogOutput.log` for the faulting module and offset.
 
 ## Manual menu checks
 

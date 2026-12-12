@@ -61,6 +61,11 @@ public sealed class ClientPatchTests
                 catch (Exception ex) { errors.Add($"{patch.FullName}: {ex.GetBaseException().Message}"); }
             }
             Assert.That(errors, Is.Empty, string.Join(Environment.NewLine, errors));
+            var editor = context.LoadFromAssemblyName(new AssemblyName("Assembly-CSharp")).GetType("EFT.UI.EditBuildScreen", true)!;
+            var genericTargets = targets.Where(m => m.IsGenericMethod || m.DeclaringType!.IsGenericType);
+            Assert.That(genericTargets.Select(m => (m.DeclaringType, m.Name)),
+                Is.EqualTo(new[] { (editor.BaseType, "CreateModSlotViews") }),
+                "Review shared IL2CPP bodies and sibling callers before patching another generic target.");
             Assert.That(targets.Any(m => m.IsConstructor && m.DeclaringType?.FullName == "EFT.UI.BaseInventoryItemContextInteractions"),
                 Is.True, "The inventory context menu calls the base constructor directly when creating its interactions.");
             var liveSelect = targets.SingleOrDefault(m => m.DeclaringType?.FullName == "EFT.InventoryLogic.WeaponModdingManipulation" &&

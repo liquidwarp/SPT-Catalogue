@@ -257,6 +257,12 @@ if ($ClientAssembly) {
         if ($traderUi.Methods.Body.Instructions.Operand.FullName -ccontains 'System.Void EFT.Trading.Assortment::SelectItem(EFT.InventoryLogic.Item)') {
             throw 'Refreshing trader prices must preserve the native offer selection.'
         }
+        $draw = $plugin.GetType("$namespace.EditBuildCarts/Draw").Methods | Where-Object Name -ceq 'Prefix'
+        $editorCast = $draw.Body.Instructions.Operand | Where-Object {
+            $_ -is [Mono.Cecil.GenericInstanceMethod] -and $_.Name -ceq 'TryCast' -and
+            $_.DeclaringType.Name -ceq 'Il2CppObjectBase' -and $_.GenericArguments[0].FullName -ceq 'EFT.UI.EditBuildScreen'
+        }
+        if (!$editorCast) { throw 'The shared slot draw must resolve the native Edit Build screen.' }
         $dropdown = $plugin.GetType("$namespace.ModdingDropdown").Methods | Where-Object Name -ceq 'Postfix'
         $calls = $dropdown.Body.Instructions.Operand | Where-Object { $_ -is [Mono.Cecil.MethodReference] }
         foreach ($editor in 'EFT.UI.EditBuildScreen','EFT.UI.WeaponModding.WeaponModdingScreen') {

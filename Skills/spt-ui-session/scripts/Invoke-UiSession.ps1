@@ -79,8 +79,9 @@ function Write-RunLog([IO.TextReader]$reader, [string]$relative) {
             $line = $line -replace '(?i)(-token=|PHPSESSID=|Bearer\s+)[^\s;,"]+', '$1[redacted]'
             if ($testProfile.profileId) { $line = $line.Replace([string]$testProfile.profileId,'[profile]') }
             $writer.WriteLine($line)
-            if ($line -match '\[Warn(ing)?\s*[:\]]|\|Warn(ing)?\|') { $warnings++ }
-            elseif ($line -match '\b(error|fatal|critical|panic)\b|\b\w*Exception\b|\bfailed to\b|Native Crash Reporting') { $errors++ }
+            if ($line -match '\bNative crash\b|Unhandled exception, the process is ending') { $errors++ }
+            elseif ($line -match '\[Warn(ing)?\s*[:\]]|\|Warn(ing)?\|') { $warnings++ }
+            elseif ($line -match '\b(error|fatal|critical|panic)\b|\b\w*Exception\b|\bfailed to\b') { $errors++ }
             elseif ($line -match '\bwarn(ing)?\b') { $warnings++ }
         }
     } finally { $writer.Dispose() }

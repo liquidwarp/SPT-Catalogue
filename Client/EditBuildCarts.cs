@@ -5,6 +5,7 @@ using EFT.UI;
 using EFT.UI.DragAndDrop;
 using EFT.UI.WeaponModding;
 using HarmonyLib;
+using Il2CppInterop.Runtime.InteropTypes;
 
 namespace Liquidwarp.Catalogue.Client;
 
@@ -24,12 +25,14 @@ internal static class EditBuildCarts
                 new[] { typeof(ModdingSelectableItemContext), typeof(ModdingScreenSlotView), typeof(ItemController) });
         }
 
-        private static void Prefix(object __instance, object __0, out Batch __state)
+        private static void Prefix(Il2CppObjectBase __instance, object __0, out Batch __state)
         {
             __state = _batch;
-            var screen = __instance as EditBuildScreen;
-            if (screen == null && __0 is ModdingSelectableItemContext context)
-                screen = context.ModdingSelectionContext.TryCast<EditBuildScreen>();
+            // CreateModSlotViews can receive the shared ItemObserveScreen wrapper for either editor.
+            var owner = __0 is ModdingSelectableItemContext context
+                ? (Il2CppObjectBase)context.ModdingSelectionContext
+                : __instance;
+            var screen = owner?.TryCast<EditBuildScreen>();
             _batch = screen != null && GearClient.ReadyFor(screen.InventoryController) && screen.Item is Weapon plan
                 ? new Batch(screen, plan) : null;
         }
