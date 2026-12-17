@@ -44,7 +44,7 @@ Use in-game checks for Harmony detours, Unity layout and F12 controls, native lo
 
 ## In-game verification
 
-For a requested UI check, pass the target SPT installation’s root to the session runner with `-SPTPath`. The runner installs Catalogue there and uses that installation for the session. [SPT UI session skill](../Skills/spt-ui-session/SKILL.md)
+For a requested UI check, pass the target SPT installation’s root to the session runner with `-SPTPath`. The runner installs Catalogue there and uses that installation for the session. Installation preserves an existing server [settings.json](../Server/settings.json) and the client’s F12 configuration. Before a default-settings run, compare the server file with the linked copy and check the [F12 defaults](DESIGN.md#gameplay-switches). [SPT UI session skill](../Skills/spt-ui-session/SKILL.md)
 
 To check an unlocked holographic sight, use an MPX Gen 1 upper with an empty optic slot and an earned EOTech XPS3-0. Remove the last loose copy of the sight, then open that slot in **Modding**. Expect one XPS3-0 choice and no new item from browsing. Select it and verify that one copy is fitted. Reopen the slot to check that the fitted sight suppresses its duplicate. In **Edit Build**, selecting the same sight for an empty slot should change only the plan until assembly.
 
@@ -58,7 +58,7 @@ For a delayed replacement, fit a mount with an optic and request an unlocked rep
 
 Run the seven menu checks below when an automated UI suite is requested, or just the named cases for a narrower request. Use default Catalogue client and server settings throughout.
 
-Use a verified disposable PMC with room in the main stash. For the equipment and build cases, acquire the listed gear and compatible parts ahead of time. The [gear delivery helper](../Skills/spt-ui-session/scripts/Send-UiTestGear.ps1) can supply missing fixture gear. Claim it to earn the unlocks. Leave the weapon and armor slots free to equip the chosen models. For purchases, use a PMC with access to the relevant market and enough money to buy twice. Reserve a different unearned single-item model for each market, with stock and purchase allowance remaining after the first buy.
+Use a verified disposable PMC with room in the main stash. For the equipment and build cases, acquire the listed gear and compatible parts ahead of time. The [gear delivery helper](../Skills/spt-ui-session/scripts/Send-UiTestGear.ps1) can supply missing fixture gear. Claim it to earn the unlocks. Leave the weapon and armor slots free to equip the chosen models. For purchases, use a PMC with access to the relevant market and enough money to buy twice. Reserve a different unearned, spawnable single-item model for each market, with stock and purchase allowance remaining after the first buy. A **+** alone is insufficient because a weapon without a usable standard build keeps that badge even after purchase.
 
 | Case | Action | Pass when |
 | --- | --- | --- |
@@ -100,7 +100,7 @@ Use an unlocked, otherwise listable item such as an empty M9A3 magazine, plus an
 
 Check the trader quote by trying to stage each item, then clear the sale table. In Add Offer, check which item EFT selects. Cancel the offer, leave the items in the stash and restore both switches to on. Record each market independently if the installation disables player listings.
 
-### Craft fixture
+### UI-12 · Craft fixture
 
 For a manual craft unlock check, note the price of an unearned Module-3M at Skier. Collect the prepared armor at the Lavatory and return to Skier. One armor should arrive and the same offer should show **NLCKD** with **Deal** disabled.
 
