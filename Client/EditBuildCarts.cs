@@ -6,26 +6,25 @@ using EFT.UI.DragAndDrop;
 using EFT.UI.WeaponModding;
 using HarmonyLib;
 using Il2CppInterop.Runtime.InteropTypes;
+using SPTushonka.Reflection.Patching;
 
 namespace Liquidwarp.Catalogue.Client;
 
-[HarmonyPatch(typeof(ModdingSelectableItemView), nameof(ModdingSelectableItemView.NewModdingSelectableItemView))]
-internal static class EditBuildCarts
+internal sealed class EditBuildCarts : ModulePatch
 {
+    protected override MethodBase GetTargetMethod() =>
+        AccessTools.DeclaredMethod(typeof(ModdingSelectableItemView), nameof(ModdingSelectableItemView.NewModdingSelectableItemView));
+
     [System.ThreadStatic] private static Batch _batch;
 
     // The stock list and the missing fitted occurrences are shared only while EFT is drawing these rows.
-    [HarmonyPatch]
-    private static class Draw
+    private sealed class Draw : ModulePatch
     {
-        private static IEnumerable<MethodBase> TargetMethods()
-        {
-            yield return AccessTools.Method(typeof(EditBuildScreen), "CreateModSlotViews");
-            yield return AccessTools.Method(typeof(DropDownMenu), nameof(DropDownMenu.Show),
-                new[] { typeof(ModdingSelectableItemContext), typeof(ModdingScreenSlotView), typeof(ItemController) });
-        }
+        protected override MethodBase GetTargetMethod() =>
+            AccessTools.Method(typeof(EditBuildScreen), "CreateModSlotViews");
 
-        private static void Prefix(Il2CppObjectBase __instance, object __0, out Batch __state)
+        [PatchPrefix]
+        internal static void Prefix(Il2CppObjectBase __instance, object __0, out Batch __state)
         {
             __state = _batch;
             // CreateModSlotViews can receive the shared ItemObserveScreen wrapper for either editor.
@@ -37,6 +36,21 @@ internal static class EditBuildCarts
                 ? new Batch(screen, plan) : null;
         }
 
+        [PatchFinalizer]
+        private static void Finalizer(Batch __state) => _batch = __state;
+    }
+
+    private sealed class DrawDropdown : ModulePatch
+    {
+        protected override MethodBase GetTargetMethod() =>
+            AccessTools.DeclaredMethod(typeof(DropDownMenu), nameof(DropDownMenu.Show),
+                [typeof(ModdingSelectableItemContext), typeof(ModdingScreenSlotView), typeof(ItemController)]);
+
+        [PatchPrefix]
+        private static void Prefix(Il2CppObjectBase __instance, object __0, out Batch __state) =>
+            Draw.Prefix(__instance, __0, out __state);
+
+        [PatchFinalizer]
         private static void Finalizer(Batch __state) => _batch = __state;
     }
 
@@ -78,6 +92,7 @@ internal static class EditBuildCarts
         }
     }
 
+    [PatchPostfix]
     private static void Postfix(ModdingSelectableItemView __instance, Item item, ModdingSelectableItemContext sourceContext)
     {
         if (sourceContext.ModdingSelectionContext.TryCast<EditBuildScreen>() is not { } screen || sourceContext.Slot == null ||

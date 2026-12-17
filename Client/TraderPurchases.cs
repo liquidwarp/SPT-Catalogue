@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Threading.Tasks;
 using Comfort.Common;
 using EFT;
@@ -6,10 +7,10 @@ using EFT.Trading;
 using EFT.UI;
 using EFT.UI.DragAndDrop;
 using HarmonyLib;
+using SPTushonka.Reflection.Patching;
 
 namespace Liquidwarp.Catalogue.Client;
 
-[HarmonyPatch(typeof(TraderDealScreen), nameof(TraderDealScreen.Show))]
 internal sealed class TraderPurchases
 {
     internal const string BlockedHint = "Already unlocked\nSpawn it from equipment or modding screens";
@@ -24,24 +25,32 @@ internal sealed class TraderPurchases
 
     private TraderPurchases(TraderDealScreen screen) => _screen = screen;
 
-    // Set the sale scope before EFT binds its first quote, including at Fence.
-    private static void Prefix(TraderDealScreen __instance)
+    private sealed class OpenTrader : ModulePatch
     {
-        _current?.Close();
-        if (!GearClient.OutOfRaid) return;
-        _current = new TraderPurchases(__instance);
-        __instance.UI.AddDisposable(destroy: _current.Close);
-    }
+        protected override MethodBase GetTargetMethod() =>
+            AccessTools.DeclaredMethod(typeof(TraderDealScreen), nameof(TraderDealScreen.Show));
 
-    private static void Postfix(InventoryController stashController)
-    {
-        var shop = _current;
-        if (shop == null || stashController == null) return;
-        GearClient.Enter(stashController);
-        GearClient.Updated += shop.Refresh;
-        shop._modeChanged = (System.Action<ETradeMode>)shop.ModeChanged;
-        shop._screen.add_OnTradingModeChanged(shop._modeChanged);
-        if (shop.Trader.Id != FenceId) shop.WatchRead(GearClient.CurrentRead);
+        // Set the sale scope before EFT binds its first quote, including at Fence.
+        [PatchPrefix]
+        private static void Prefix(TraderDealScreen __instance)
+        {
+            _current?.Close();
+            if (!GearClient.OutOfRaid) return;
+            _current = new TraderPurchases(__instance);
+            __instance.UI.AddDisposable(destroy: _current.Close);
+        }
+
+        [PatchPostfix]
+        private static void Postfix(InventoryController stashController)
+        {
+            var shop = _current;
+            if (shop == null || stashController == null) return;
+            GearClient.Enter(stashController);
+            GearClient.Updated += shop.Refresh;
+            shop._modeChanged = (System.Action<ETradeMode>)shop.ModeChanged;
+            shop._screen.add_OnTradingModeChanged(shop._modeChanged);
+            if (shop.Trader.Id != FenceId) shop.WatchRead(GearClient.CurrentRead);
+        }
     }
 
     private static TraderPurchases BuyTab =>
@@ -69,9 +78,12 @@ internal sealed class TraderPurchases
             _screen.UpdateDealButton();
     }
 
-    [HarmonyPatch(typeof(Assortment), nameof(Assortment.Purchase))]
-    private static class Purchase
+    private sealed class Purchase : ModulePatch
     {
+        protected override MethodBase GetTargetMethod() =>
+            AccessTools.DeclaredMethod(typeof(Assortment), nameof(Assortment.Purchase));
+
+        [PatchPrefix]
         private static bool Prefix(Assortment __instance, ref Il2CppSystem.Threading.Tasks.Task<IResult> __result)
         {
             if (BuyTab is not { } shop || !NativeIdentity.Same(__instance, shop.Trader.CurrentAssortment) ||
@@ -119,9 +131,12 @@ internal sealed class TraderPurchases
         BuyTab is { } shop && NativeIdentity.Same(view.Container, shop._screen._traderGridView) &&
         NativeIdentity.Same(assortment, shop.Trader.CurrentAssortment) && GearClient.IsOfferUnlocked(view.Item);
 
-    [HarmonyPatch(typeof(TradingItemView), nameof(TradingItemView.SetPrice))]
-    private static class Price
+    private sealed class Price : ModulePatch
     {
+        protected override MethodBase GetTargetMethod() =>
+            AccessTools.DeclaredMethod(typeof(TradingItemView), nameof(TradingItemView.SetPrice));
+
+        [PatchPostfix]
         private static void Postfix(TradingItemView __instance)
         {
             if (!Marked(__instance, __instance._traderAssortment)) return;
@@ -132,9 +147,12 @@ internal sealed class TraderPurchases
         }
     }
 
-    [HarmonyPatch(typeof(TradingItemView), nameof(TradingItemView.ShowTooltip))]
-    private static class OfferTooltip
+    private sealed class OfferTooltip : ModulePatch
     {
+        protected override MethodBase GetTargetMethod() =>
+            AccessTools.DeclaredMethod(typeof(TradingItemView), nameof(TradingItemView.ShowTooltip));
+
+        [PatchPostfix]
         private static void Postfix(TradingItemView __instance, bool __runOriginal)
         {
             if (!__runOriginal || !Marked(__instance, __instance._traderAssortment)) return;
@@ -159,9 +177,12 @@ internal sealed class TraderPurchases
         area.enabled = true;
     }
 
-    [HarmonyPatch(typeof(TraderDealScreen), nameof(TraderDealScreen.UpdateDealButton))]
-    private static class DealTooltip
+    private sealed class DealTooltip : ModulePatch
     {
+        protected override MethodBase GetTargetMethod() =>
+            AccessTools.DeclaredMethod(typeof(TraderDealScreen), nameof(TraderDealScreen.UpdateDealButton));
+
+        [PatchPostfix]
         private static void Postfix(TraderDealScreen __instance)
         {
             if (BuyTab is not { } shop || !NativeIdentity.Same(__instance, shop._screen)) return;
@@ -172,9 +193,12 @@ internal sealed class TraderPurchases
         }
     }
 
-    [HarmonyPatch(typeof(TraderDealScreen), nameof(TraderDealScreen.IsValidDeal))]
-    private static class Validate
+    private sealed class Validate : ModulePatch
     {
+        protected override MethodBase GetTargetMethod() =>
+            AccessTools.DeclaredMethod(typeof(TraderDealScreen), nameof(TraderDealScreen.IsValidDeal));
+
+        [PatchPrefix]
         private static bool Prefix(TraderDealScreen __instance, ref bool withAutoExchange,
             ref AutoExchange.AutoExchangeData exchangeData, ref bool __result)
         {
@@ -187,9 +211,12 @@ internal sealed class TraderPurchases
         }
     }
 
-    [HarmonyPatch(typeof(AutoExchange), nameof(AutoExchange.ExchangeCurrency))]
-    private static class Exchange
+    private sealed class Exchange : ModulePatch
     {
+        protected override MethodBase GetTargetMethod() =>
+            AccessTools.DeclaredMethod(typeof(AutoExchange), nameof(AutoExchange.ExchangeCurrency));
+
+        [PatchPrefix]
         private static bool Prefix(AutoExchange __instance, ref Il2CppSystem.Threading.Tasks.Task<bool> __result)
         {
             if (BuyTab is not { } shop || !NativeIdentity.Same(__instance, shop._screen._autoExchange) ||

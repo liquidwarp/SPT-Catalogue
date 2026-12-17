@@ -53,7 +53,7 @@ public static class SptTestConsole {
 
 function Get-LogFiles {
     Get-Item -LiteralPath $unityLog -ErrorAction SilentlyContinue
-    foreach ($path in 'BepInEx\LogOutput.log','SPT_Runtime\user\logs\Launcher.log') {
+    foreach ($path in 'tushonka.log','BepInEx\LogOutput.log','SPT_Runtime\user\logs\Launcher.log') {
         Get-Item -LiteralPath (Join-Path $root $path) -ErrorAction SilentlyContinue
     }
     foreach ($path in 'Logs','SPT_Runtime\user\logs\spt') {

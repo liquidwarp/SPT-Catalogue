@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 using NUnit.Framework;
 
@@ -25,37 +26,44 @@ public sealed class ClientPatchTests
         };
         try
         {
-            var harmony = context.LoadFromAssemblyPath(Path.Combine(bep, "core", "0Harmony.dll"));
+            context.LoadFromAssemblyPath(Path.Combine(bep, "core", "0Harmony.dll"));
             var plugin = context.LoadFromAssemblyPath(Path.Combine(AppContext.BaseDirectory, "Liquidwarp-Catalogue.Client.dll"));
-            var merged = harmony.GetType("HarmonyLib.HarmonyMethodExtensions")!.GetMethod("GetMergedFromType", Methods)!;
-            var lookup = harmony.GetType("HarmonyLib.PatchTools")!.GetMethod("GetOriginalMethod", Methods)!;
+            var dependencies = plugin.GetType("Liquidwarp.Catalogue.Client.Plugin", true)!.CustomAttributes
+                .Where(a => a.AttributeType.FullName == "BepInEx.BepInDependency" &&
+                            a.ConstructorArguments[1].ArgumentType == typeof(string))
+                .Select(a => (string)a.ConstructorArguments[0].Value!);
+            Assert.That(dependencies, Does.Contain("com.sptushonka.core"),
+                "SPT Core must install the Unity synchronization context before Catalogue loads.");
             var interop = context.LoadFromAssemblyPath(Path.Combine(bep, "core", "Il2CppInterop.Common.dll"));
             var nativeField = interop.GetType("Il2CppInterop.Common.Il2CppInteropUtils")!
                 .GetMethod("GetIl2CppMethodInfoPointerFieldForGeneratedMethod", Methods)!;
             var targets = new HashSet<MethodBase>();
             var errors = new List<string>();
-            foreach (var patch in plugin.GetTypes().Where(t => t.CustomAttributes.Any(a => a.AttributeType.FullName == "HarmonyLib.HarmonyPatch")))
+            var patches = plugin.GetTypes().Where(t => t.BaseType?.FullName == "SPTushonka.Reflection.Patching.ModulePatch").ToArray();
+            Assert.That(patches, Has.Length.EqualTo(48), "Some methods have separate patches for different features.");
+            foreach (var patch in patches)
             {
                 try
                 {
-                    var originals = patch.GetMethod("TargetMethods", Methods)?.Invoke(null, null) as IEnumerable<MethodBase>;
-                    if (originals == null)
+                    if (patch.GetConstructor(Type.EmptyTypes) == null)
+                        errors.Add($"{patch.FullName} needs a parameterless constructor for PatchManager.");
+                    // Resolve the target without initializing Harmony or creating a live plugin.
+                    var instance = RuntimeHelpers.GetUninitializedObject(patch);
+                    var lookup = patch.GetMethod("GetTargetMethod", BindingFlags.Instance | BindingFlags.NonPublic)!;
+                    var target = (MethodBase?)lookup.Invoke(instance, null) ?? throw new MissingMethodException("Target lookup returned null");
+                    targets.Add(target);
+                    if (nativeField.Invoke(null, [target]) == null)
+                        errors.Add($"{target.DeclaringType}.{target.Name} has no native method pointer field.");
+                    var hooks = patch.GetMethods(Methods | BindingFlags.DeclaredOnly)
+                        .Where(m => m.Name is "Prefix" or "Postfix" or "Finalizer").ToArray();
+                    if (hooks.Length == 0)
+                        errors.Add($"{patch.FullName} has no hooks.");
+                    foreach (var hook in hooks)
                     {
-                        var annotation = merged.Invoke(null, [patch])!;
-                        var methodType = annotation.GetType().GetField("methodType")!;
-                        if (methodType.GetValue(annotation) == null)
-                            methodType.SetValue(annotation, Enum.Parse(Nullable.GetUnderlyingType(methodType.FieldType)!, "Normal"));
-                        var target = patch.GetMethod("TargetMethod", Methods)?.Invoke(null, null) ?? lookup.Invoke(null, [annotation]);
-                        originals = [(MethodBase?)target ?? throw new MissingMethodException("Target lookup returned null")];
-                    }
-                    foreach (var target in originals)
-                    {
-                        targets.Add(target);
-                        if (nativeField.Invoke(null, [target]) == null)
-                            errors.Add($"{target.DeclaringType}.{target.Name} has no native method pointer field.");
-                        foreach (var hook in patch.GetMethods(Methods | BindingFlags.DeclaredOnly)
-                                     .Where(m => m.Name is "Prefix" or "Postfix" or "Finalizer"))
-                            CheckBindings(target, hook, errors);
+                        var attribute = $"SPTushonka.Reflection.Patching.Patch{hook.Name}Attribute";
+                        if (!hook.CustomAttributes.Any(a => a.AttributeType.FullName == attribute))
+                            errors.Add($"{patch.FullName}.{hook.Name} is missing [Patch{hook.Name}].");
+                        CheckBindings(target, hook, errors);
                     }
                 }
                 catch (Exception ex) { errors.Add($"{patch.FullName}: {ex.GetBaseException().Message}"); }

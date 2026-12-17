@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using Comfort.Common;
 using EFT.InventoryLogic;
@@ -5,6 +6,7 @@ using EFT.Trading;
 using EFT.UI;
 using EFT.UI.Ragfair;
 using HarmonyLib;
+using SPTushonka.Reflection.Patching;
 
 namespace Liquidwarp.Catalogue.Client;
 
@@ -54,15 +56,21 @@ internal static class GearSales
         return null;
     }
 
-    [HarmonyPatch(typeof(AddOfferWindow), nameof(AddOfferWindow.Show))]
-    private static class OpenOffer
+    private sealed class OpenOffer : ModulePatch
     {
+        protected override MethodBase GetTargetMethod() =>
+            AccessTools.DeclaredMethod(typeof(AddOfferWindow), nameof(AddOfferWindow.Show));
+
+        [PatchPrefix]
         private static void Prefix(InventoryController inventoryController) => GearClient.Enter(inventoryController);
     }
 
-    [HarmonyPatch(typeof(Trader), nameof(Trader.GetUserItemPrice))]
-    private static class SellQuote
+    private sealed class SellQuote : ModulePatch
     {
+        protected override MethodBase GetTargetMethod() =>
+            AccessTools.DeclaredMethod(typeof(Trader), nameof(Trader.GetUserItemPrice));
+
+        [PatchPrefix]
         private static bool Prefix(Trader __instance, Item item, ref Il2CppSystem.Nullable<Trader.ItemPrice> __result)
         {
             if (!Settings.PreventTraderSelling.Value || !NativeIdentity.Same(__instance, TraderPurchases.CurrentTrader) ||
@@ -72,9 +80,12 @@ internal static class GearSales
         }
     }
 
-    [HarmonyPatch(typeof(Assortment), nameof(Assortment.Sell))]
-    private static class Sell
+    private sealed class Sell : ModulePatch
     {
+        protected override MethodBase GetTargetMethod() =>
+            AccessTools.DeclaredMethod(typeof(Assortment), nameof(Assortment.Sell));
+
+        [PatchPrefix]
         private static bool Prefix(Assortment __instance)
         {
             if (!Settings.PreventTraderSelling.Value || !NativeIdentity.Same(TraderPurchases.CurrentTrader?.CurrentAssortment, __instance)) return true;
@@ -89,9 +100,12 @@ internal static class GearSales
         }
     }
 
-    [HarmonyPatch(typeof(RagFair), nameof(RagFair.CanBeSelectedAtRagfair))]
-    private static class SelectOffer
+    private sealed class SelectOffer : ModulePatch
     {
+        protected override MethodBase GetTargetMethod() =>
+            AccessTools.DeclaredMethod(typeof(RagFair), nameof(RagFair.CanBeSelectedAtRagfair));
+
+        [PatchPrefix]
         private static bool Prefix(Item item, ref string error, ref bool __result)
         {
             if (!Settings.PreventFleaListing.Value || !ContainsGear(item, unlockedOnly: true)) return true;
@@ -101,9 +115,12 @@ internal static class GearSales
         }
     }
 
-    [HarmonyPatch(typeof(AddOfferWindow), nameof(AddOfferWindow.CheckRestrictions))]
-    private static class ConfirmOffer
+    private sealed class ConfirmOffer : ModulePatch
     {
+        protected override MethodBase GetTargetMethod() =>
+            AccessTools.DeclaredMethod(typeof(AddOfferWindow), nameof(AddOfferWindow.CheckRestrictions));
+
+        [PatchPrefix]
         private static bool Prefix(AddOfferWindow __instance, ref IResult __result)
         {
             if (!Settings.PreventFleaListing.Value) return true;

@@ -1,6 +1,7 @@
 using SPTushonka.Reflection.Il2Cpp;
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using CancellationToken = Il2CppSystem.Threading.CancellationToken;
 using System.Threading.Tasks;
 using EFT;
@@ -9,17 +10,22 @@ using EFT.InventoryLogic;
 using EFT.UI;
 using EFT.UI.Builds;
 using HarmonyLib;
+using SPTushonka.Reflection.Patching;
 
 namespace Liquidwarp.Catalogue.Client;
 
-[HarmonyPatch(typeof(EquipmentBuildsScreen), nameof(EquipmentBuildsScreen.EquipBuild))]
-internal static class EquipmentPresets
+internal sealed class EquipmentPresets : ModulePatch
 {
+    protected override MethodBase GetTargetMethod() =>
+        AccessTools.DeclaredMethod(typeof(EquipmentBuildsScreen), nameof(EquipmentBuildsScreen.EquipBuild));
+
     private static bool _equipping;
 
-    [HarmonyPatch(typeof(EquipmentBuildsScreen), nameof(EquipmentBuildsScreen.UpdatePreview))]
-    private static class Preview
+    private sealed class Preview : ModulePatch
     {
+        protected override MethodBase GetTargetMethod() =>
+            AccessTools.DeclaredMethod(typeof(EquipmentBuildsScreen), nameof(EquipmentBuildsScreen.UpdatePreview));
+
         private static readonly HashSet<UIParent> Bound = new();
 
         private static void Bind(EquipmentBuildsScreen screen, BackEndInventoryController inventory, TabGroup tabs, UIParent lifetime)
@@ -46,6 +52,7 @@ internal static class EquipmentPresets
             });
         }
 
+        [PatchPrefix]
         private static void Prefix(EquipmentBuildsScreen __instance, ref Il2CppSystem.Collections.Generic.IEnumerable<Item> notFoundItems)
         {
             if (__instance._currentBuild.BuildType == EEquipmentBuildType.Storage || !GearClient.OutOfRaid) return;
@@ -62,6 +69,7 @@ internal static class EquipmentPresets
         }
     }
 
+    [PatchPrefix]
     private static bool Prefix(EquipmentBuildsScreen __instance)
     {
         // The mannequin's storage action transfers from its own equipment, not the stash.

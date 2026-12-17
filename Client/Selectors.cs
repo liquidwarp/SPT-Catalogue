@@ -1,6 +1,7 @@
 using SPTushonka.Reflection.Il2Cpp;
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Threading.Tasks;
 using Comfort.Common;
 using Diz.LanguageExtensions;
@@ -12,13 +13,18 @@ using EFT.UI.Screens;
 using EFT.UI.WeaponModding;
 using HarmonyLib;
 using Il2CppInterop.Runtime.InteropTypes;
+using SPTushonka.Reflection.Patching;
 using UnityEngine;
 
 namespace Liquidwarp.Catalogue.Client;
 
-[HarmonyPatch(typeof(InventoryScreen), nameof(InventoryScreen.Show), typeof(InventoryScreen.InventoryScreenController))]
-internal static class StashPatch
+internal sealed class StashPatch : ModulePatch
 {
+    protected override MethodBase GetTargetMethod() =>
+        AccessTools.DeclaredMethod(typeof(InventoryScreen), nameof(InventoryScreen.Show),
+            [typeof(InventoryScreen.InventoryScreenController)]);
+
+    [PatchPostfix]
     private static void Postfix(InventoryScreen __instance, InventoryScreen.InventoryScreenController controller)
     {
         var inventory = controller.InventoryController;
@@ -31,24 +37,31 @@ internal static class StashPatch
     }
 }
 
-[HarmonyPatch(typeof(ItemManipulator), nameof(ItemManipulator.GetItemsForAddress))]
-internal static class EquipRowsPatch
+internal sealed class EquipRowsPatch : ModulePatch
 {
+    protected override MethodBase GetTargetMethod() =>
+        AccessTools.DeclaredMethod(typeof(ItemManipulator), nameof(ItemManipulator.GetItemsForAddress));
+
     [ThreadStatic] private static EquipItemWindow _drawing;
     private static readonly HashSet<IntPtr> OpenWindows = new();
 
-    [HarmonyPatch(typeof(EquipItemWindow), nameof(EquipItemWindow.RefreshItemViews))]
-    private static class Draw
+    private sealed class DrawPicker : ModulePatch
     {
+        protected override MethodBase GetTargetMethod() =>
+            AccessTools.DeclaredMethod(typeof(EquipItemWindow), nameof(EquipItemWindow.RefreshItemViews));
+
+        [PatchPrefix]
         private static void Prefix(EquipItemWindow __instance, out EquipItemWindow __state)
         {
             __state = _drawing;
             _drawing = __instance;
         }
 
+        [PatchFinalizer]
         private static void Finalizer(EquipItemWindow __state) => _drawing = __state;
     }
 
+    [PatchPostfix]
     private static void Postfix(ItemAddress itemAddress, InventoryController inventoryController,
         ref Il2CppSystem.Collections.Generic.IEnumerable<Item> __result)
     {
@@ -77,9 +90,12 @@ internal static class EquipRowsPatch
     }
 }
 
-[HarmonyPatch(typeof(EquipItemWindow), nameof(EquipItemWindow.RefreshItemViews))]
-internal static class EquipPreviewTagPatch
+internal sealed class EquipPreviewTagPatch : ModulePatch
 {
+    protected override MethodBase GetTargetMethod() =>
+        AccessTools.DeclaredMethod(typeof(EquipItemWindow), nameof(EquipItemWindow.RefreshItemViews));
+
+    [PatchPostfix]
     private static void Postfix(EquipItemWindow __instance)
     {
         if (__instance._viewList == null) return;
@@ -132,9 +148,12 @@ internal static class EquipPreviewTagPatch
     }
 }
 
-[HarmonyPatch(typeof(EquipItemWindow), "EFT.InventoryLogic.SelectableItemContext.ISelectionContext.IsActive")]
-internal static class EquipAvailabilityPatch
+internal sealed class EquipAvailabilityPatch : ModulePatch
 {
+    protected override MethodBase GetTargetMethod() =>
+        AccessTools.DeclaredMethod(typeof(EquipItemWindow), "EFT.InventoryLogic.SelectableItemContext.ISelectionContext.IsActive");
+
+    [PatchPrefix]
     private static bool Prefix(EquipItemWindow __instance, ItemContext context, ref string tooltip, ref bool __result)
     {
         if (!PreviewRows.IsPreview(context.Item) || GearClient.ReadyFor(__instance._inventoryController)) return true;
@@ -144,9 +163,12 @@ internal static class EquipAvailabilityPatch
     }
 }
 
-[HarmonyPatch(typeof(EquipItemWindow), nameof(EquipItemWindow.ItemSelectedHandler))]
-internal static class EquipSelectionPatch
+internal sealed class EquipSelectionPatch : ModulePatch
 {
+    protected override MethodBase GetTargetMethod() =>
+        AccessTools.DeclaredMethod(typeof(EquipItemWindow), nameof(EquipItemWindow.ItemSelectedHandler));
+
+    [PatchPrefix]
     private static bool Prefix(EquipItemWindow __instance, Item item)
     {
         if (!PreviewRows.IsPreview(item)) return true;
@@ -171,9 +193,12 @@ internal static class EquipSelectionPatch
     }
 }
 
-[HarmonyPatch(typeof(ModdingScreenSlotView), nameof(ModdingScreenSlotView.Show))]
-internal static class EquippedModdingSlotPatch
+internal sealed class EquippedModdingSlotPatch : ModulePatch
 {
+    protected override MethodBase GetTargetMethod() =>
+        AccessTools.DeclaredMethod(typeof(ModdingScreenSlotView), nameof(ModdingScreenSlotView.Show));
+
+    [PatchPostfix]
     private static void Postfix(ModdingScreenSlotView __instance, IItemObserverScreen moddingScreen,
         CompoundItem item, Slot slot)
     {
@@ -185,13 +210,15 @@ internal static class EquippedModdingSlotPatch
     }
 }
 
-[HarmonyPatch(typeof(WeaponModdingManipulation), nameof(WeaponModdingManipulation.Select),
-    new[] { typeof(Item), typeof(Slot), typeof(bool), typeof(Error) },
-    new[] { ArgumentType.Normal, ArgumentType.Normal, ArgumentType.Normal, ArgumentType.Out })]
-internal static class ReplaceModdingPartPatch
+internal sealed class ReplaceModdingPartPatch : ModulePatch
 {
+    protected override MethodBase GetTargetMethod() =>
+        AccessTools.DeclaredMethod(typeof(WeaponModdingManipulation), nameof(WeaponModdingManipulation.Select),
+            [typeof(Item), typeof(Slot), typeof(bool), typeof(Error).MakeByRefType()]);
+
     // EFT inlines the dropdown helpers in both the hover and click handlers.
     [HarmonyPriority(Priority.First)]
+    [PatchPrefix]
     private static bool Prefix(WeaponModdingManipulation __instance, Item item, Slot slot, bool simulate,
         ref Error error, ref bool __result)
     {
@@ -324,10 +351,13 @@ internal static class ReplaceModdingPartPatch
     }
 }
 
-[HarmonyPatch(typeof(DropDownMenu), nameof(DropDownMenu.Show),
-    typeof(ModdingSelectableItemContext), typeof(ModdingScreenSlotView), typeof(ItemController))]
-internal static class ModdingDropdown
+internal sealed class ModdingDropdown : ModulePatch
 {
+    protected override MethodBase GetTargetMethod() =>
+        AccessTools.DeclaredMethod(typeof(DropDownMenu), nameof(DropDownMenu.Show),
+            [typeof(ModdingSelectableItemContext), typeof(ModdingScreenSlotView), typeof(ItemController)]);
+
+    [PatchPostfix]
     private static void Postfix(DropDownMenu __instance, ModdingSelectableItemContext itemContext, ModdingScreenSlotView slotView)
     {
         var inventory = slotView._inventoryController;

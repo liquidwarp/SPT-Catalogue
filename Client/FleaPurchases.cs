@@ -1,21 +1,26 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using Il2CppSystem.Threading.Tasks;
 using EFT;
 using EFT.InventoryLogic;
 using EFT.UI;
 using EFT.UI.Ragfair;
 using HarmonyLib;
+using SPTushonka.Reflection.Patching;
 
 namespace Liquidwarp.Catalogue.Client;
 
-[HarmonyPatch(typeof(RagfairScreen), nameof(RagfairScreen.Show))]
-internal static class FleaPurchases
+internal sealed class FleaPurchases : ModulePatch
 {
+    protected override MethodBase GetTargetMethod() =>
+        AccessTools.DeclaredMethod(typeof(RagfairScreen), nameof(RagfairScreen.Show));
+
     private static AutoExchange _exchange;
     private static HandoverRagfairMoneyWindow _moneyWindow;
 
+    [PatchPostfix]
     private static void Postfix(RagfairScreen __instance, InventoryController inventoryController)
     {
         GearClient.Enter(inventoryController);
@@ -42,9 +47,11 @@ internal static class FleaPurchases
     }
 
     // Only the purchase button belongs to this restriction. The row, price and inspect action stay usable.
-    [HarmonyPatch(typeof(OfferView), nameof(OfferView.AvailableOfferStatus))]
-    private static class Button
+    private sealed class Button : ModulePatch
     {
+        protected override MethodBase GetTargetMethod() =>
+            AccessTools.DeclaredMethod(typeof(OfferView), nameof(OfferView.AvailableOfferStatus));
+
         private sealed class Caption
         {
             internal readonly string Text;
@@ -68,6 +75,7 @@ internal static class FleaPurchases
             button.Interactable = true;
         }
 
+        [PatchPostfix]
         private static void Postfix(OfferView __instance)
         {
             if (_exchange == null) return;
@@ -112,15 +120,21 @@ internal static class FleaPurchases
         return true;
     }
 
-    [HarmonyPatch(typeof(RagfairScreen), nameof(RagfairScreen.OfferPurchaseHandler))]
-    private static class OpenPurchase
+    private sealed class OpenPurchase : ModulePatch
     {
+        protected override MethodBase GetTargetMethod() =>
+            AccessTools.DeclaredMethod(typeof(RagfairScreen), nameof(RagfairScreen.OfferPurchaseHandler));
+
+        [PatchPrefix]
         private static bool Prefix(Il2CppSystem.Collections.Generic.Dictionary<IExchangeable, int> offers) => CanPurchase(offers.Keys);
     }
 
-    [HarmonyPatch(typeof(AutoExchange), nameof(AutoExchange.ExchangeCurrency))]
-    private static class Exchange
+    private sealed class FleaExchange : ModulePatch
     {
+        protected override MethodBase GetTargetMethod() =>
+            AccessTools.DeclaredMethod(typeof(AutoExchange), nameof(AutoExchange.ExchangeCurrency));
+
+        [PatchPrefix]
         private static bool Prefix(AutoExchange __instance, ref Task<bool> __result)
         {
             if (!NativeIdentity.Same(__instance, _exchange) || CanPurchase(_moneyWindow.Goods.Keys)) return true;
@@ -129,9 +143,12 @@ internal static class FleaPurchases
         }
     }
 
-    [HarmonyPatch(typeof(RagfairScreen), nameof(RagfairScreen.PerformPurchase))]
-    private static class Purchase
+    private sealed class FleaPurchase : ModulePatch
     {
+        protected override MethodBase GetTargetMethod() =>
+            AccessTools.DeclaredMethod(typeof(RagfairScreen), nameof(RagfairScreen.PerformPurchase));
+
+        [PatchPrefix]
         private static bool Prefix(CommoditiesToPurchase newPurchases, ref Task __result)
         {
             if (CanPurchase(newPurchases.Select(line => line.Exchangeable))) return true;

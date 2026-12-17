@@ -1,6 +1,7 @@
 using SPTushonka.Reflection.Il2Cpp;
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using CancellationToken = Il2CppSystem.Threading.CancellationToken;
 using System.Threading.Tasks;
 using EFT;
@@ -8,12 +9,15 @@ using EFT.InventoryLogic;
 using EFT.UI;
 using EFT.UI.Screens;
 using HarmonyLib;
+using SPTushonka.Reflection.Patching;
 
 namespace Liquidwarp.Catalogue.Client;
 
-[HarmonyPatch(typeof(EditBuildScreen), nameof(EditBuildScreen.TryToAssembleBuild))]
-internal static class BuildAssembly
+internal sealed class BuildAssembly : ModulePatch
 {
+    protected override MethodBase GetTargetMethod() =>
+        AccessTools.DeclaredMethod(typeof(EditBuildScreen), nameof(EditBuildScreen.TryToAssembleBuild));
+
     private static bool _assembling;
     // EFT immediately asks for shortages again when the click continues into its native buy/assemble flow.
     private readonly record struct AssemblyClick(EditBuildScreen Screen, Weapon Body, Weapon Plan, List<SpawnLine> Missing);
@@ -22,9 +26,12 @@ internal static class BuildAssembly
     internal static bool CanSupplyBody(EditBuildScreen screen, Weapon plan) =>
         screen._itemBody == null && GearClient.ReadyFor(screen.InventoryController) && GearClient.IsUnlocked(plan);
 
-    [HarmonyPatch(typeof(EditBuildScreen), nameof(EditBuildScreen.CheckForVitalParts))]
-    private static class Availability
+    private sealed class Availability : ModulePatch
     {
+        protected override MethodBase GetTargetMethod() =>
+            AccessTools.DeclaredMethod(typeof(EditBuildScreen), nameof(EditBuildScreen.CheckForVitalParts));
+
+        [PatchPostfix]
         private static void Postfix(EditBuildScreen __instance)
         {
             if (!__instance.RefreshingWeapon && __instance.Item is Weapon plan && CanSupplyBody(__instance, plan))
@@ -32,9 +39,13 @@ internal static class BuildAssembly
         }
     }
 
-    [HarmonyPatch(typeof(EditBuildScreen), nameof(EditBuildScreen.OpenSelectBodyWindow), typeof(bool))]
-    private static class BodyPicker
+    private sealed class BodyPicker : ModulePatch
     {
+        protected override MethodBase GetTargetMethod() =>
+            AccessTools.DeclaredMethod(typeof(EditBuildScreen), nameof(EditBuildScreen.OpenSelectBodyWindow),
+                [typeof(bool)]);
+
+        [PatchPrefix]
         private static bool Prefix(EditBuildScreen __instance, bool force)
         {
             if (force || __instance._itemBody != null || __instance.Item is not Weapon plan ||
@@ -61,6 +72,7 @@ internal static class BuildAssembly
         return GearProtocol.Missing(required, Array.Empty<string>());
     }
 
+    [PatchPrefix]
     private static bool Prefix(EditBuildScreen __instance, out AssemblyClick __state)
     {
         __state = _nativeClick;
@@ -85,6 +97,7 @@ internal static class BuildAssembly
         return false;
     }
 
+    [PatchFinalizer]
     private static void Finalizer(AssemblyClick __state) => _nativeClick = __state;
 
     internal static List<SpawnLine> MissingForPreview(EditBuildScreen screen, Weapon target)
@@ -170,9 +183,12 @@ internal static class BuildAssembly
     }
 }
 
-[HarmonyPatch(typeof(WeaponAssembler), nameof(WeaponAssembler.Assemble))]
-internal static class DiscardUnfittedParts
+internal sealed class DiscardUnfittedParts : ModulePatch
 {
+    protected override MethodBase GetTargetMethod() =>
+        AccessTools.DeclaredMethod(typeof(WeaponAssembler), nameof(WeaponAssembler.Assemble));
+
+    [PatchPrefix]
     private static void Prefix(Weapon itemBody, InventoryController inventoryController, out List<Mod> __state)
     {
         __state = null;
@@ -185,6 +201,7 @@ internal static class DiscardUnfittedParts
         __state.RemoveAll(part => part is Magazine { Count: > 0 });
     }
 
+    [PatchPostfix]
     private static void Postfix(InventoryController inventoryController, List<Mod> __state, ref Il2CppSystem.Threading.Tasks.Task<bool> __result)
     {
         if (__state is { Count: > 0 })
@@ -221,9 +238,12 @@ internal static class DiscardUnfittedParts
     }
 }
 
-[HarmonyPatch(typeof(EditBuildScreen), nameof(EditBuildScreen.GetMissingBuildItems))]
-internal static class MissingBuildItemsPatch
+internal sealed class MissingBuildItemsPatch : ModulePatch
 {
+    protected override MethodBase GetTargetMethod() =>
+        AccessTools.DeclaredMethod(typeof(EditBuildScreen), nameof(EditBuildScreen.GetMissingBuildItems));
+
+    [PatchPostfix]
     private static void Postfix(EditBuildScreen __instance, ref Il2CppSystem.Collections.Generic.List<Item> __result)
     {
         if (!GearClient.Ready || __result == null || !(__instance._itemBody is Weapon target)) return;

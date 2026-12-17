@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Reflection;
 using CancellationToken = Il2CppSystem.Threading.CancellationToken;
 using EFT;
 using EFT.InventoryLogic;
@@ -6,6 +7,7 @@ using EFT.UI;
 using EFT.UI.DragAndDrop;
 using HarmonyLib;
 using Il2CppInterop.Runtime;
+using SPTushonka.Reflection.Patching;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -13,9 +15,12 @@ using UnityEngine.UI;
 
 namespace Liquidwarp.Catalogue.Client;
 
-[HarmonyPatch(typeof(MainMenuShowOperation), nameof(MainMenuShowOperation.ActivatePreparedProfile))]
-internal static class MenuCataloguePatch
+internal sealed class MenuCataloguePatch : ModulePatch
 {
+    protected override MethodBase GetTargetMethod() =>
+        AccessTools.DeclaredMethod(typeof(MainMenuShowOperation), nameof(MainMenuShowOperation.ActivatePreparedProfile));
+
+    [PatchPrefix]
     private static void Prefix(MainMenuShowOperation __instance)
     {
         var inventory = __instance.InventoryController;
@@ -25,9 +30,12 @@ internal static class MenuCataloguePatch
     }
 }
 
-[HarmonyPatch(typeof(GridItemView), nameof(GridItemView.UpdateInfo))]
-internal static class ItemUnlockTabPatch
+internal sealed class ItemUnlockTabPatch : ModulePatch
 {
+    protected override MethodBase GetTargetMethod() =>
+        AccessTools.DeclaredMethod(typeof(GridItemView), nameof(GridItemView.UpdateInfo));
+
+    [PatchPostfix]
     private static void Postfix(GridItemView __instance)
     {
         var panel = __instance._infoPanel;
@@ -42,9 +50,12 @@ internal static class ItemUnlockTabPatch
         tab.Bind(__instance, __instance.ItemUiContext);
     }
 
-    [HarmonyPatch(typeof(SlotItemView), nameof(SlotItemView.ValidateMastering))]
-    private static class Mastery
+    private sealed class Mastery : ModulePatch
     {
+        protected override MethodBase GetTargetMethod() =>
+            AccessTools.DeclaredMethod(typeof(SlotItemView), nameof(SlotItemView.ValidateMastering));
+
+        [PatchPostfix]
         private static void Postfix(SlotItemView __instance)
         {
             if (__instance._infoPanel != null && __instance._infoPanel.TryGetComponent(out ItemUnlockTab tab))

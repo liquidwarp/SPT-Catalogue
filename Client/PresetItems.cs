@@ -1,9 +1,11 @@
 using SPTushonka.Reflection.Il2Cpp;
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using Diz.LanguageExtensions;
 using EFT.InventoryLogic;
 using HarmonyLib;
+using SPTushonka.Reflection.Patching;
 
 namespace Liquidwarp.Catalogue.Client;
 
@@ -156,9 +158,12 @@ internal static class PresetItems
     }
 
     // Both preset preview and equip search through here. Mannequins pass InventoryEquipment as the source.
-    [HarmonyPatch(typeof(ItemManipulator), nameof(ItemManipulator.FindUserItems))]
-    private static class Find
+    private sealed class Find : ModulePatch
     {
+        protected override MethodBase GetTargetMethod() =>
+            AccessTools.DeclaredMethod(typeof(ItemManipulator), nameof(ItemManipulator.FindUserItems));
+
+        [PatchPostfix]
         private static void Postfix(Item presetItem, CompoundItem stashItem, SortingTable sortingTable, ref Il2CppSystem.Collections.Generic.IEnumerable<Item> __result)
         {
             if (stashItem is Stash && GearClient.OutOfRaid)
@@ -166,9 +171,12 @@ internal static class PresetItems
         }
     }
 
-    [HarmonyPatch(typeof(ItemManipulator), nameof(ItemManipulator.TransferItemsFromPreset))]
-    private static class Transfer
+    private sealed class Transfer : ModulePatch
     {
+        protected override MethodBase GetTargetMethod() =>
+            AccessTools.DeclaredMethod(typeof(ItemManipulator), nameof(ItemManipulator.TransferItemsFromPreset));
+
+        [PatchPrefix]
         private static bool Prefix(Item presetItem, Il2CppSystem.Collections.Generic.IEnumerable<Item> foundItems, ItemAddress toAddress,
             CompoundItem transferSource, InventoryController inventoryController, ref Option<Il2CppSystem.Collections.Generic.IEnumerable<IOperationResult>> __result)
         {

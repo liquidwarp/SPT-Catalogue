@@ -84,7 +84,7 @@ public sealed class TraderLoyaltyTests : ServerFixture
         var requiredXp = Globals.Configuration.Exp.Level.ExperienceTable.Take(ll2.MinLevel).Sum(row => row.Experience);
         Pmc.Info!.Experience = requiredXp;
         var info = Pmc.TradersInfo![id] = new() { SalesSum = 0, Standing = ll2.MinStanding, Unlocked = trader.UnlockedByDefault };
-        var helper = new TraderHelper(TestLog.For<TraderHelper>(), Globals, TradersDb, Profiles, null!, null!, null!, new(), null!, null!);
+        var helper = new TraderHelper(TestLog.For<TraderHelper>(), Globals, TradersDb, Profiles, ItemHelper, null!, null!, null!, new(), null!, null!);
         var offers = new AssortHelper(TestLog.For<AssortHelper>(), Localizer, null!, null!);
         helper.GetAllTraders(Session);
         var meetsStockTurnover = ll2.MinSalesSum == 0;

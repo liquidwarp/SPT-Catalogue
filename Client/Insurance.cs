@@ -1,16 +1,19 @@
-using System.Collections.Generic;
 using System.Reflection;
 using EFT;
 using EFT.InventoryLogic;
 using EFT.UI;
 using EFT.UI.Insurance;
 using HarmonyLib;
+using SPTushonka.Reflection.Patching;
 
 namespace Liquidwarp.Catalogue.Client;
 
-[HarmonyPatch(typeof(ItemContextInteractionsSwitcher), nameof(ItemContextInteractionsSwitcher.IsActive))]
-internal static class InsuranceMenuPatch
+internal sealed class InsuranceMenuPatch : ModulePatch
 {
+    protected override MethodBase GetTargetMethod() =>
+        AccessTools.DeclaredMethod(typeof(ItemContextInteractionsSwitcher), nameof(ItemContextInteractionsSwitcher.IsActive));
+
+    [PatchPostfix]
     private static void Postfix(EItemInfoButton button, ref bool __result)
     {
         if (button == EItemInfoButton.Insure && Settings.DisableInsurance.Value)
@@ -18,15 +21,12 @@ internal static class InsuranceMenuPatch
     }
 }
 
-[HarmonyPatch]
-internal static class InsuranceEligibilityPatch
+internal sealed class InsuranceEligibilityPatch : ModulePatch
 {
-    private static IEnumerable<MethodBase> TargetMethods()
-    {
-        yield return AccessTools.Method(typeof(InsuranceCompany), nameof(InsuranceCompany.ItemTypeAvailableForInsurance), [typeof(Item)]);
-        yield return AccessTools.Method(typeof(InsuranceCompany), nameof(InsuranceCompany.ItemTypeAvailableForInsurance), [typeof(InsuredItem)]);
-    }
+    protected override MethodBase GetTargetMethod() =>
+        AccessTools.DeclaredMethod(typeof(InsuranceCompany), nameof(InsuranceCompany.ItemTypeAvailableForInsurance), [typeof(Item)]);
 
+    [PatchPostfix]
     private static void Postfix(ref bool __result)
     {
         if (Settings.DisableInsurance.Value)
@@ -34,9 +34,25 @@ internal static class InsuranceEligibilityPatch
     }
 }
 
-[HarmonyPatch(typeof(MatchmakerOperation), nameof(MatchmakerOperation.CanShowInsuranceScreen))]
-internal static class SkipInsuranceScreenPatch
+internal sealed class InsuredItemEligibilityPatch : ModulePatch
 {
+    protected override MethodBase GetTargetMethod() =>
+        AccessTools.DeclaredMethod(typeof(InsuranceCompany), nameof(InsuranceCompany.ItemTypeAvailableForInsurance), [typeof(InsuredItem)]);
+
+    [PatchPostfix]
+    private static void Postfix(ref bool __result)
+    {
+        if (Settings.DisableInsurance.Value)
+            __result = false;
+    }
+}
+
+internal sealed class SkipInsuranceScreenPatch : ModulePatch
+{
+    protected override MethodBase GetTargetMethod() =>
+        AccessTools.DeclaredMethod(typeof(MatchmakerOperation), nameof(MatchmakerOperation.CanShowInsuranceScreen));
+
+    [PatchPostfix]
     private static void Postfix(ref bool __result)
     {
         if (Settings.DisableInsurance.Value)

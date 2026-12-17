@@ -1,12 +1,13 @@
 using BepInEx;
 using BepInEx.Unity.IL2CPP;
 using BepInEx.Logging;
-using HarmonyLib;
 using SPTushonka.Reflection.Il2Cpp;
+using SPTushonka.Reflection.Patching;
 
 namespace Liquidwarp.Catalogue.Client;
 
 [BepInPlugin(MyModInfo.MOD_GUID, MyModInfo.MOD_NAME, MyModInfo.MOD_VERSION)]
+[BepInDependency("com.sptushonka.core", MyModInfo.CLIENT_SPT_VERSION)]
 [BepInDependency("com.sptushonka.custom", MyModInfo.CLIENT_SPT_VERSION)]
 public sealed class Plugin : BasePlugin
 {
@@ -15,9 +16,7 @@ public sealed class Plugin : BasePlugin
     {
         Log = base.Log;
         Settings.Bind(Config);
-        var assembly = typeof(Plugin).Assembly;
-        Il2CppInjection.RegisterAll(assembly, Log);
-        var harmony = new Harmony(MyModInfo.MOD_GUID);
-        harmony.PatchAll(assembly);
+        Il2CppInjection.RegisterAll(typeof(Plugin).Assembly, Log);
+        new PatchManager(this, autoPatch: true).EnablePatches();
     }
 }

@@ -41,7 +41,7 @@ public sealed class SaleTests : ServerFixture
 
     private TradeItemEventRouter Trades(TradeHelper? trade = null, MailSendService? mail = null)
     {
-        var trader = new TraderHelper(TestLog.For<TraderHelper>(), Globals, TradersDb, Profiles, null!, Localizer, null!, new(), null!, null!);
+        var trader = new TraderHelper(TestLog.For<TraderHelper>(), Globals, TradersDb, Profiles, ItemHelper, null!, Localizer, null!, new(), null!, null!);
         var fence = new FenceService(TestLog.For<FenceService>(), Globals, TradersDb, new(), null!, null!, ItemHelper, null!, Localizer, null!, Cloner);
         var controller = new TradeController(TestLog.For<TradeController>(), TradersDb, Outputs, trade!, new(),
             new(TestLog.For<RandomUtil>(), Cloner), ItemHelper, null!, null!, null!, Http, Localizer, mail!, null!,
@@ -52,7 +52,7 @@ public sealed class SaleTests : ServerFixture
     private TradeHelper PaidTrades()
     {
         var handbook = new HandbookHelper(TestLog.For<HandbookHelper>(), Templates, null!, Cloner);
-        var trader = new TraderHelper(TestLog.For<TraderHelper>(), Globals, TradersDb, Profiles, handbook, null!, null!, new(), null!, null!);
+        var trader = new TraderHelper(TestLog.For<TraderHelper>(), Globals, TradersDb, Profiles, ItemHelper, handbook, null!, null!, new(), null!, null!);
         var quests = new SellToTraderQuestHelper(TestLog.For<SellToTraderQuestHelper>(), Templates, Localizer);
         var payments = new PaymentService(TestLog.For<PaymentService>(), TradersDb, Http, handbook, trader, ItemHelper, Placement,
             Localizer, new PaymentHelper(InventoryConfig), InventoryConfig);

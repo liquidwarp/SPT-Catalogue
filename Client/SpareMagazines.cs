@@ -1,4 +1,5 @@
 using System;
+using System.Reflection;
 using System.Threading.Tasks;
 using EFT;
 using EFT.Communications;
@@ -6,14 +7,19 @@ using EFT.InventoryLogic;
 using EFT.UI;
 using EFT.Utilities;
 using HarmonyLib;
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
+using SPTushonka.Reflection.Patching;
 using UnityEngine;
 
 namespace Liquidwarp.Catalogue.Client;
 
-[HarmonyPatch(typeof(BaseInventoryItemContextInteractions), MethodType.Constructor,
-    typeof(ItemContext), typeof(ItemUiContext), typeof(Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<CompoundItem>), typeof(Il2CppSystem.Action))]
-internal static class SpareMagazines
+internal sealed class SpareMagazines : ModulePatch
 {
+    protected override MethodBase GetTargetMethod() =>
+        AccessTools.Constructor(typeof(BaseInventoryItemContextInteractions),
+            [typeof(ItemContext), typeof(ItemUiContext), typeof(Il2CppReferenceArray<CompoundItem>), typeof(Il2CppSystem.Action)]);
+
+    [PatchPostfix]
     private static void Postfix(BaseInventoryItemContextInteractions __instance)
     {
         // EFT inlines the inventory menu's derived constructor. The matching menu also calls this base constructor.
