@@ -104,10 +104,13 @@ public sealed class GearService(ProfileHelper profiles, GearDefinitions gear, In
         return previous;
     }
 
-    public ValueTask<CatalogueResponse> Read(MongoId id, bool reconcile, CancellationToken ct) =>
-        Read(id, reconcile, null, ct);
+    public ValueTask<CatalogueResponse> ReadReceipts(MongoId id, CancellationToken ct) =>
+        Read(id, receiptsOnly: true, knownRevision: null, ct);
 
-    internal async ValueTask<CatalogueResponse> Read(MongoId id, bool reconcile, int? knownRevision, CancellationToken ct)
+    public ValueTask<CatalogueResponse> ReadCatalogue(MongoId id, int? knownRevision, CancellationToken ct) =>
+        Read(id, receiptsOnly: false, knownRevision, ct);
+
+    private async ValueTask<CatalogueResponse> Read(MongoId id, bool receiptsOnly, int? knownRevision, CancellationToken ct)
     {
         var gate = Gate(id);
         await gate.WaitAsync(ct);
@@ -116,7 +119,7 @@ public sealed class GearService(ProfileHelper profiles, GearDefinitions gear, In
             if (_pendingSaves.ContainsKey(id)) await SaveGrant(id);
             var profile = profiles.GetFullProfile(id);
             var state = ReadLedger(id, profile);
-            if (!reconcile)
+            if (receiptsOnly)
                 return new CatalogueResponse { Revision = state.Revision, Receipt = state.Receipt, Discard = state.Discard };
 
             // Catalogue reads also discover direct stash grants made outside the inventory queue.

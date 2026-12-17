@@ -59,32 +59,26 @@ public static class GearProtocol
         var lines = new SortedDictionary<string, SpawnLine>(StringComparer.Ordinal);
         foreach (var (id, quantity, weapon) in missing)
         {
-            if (!unlocked.Contains(id) || quantity <= 0) continue;
-            if (!lines.TryGetValue(id, out var line))
-                lines.Add(id, line = new SpawnLine { TemplateId = id, BareWeapon = weapon });
-            line.Quantity = checked(line.Quantity + quantity);
+            if (unlocked.Contains(id) && quantity > 0)
+                AddSupply(lines, id, quantity, weapon);
         }
         return new List<SpawnLine>(lines.Values);
     }
 
-    // Subtract physical instances one at a time. Build plans may use a template twice.
-    public static List<SpawnLine> Missing(IEnumerable<string> required, IEnumerable<string> owned)
+    // BuildSupplies has already matched fitted and loose copies against the plan.
+    public static List<SpawnLine> GroupMissingParts(IEnumerable<string> missing)
     {
-        var available = new Dictionary<string, int>();
-        foreach (var id in owned)
-            available[id] = available.TryGetValue(id, out var count) ? count + 1 : 1;
-        var missing = new SortedDictionary<string, int>(StringComparer.Ordinal);
-        foreach (var id in required)
-        {
-            if (available.TryGetValue(id, out var count) && count > 0)
-                available[id] = count - 1;
-            else
-                missing[id] = missing.TryGetValue(id, out count) ? count + 1 : 1;
-        }
-        var result = new List<SpawnLine>(missing.Count);
-        foreach (var pair in missing)
-            result.Add(new SpawnLine { TemplateId = pair.Key, Quantity = pair.Value });
-        return result;
+        var lines = new SortedDictionary<string, SpawnLine>(StringComparer.Ordinal);
+        foreach (var id in missing)
+            AddSupply(lines, id, 1, bareWeapon: false);
+        return new List<SpawnLine>(lines.Values);
+    }
+
+    private static void AddSupply(SortedDictionary<string, SpawnLine> lines, string id, int quantity, bool bareWeapon)
+    {
+        if (!lines.TryGetValue(id, out var line))
+            lines.Add(id, line = new SpawnLine { TemplateId = id, BareWeapon = bareWeapon });
+        line.Quantity = checked(line.Quantity + quantity);
     }
 }
 

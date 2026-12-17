@@ -267,7 +267,7 @@ public sealed class ProgressionTests : ServerFixture
             var scav = Profile.CharacterData!.ScavData = new() { Encyclopedia = [] };
             Items.Add(NewItem(Rifle, Inventory.Stash!.Value, "hideout"));
             Items.Add(NewItem(receiver, Inventory.Stash.Value, "hideout"));
-            var catalogue = await Service.Read(Session, true, default);
+            var catalogue = await Service.ReadCatalogue(Session, null, default);
             Assert.That(Pmc.Encyclopedia[factoryPart], Is.True);
             Assert.That(scav.Encyclopedia[factoryPart], Is.False);
             Assert.That(Pmc.Encyclopedia[receiver], Is.False);
@@ -373,13 +373,13 @@ public sealed class ProgressionTests : ServerFixture
         Profile.CharacterData!.ScavData = new() { Inventory = new() { Equipment = scavEquipment, Items = [optic] } };
         Items.Add(NewItem(Magazine, Inventory.Equipment!.Value, "TacticalVest"));
 
-        var first = await Service.Read(Session, true, default);
+        var first = await Service.ReadCatalogue(Session, null, default);
         Assert.That(first.Templates, Is.EquivalentTo(new[] { Magazine }));
 
         Profile.CharacterData.ScavData.Inventory.Items!.Remove(optic);
         optic.ParentId = Inventory.Stash!.Value;
         Items.Add(optic);
-        var second = await Service.Read(Session, true, default);
+        var second = await Service.ReadCatalogue(Session, null, default);
         Assert.That(second.Templates, Is.EquivalentTo(new[] { Magazine, Optic }));
     }
 
@@ -405,7 +405,7 @@ public sealed class ProgressionTests : ServerFixture
         Directory.CreateDirectory(filename);
         try { Assert.CatchAsync(async () => await Issue(1, (Magazine, 1))); }
         finally { Directory.Delete(filename); }
-        var recovered = await Service.Read(Session, false, default);
+        var recovered = await Service.ReadReceipts(Session, default);
         Assert.That(recovered.Receipt.RootIds, Has.Length.EqualTo(1));
         var saved = Json.DeserializeFromFile<SptProfile>(filename)!;
         Assert.That(UnlockLedger.Read(saved).Receipt.RootIds, Is.EqualTo(recovered.Receipt.RootIds));
@@ -433,13 +433,5 @@ public sealed class ProgressionTests : ServerFixture
             Assert.That(new GearDefinitions(Templates, Globals, TradersDb, ItemHelper).Eligible(tpl), Is.True);
         }
         finally { Templates.Items.Remove(tpl); }
-    }
-
-    [Test]
-    public void BuildPlannerCountsRepeatedPartsAndUsesOwnedItemsFirst()
-    {
-        var missing = GearProtocol.Missing([Optic, Magazine, Optic], [Optic, Magazine]);
-        Assert.That(missing.Select(l => (l.TemplateId, l.Quantity)), Is.EqualTo(new[] { (Optic, 1) }));
-        Assert.That(GearProtocol.Missing([Magazine], [Rifle, Magazine]), Is.Empty);
     }
 }

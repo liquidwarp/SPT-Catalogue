@@ -27,8 +27,8 @@ public class CatalogueRouter(JsonUtil json, HttpResponseUtil http, GearService g
 [
     // SPT supplies EmptyRequestData for a bodyless GET on this same route.
     new RouteAction(GearProtocol.Catalogue, async (_, request, id, _, ct) =>
-        http.GetBody(await gear.Read(id, true, (request as CatalogueRequest)?.KnownRevision, ct)), typeof(CatalogueRequest)),
-    new RouteAction<EmptyRequestData>(GearProtocol.Receipt, async (_, _, id, _, ct) => http.GetBody(await gear.Read(id, false, ct)))
+        http.GetBody(await gear.ReadCatalogue(id, (request as CatalogueRequest)?.KnownRevision, ct)), typeof(CatalogueRequest)),
+    new RouteAction<EmptyRequestData>(GearProtocol.Receipt, async (_, _, id, _, ct) => http.GetBody(await gear.ReadReceipts(id, ct)))
 ]);
 
 [Injectable(TypePriority = OnLoadOrder.Routers + 1)]

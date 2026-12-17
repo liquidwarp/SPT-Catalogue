@@ -91,7 +91,7 @@ public sealed class SaleTests : ServerFixture
         Assert.That((await Send(stock, buy)).Warnings, Is.Not.Empty);
         Assert.That(cash.Upd.StackObjectsCount, Is.EqualTo(1000));
         offer.Upd!.StackObjectsCount = 5;
-        Assert.That((await Service.Read(Session, true, default)).Templates, Is.Empty);
+        Assert.That((await Service.ReadCatalogue(Session, null, default)).Templates, Is.Empty);
 
         var result = await Send(stock, buy);
         Assert.That(result.Warnings, Is.Empty);
@@ -100,7 +100,7 @@ public sealed class SaleTests : ServerFixture
         Assert.That(delivered.Select(i => i.Template.ToString()), Is.EquivalentTo(new[] { rig, Magazine }));
         Assert.That(UnlockLedger.Read(Profile).Templates, Is.EquivalentTo(new[] { rig, Magazine }));
         Items.RemoveAll(i => i.Template == rig || i.Template == Magazine);
-        Assert.That((await Service.Read(Session, true, default)).Templates, Is.EquivalentTo(new[] { rig, Magazine }));
+        Assert.That((await Service.ReadCatalogue(Session, null, default)).Templates, Is.EquivalentTo(new[] { rig, Magazine }));
     }
 
     [Test]

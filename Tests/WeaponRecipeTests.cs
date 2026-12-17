@@ -60,11 +60,11 @@ public sealed class WeaponRecipeTests : ServerFixture
         Offer(Assort(Traders.FENCE), broken, 1, ("mod_scope", Optic));
         await LoadGear();
         // The player can buy this build, but its recipe only enters the catalogue after acquisition.
-        Assert.That((await Service.Read(Session, true, default)).WeaponBuilds, Is.Empty);
+        Assert.That((await Service.ReadCatalogue(Session, null, default)).WeaponBuilds, Is.Empty);
         new UnlockLedger { Templates = [receiver.ToString(), bare.ToString(), broken.ToString()] }.Write(Profile);
         vendor.Items.Clear(); // A restock before the player's first full read.
-        Assert.That((await Service.Read(Session, false, default)).WeaponBuilds, Is.Empty);
-        var catalogue = await Service.Read(Session, true, default);
+        Assert.That((await Service.ReadReceipts(Session, default)).WeaponBuilds, Is.Empty);
+        var catalogue = await Service.ReadCatalogue(Session, null, default);
         Assert.That(catalogue.Templates, Is.EquivalentTo(new[] { receiver.ToString(), bare.ToString(), Magazine }));
         Assert.That(catalogue.WeaponBuilds.Keys, Is.EquivalentTo(new[] { receiver.ToString(), bare.ToString() }));
         Assert.That(catalogue.WeaponBuilds[bare], Has.Length.EqualTo(1));
@@ -73,7 +73,7 @@ public sealed class WeaponRecipeTests : ServerFixture
         Assert.That(preview.Select(p => (p.TemplateId, p.ParentIndex, p.SlotId)),
             Is.EqualTo(new[] { (receiver.ToString(), -1, (string?)null), (Magazine, 0, "mod_magazine") }));
         Assert.That(UnlockLedger.Read(Profile).Templates, Does.Contain(broken.ToString()));
-        Assert.That((await Service.Read(Session, true, default)).Revision, Is.EqualTo(catalogue.Revision));
+        Assert.That((await Service.ReadCatalogue(Session, null, default)).Revision, Is.EqualTo(catalogue.Revision));
         Assert.That((await Issue(1, (receiver, 1), (broken, 1))).Warnings, Is.Not.Empty);
         Assert.That(Items, Has.Count.EqualTo(1));
 

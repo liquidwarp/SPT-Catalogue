@@ -5,6 +5,15 @@ namespace Liquidwarp.Catalogue.Tests;
 public sealed class ClientDecisionTests
 {
     [Test]
+    public void BuildShortagesCountRepeatedPartsInTemplateOrder()
+    {
+        var lines = GearProtocol.GroupMissingParts(["optic", "magazine", "optic"]);
+        Assert.That(lines.Select(line => (line.TemplateId, line.Quantity)),
+            Is.EqualTo(new[] { ("magazine", 1), ("optic", 2) }));
+        Assert.That(GearProtocol.GroupMissingParts([]), Is.Empty);
+    }
+
+    [Test]
     public void LoadoutRequestsBareWeaponsAndAllUnlockedShortagesInOneBatch()
     {
         HashSet<string> unlocked = ["weapon", "magazine", "forestock"];

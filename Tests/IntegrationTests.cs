@@ -67,7 +67,7 @@ public sealed class IntegrationTests : ServerFixture
         Assert.That(restored.Templates, Is.EqualTo(earned.Templates));
         Assert.That(restored.Revision, Is.EqualTo(earned.Revision));
         Assert.That(restored.Receipt.RootIds, Is.EqualTo(new[] { issuedId }));
-        var discard = (await Service.Read(Session, false, default)).Discard!;
+        var discard = (await Service.ReadReceipts(Session, default)).Discard!;
         Assert.That(discard.Sequence, Is.EqualTo(cleanupRequest.Sequence));
         Assert.That(discard.RequestId, Is.EqualTo(cleanupRequest.RequestId));
         Assert.That(discard.RootIds, Is.EquivalentTo(new[] { optic.Id.ToString(), issuedId }));
@@ -126,7 +126,7 @@ public sealed class IntegrationTests : ServerFixture
         var extensions = Profile.SptData!.GetExtensionData();
         Assert.That(extensions[MyModInfo.MOD_GUID], Is.TypeOf<JsonElement>());
 
-        if (receiptFirst) await Service.Read(Session, false, default);
+        if (receiptFirst) await Service.ReadReceipts(Session, default);
         var changed = await ReadCatalogue(saved.Revision);
         Assert.That(changed.Revision, Is.EqualTo(saved.Revision + 1));
         Assert.That(changed.WeaponBuilds[Rifle].Length, Is.GreaterThan(1));
@@ -246,6 +246,12 @@ public sealed class IntegrationTests : ServerFixture
             var refused = await Send(stock, new { Action = "DiscardFixture" },
                 new { Action = GearProtocol.Action, sequence = 1, lines = new[] { new { templateId = Rifle, quantity = 1 } } });
             Assert.That(refused.Warnings![0].Index, Is.EqualTo(1));
+
+            using var assemble = JsonDocument.Parse(GearProtocol.SpawnCommand(2,
+                [new() { TemplateId = Rifle, Quantity = 1, BuildParts = [new() { TemplateId = Rifle, ParentIndex = -1 }] }]));
+            var locked = await Send(stock, new { Action = "ClaimFixture" }, new { Action = "DiscardFixture" }, assemble.RootElement);
+            Assert.That(locked.Warnings!.Single().ErrorMessage, Is.EqualTo("This weapon build includes locked gear."));
+            Assert.That(locked.Warnings![0].Index, Is.EqualTo(2));
         }
         finally { new Harmony(MyModInfo.MOD_GUID).UnpatchSelf(); }
     }

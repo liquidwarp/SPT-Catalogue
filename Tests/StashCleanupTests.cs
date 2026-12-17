@@ -155,7 +155,7 @@ public sealed class StashCleanupTests : ServerFixture
     public async Task EmptyStashHasAConfirmedZeroResult()
     {
         Assert.That((await Send(Callbacks(new SpawnRouter(Service)), Request(1))).Warnings, Is.Empty);
-        var receipt = (await Service.Read(Session, false, default)).Discard!;
+        var receipt = (await Service.ReadReceipts(Session, default)).Discard!;
         Assert.That(receipt.Sequence, Is.EqualTo(1));
         Assert.That(receipt.Skipped, Is.Zero);
         Assert.That(receipt.RootIds, Is.Empty);
