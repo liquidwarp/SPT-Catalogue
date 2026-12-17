@@ -110,7 +110,7 @@ internal sealed class BuildAssembly : ModulePatch
         return missing;
     }
 
-    private static async Task Assemble(EditBuildScreen screen, Weapon target, Weapon plan, List<SpawnLine> missing,
+    private static async Task Assemble(EditBuildScreen screen, Weapon? target, Weapon plan, List<SpawnLine>? missing,
         CancellationToken lifetime, bool allowPartial = false)
     {
         _assembling = true;
@@ -127,7 +127,7 @@ internal sealed class BuildAssembly : ModulePatch
             var ready = await catalogue;
             if (!Current()) return;
             if (recheck && target != null) missing = Missing(screen, target);
-            if (!ready && (target == null || missing.Count > 0))
+            if (!ready && missing is not { Count: 0 })
             {
                 GearClient.Warn("Could not load unlocked gear. Try assembling the preset again.");
                 return;
@@ -143,7 +143,7 @@ internal sealed class BuildAssembly : ModulePatch
                         (Action<bool>)(_ => { if (Current()) StandaloneBuild.FindParts(screen, plan, locked); }));
                     return;
                 }
-                if (locked.Count > 0 && build.BuildParts.Length == 1)
+                if (locked.Count > 0 && build.BuildParts is { Length: 1 })
                 {
                     GearClient.Warn("Unlock the missing attachments before assembling this build.");
                     return;
@@ -153,6 +153,7 @@ internal sealed class BuildAssembly : ModulePatch
                     EFT.Communications.NotificationManager.DisplayMessageNotification("Weapon build added to your stash.");
                 return;
             }
+            missing ??= Missing(screen, target);
             missing.RemoveAll(line => !GearClient.Unlocked.Contains(line.TemplateId));
             if (missing.Count > 0)
             {
@@ -189,7 +190,7 @@ internal sealed class DiscardUnfittedParts : ModulePatch
         AccessTools.DeclaredMethod(typeof(WeaponAssembler), nameof(WeaponAssembler.Assemble));
 
     [PatchPrefix]
-    private static void Prefix(Weapon itemBody, InventoryController inventoryController, out List<Mod> __state)
+    private static void Prefix(Weapon itemBody, InventoryController inventoryController, out List<Mod>? __state)
     {
         __state = null;
         if (!Settings.DiscardParts.Value || !GearClient.OutOfRaid ||
@@ -202,7 +203,7 @@ internal sealed class DiscardUnfittedParts : ModulePatch
     }
 
     [PatchPostfix]
-    private static void Postfix(InventoryController inventoryController, List<Mod> __state, ref Il2CppSystem.Threading.Tasks.Task<bool> __result)
+    private static void Postfix(InventoryController inventoryController, List<Mod>? __state, ref Il2CppSystem.Threading.Tasks.Task<bool> __result)
     {
         if (__state is { Count: > 0 })
             __result = DiscardAfter(__result, inventoryController, __state).ToIl2Cpp();

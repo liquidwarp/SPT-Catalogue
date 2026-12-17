@@ -88,7 +88,7 @@ internal sealed class EquipmentPresets : ModulePatch
     }
 
     private static async Task Equip(EquipmentBuildsScreen screen, EquipmentBuild build, InventoryController inventory,
-        CancellationToken lifetime, List<Item> missing = null, bool allowPartial = false)
+        CancellationToken lifetime, List<Item>? missing = null, bool allowPartial = false)
     {
         _equipping = true;
         try
@@ -97,10 +97,10 @@ internal sealed class EquipmentPresets : ModulePatch
                 NativeIdentity.Same(build, screen._currentBuild) && GearClient.OutOfRaid;
 
             var catalogue = GearClient.EnsureCatalogue(inventory);
-            bool recheck = missing == null || !catalogue.IsCompleted;
+            bool recheck = !catalogue.IsCompleted;
             bool catalogueReady = await catalogue;
             if (!Current()) return;
-            if (recheck)
+            if (missing == null || recheck)
             {
                 if (!screen.TryApplyBuild(out var refreshed, out _)) return;
                 missing = new List<Item>(refreshed);

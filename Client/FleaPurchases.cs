@@ -17,8 +17,8 @@ internal sealed class FleaPurchases : ModulePatch
     protected override MethodBase GetTargetMethod() =>
         AccessTools.DeclaredMethod(typeof(RagfairScreen), nameof(RagfairScreen.Show));
 
-    private static AutoExchange _exchange;
-    private static HandoverRagfairMoneyWindow _moneyWindow;
+    private static AutoExchange? _exchange;
+    private static HandoverRagfairMoneyWindow? _moneyWindow;
 
     [PatchPostfix]
     private static void Postfix(RagfairScreen __instance, InventoryController inventoryController)
@@ -32,7 +32,7 @@ internal sealed class FleaPurchases : ModulePatch
             foreach (var row in __instance.GetComponentsInChildren<OfferView>())
                 if (row.Offer != null) row.AvailableOfferStatus();
         }
-        void SettingChanged(object sender, EventArgs args) => Refresh();
+        void SettingChanged(object? sender, EventArgs args) => Refresh();
         GearClient.Updated += Refresh;
         Settings.PreventFleaBuying.SettingChanged += SettingChanged;
         __instance.UI.AddDisposable(destroy: () =>
@@ -83,7 +83,7 @@ internal sealed class FleaPurchases : ModulePatch
             UpdateButton(button, button.gameObject.activeSelf ? __instance.Offer?.Item : null);
         }
 
-        private static void UpdateButton(DefaultUIButton button, Item availableItem)
+        private static void UpdateButton(DefaultUIButton button, Item? availableItem)
         {
             var blocked = Settings.PreventFleaBuying.Value && GearClient.IsOfferUnlocked(availableItem);
             if (Marked.TryGetValue(button, out var previous))
@@ -137,7 +137,7 @@ internal sealed class FleaPurchases : ModulePatch
         [PatchPrefix]
         private static bool Prefix(AutoExchange __instance, ref Task<bool> __result)
         {
-            if (!NativeIdentity.Same(__instance, _exchange) || CanPurchase(_moneyWindow.Goods.Keys)) return true;
+            if (!NativeIdentity.Same(__instance, _exchange) || _moneyWindow == null || CanPurchase(_moneyWindow.Goods.Keys)) return true;
             __result = Task.FromResult(false);
             return false;
         }

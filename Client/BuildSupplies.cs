@@ -9,15 +9,15 @@ internal sealed class BuildSupplies
 {
     private readonly EditBuildScreen _screen;
     private readonly List<Mod> _installed;
-    private Dictionary<string, List<Mod>> _loose;
+    private Dictionary<string, List<Mod>>? _loose;
 
-    internal BuildSupplies(EditBuildScreen screen, Weapon target)
+    internal BuildSupplies(EditBuildScreen screen, Weapon? target)
     {
         _screen = screen;
         _installed = target == null ? new List<Mod>() : Parts(target);
     }
 
-    internal List<Mod> Missing(Weapon plan, Slot changedSlot = null, Mod candidate = null)
+    internal List<Mod> Missing(Weapon plan, Slot? changedSlot = null, Mod? candidate = null)
     {
         var required = Parts(plan, changedSlot, candidate);
         foreach (var installed in _installed) TakeFirst(required, installed, 0);
@@ -53,7 +53,7 @@ internal sealed class BuildSupplies
         return required;
     }
 
-    internal static List<Mod> Parts(Weapon weapon, Slot changedSlot = null, Mod candidate = null)
+    internal static List<Mod> Parts(Weapon weapon, Slot? changedSlot = null, Mod? candidate = null)
     {
         var slots = new Stack<Slot>(weapon.Slots);
         foreach (var chamber in weapon.Chambers) slots.Push(chamber);

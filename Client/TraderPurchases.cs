@@ -15,13 +15,13 @@ internal sealed class TraderPurchases
 {
     internal const string BlockedHint = "Already unlocked\nSpawn it from equipment or modding screens";
     private const string FenceId = "579dc571d53a0658a154fbec";
-    private static TraderPurchases _current;
+    private static TraderPurchases? _current;
 
-    internal static Trader CurrentTrader => _current?.Trader;
+    internal static Trader? CurrentTrader => _current?.Trader;
     private readonly TraderDealScreen _screen;
     private Trader Trader => _screen._trader;
-    private Task _catalogueRead;
-    private Il2CppSystem.Action<ETradeMode> _modeChanged;
+    private Task? _catalogueRead;
+    private Il2CppSystem.Action<ETradeMode>? _modeChanged;
 
     private TraderPurchases(TraderDealScreen screen) => _screen = screen;
 
@@ -53,11 +53,11 @@ internal sealed class TraderPurchases
         }
     }
 
-    private static TraderPurchases BuyTab =>
+    private static TraderPurchases? BuyTab =>
         Settings.PreventBuying.Value && _current?._catalogueRead != null &&
         _current._screen.TradeMode == ETradeMode.Purchase ? _current : null;
 
-    private bool CanBuy(Item item) => item != null && _catalogueRead.IsCompleted && !GearClient.IsOfferUnlocked(item);
+    private bool CanBuy(Item? item) => item != null && _catalogueRead is { IsCompleted: true } && !GearClient.IsOfferUnlocked(item);
 
     internal static void WaitForAcquisition(Task read)
     {
@@ -200,7 +200,7 @@ internal sealed class TraderPurchases
 
         [PatchPrefix]
         private static bool Prefix(TraderDealScreen __instance, ref bool withAutoExchange,
-            ref AutoExchange.AutoExchangeData exchangeData, ref bool __result)
+            ref AutoExchange.AutoExchangeData? exchangeData, ref bool __result)
         {
             if (BuyTab is not { } shop || !NativeIdentity.Same(__instance, shop._screen)) return true;
             if (shop.CanBuy(shop.Trader.CurrentAssortment?.SelectedItem)) return true;

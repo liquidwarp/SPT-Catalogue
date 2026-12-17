@@ -35,13 +35,16 @@ public sealed class Mod(GearService service, ISptLogger<Mod> logger) : IOnLoad
 [HarmonyPatch(typeof(ProfileCallbacks), nameof(ProfileCallbacks.GetProfileData))]
 internal static class ProfilePatch
 {
-    private static void Prefix(MongoId sessionID)
+    private static void Prefix(MongoId sessionID, out SemaphoreSlim __state)
     {
         var gate = Mod.Gear.Gate(sessionID);
         gate.Wait();
-        try { Mod.Observe(sessionID); }
-        finally { gate.Release(); }
+        __state = gate;
+        Mod.Observe(sessionID);
     }
+
+    // GetProfileData clones the live profile synchronously before returning the streamed body.
+    private static void Finalizer(SemaphoreSlim? __state) => __state?.Release();
 }
 
 [HarmonyPatch(typeof(ItemEventCallbacks), nameof(ItemEventCallbacks.HandleEvents))]

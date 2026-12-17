@@ -42,7 +42,7 @@ internal sealed class EquipRowsPatch : ModulePatch
     protected override MethodBase GetTargetMethod() =>
         AccessTools.DeclaredMethod(typeof(ItemManipulator), nameof(ItemManipulator.GetItemsForAddress));
 
-    [ThreadStatic] private static EquipItemWindow _drawing;
+    [ThreadStatic] private static EquipItemWindow? _drawing;
     private static readonly HashSet<IntPtr> OpenWindows = new();
 
     private sealed class DrawPicker : ModulePatch
@@ -51,14 +51,14 @@ internal sealed class EquipRowsPatch : ModulePatch
             AccessTools.DeclaredMethod(typeof(EquipItemWindow), nameof(EquipItemWindow.RefreshItemViews));
 
         [PatchPrefix]
-        private static void Prefix(EquipItemWindow __instance, out EquipItemWindow __state)
+        private static void Prefix(EquipItemWindow __instance, out EquipItemWindow? __state)
         {
             __state = _drawing;
             _drawing = __instance;
         }
 
         [PatchFinalizer]
-        private static void Finalizer(EquipItemWindow __state) => _drawing = __state;
+        private static void Finalizer(EquipItemWindow? __state) => _drawing = __state;
     }
 
     [PatchPostfix]
@@ -154,7 +154,7 @@ internal sealed class EquipAvailabilityPatch : ModulePatch
         AccessTools.DeclaredMethod(typeof(EquipItemWindow), "EFT.InventoryLogic.SelectableItemContext.ISelectionContext.IsActive");
 
     [PatchPrefix]
-    private static bool Prefix(EquipItemWindow __instance, ItemContext context, ref string tooltip, ref bool __result)
+    private static bool Prefix(EquipItemWindow __instance, ItemContext context, ref string? tooltip, ref bool __result)
     {
         if (!PreviewRows.IsPreview(context.Item) || GearClient.ReadyFor(__instance._inventoryController)) return true;
         tooltip = null;
@@ -219,7 +219,7 @@ internal sealed class ReplaceModdingPartPatch : ModulePatch
     // EFT inlines the dropdown helpers in both the hover and click handlers.
     [HarmonyPriority(Priority.First)]
     [PatchPrefix]
-    private static bool Prefix(WeaponModdingManipulation __instance, Item item, Slot slot, bool simulate,
+    private static bool Prefix(WeaponModdingManipulation __instance, Item? item, Slot slot, bool simulate,
         ref Error error, ref bool __result)
     {
         if (PreviewRows.IsPreview(item))
@@ -240,7 +240,7 @@ internal sealed class ReplaceModdingPartPatch : ModulePatch
         return UseNativeSelection(__instance, item, slot, simulate, ref error, ref __result);
     }
 
-    private static bool UseNativeSelection(WeaponModdingManipulation live, Item item, Slot slot, bool simulate,
+    private static bool UseNativeSelection(WeaponModdingManipulation live, Item? item, Slot slot, bool simulate,
         ref Error error, ref bool result)
     {
         var previous = slot.ContainedItem;
@@ -283,7 +283,7 @@ internal sealed class ReplaceModdingPartPatch : ModulePatch
             : ItemManipulator.Swap(previous, destination, item, slot.CreateItemAddress(), controller, simulate: true);
         error = swap.Error;
         result = swap.Succeeded;
-        if (!simulate && result) GearClient.Run(ApplySwap(controller, swap, previous, destination, keep));
+        if (!simulate && result && destination != null) GearClient.Run(ApplySwap(controller, swap, previous, destination, keep));
         return false;
     }
 
@@ -346,7 +346,7 @@ internal sealed class ReplaceModdingPartPatch : ModulePatch
                 !selector.Select(item, slot, simulate: false, out _)) return false;
             screen.WeaponUpdate();
             return true;
-        });
+        }, discardParts: previous == null ? null : static () => Settings.DiscardParts.Value);
         if (outcome == StashUseResult.InStash) GearClient.Warn("The part could not be installed. It is in your stash.");
     }
 }

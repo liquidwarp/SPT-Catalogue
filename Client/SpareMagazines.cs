@@ -30,7 +30,7 @@ internal sealed class SpareMagazines : ModulePatch
             (Action)(() => GearClient.Run(SpawnCopies(weapon, template))), ResourcesCache.Pop<Sprite>("Characteristics/Icons/UnloadAmmo"));
     }
 
-    private static Magazine UnlockedMagazine(Weapon weapon)
+    private static Magazine? UnlockedMagazine(Weapon weapon)
     {
         if (!GearClient.Ready || GearClient.Inventory == null || !NativeIdentity.Same(weapon.Owner, GearClient.Inventory) ||
             weapon.GetMagazineSlot() is not { Locked: false } slot || slot.ContainedItem?.TryCast<Magazine>() is not { } magazine)
@@ -58,7 +58,7 @@ internal sealed class SpareMagazines : ModulePatch
         }
     }
 
-    private static SpawnLine RequestedCopies(Weapon weapon, string template)
+    private static SpawnLine? RequestedCopies(Weapon weapon, string template)
     {
         if (UnlockedMagazine(weapon) is not { } magazine || magazine.StringTemplateId != template) return null;
         var count = (magazine.Template.Width, magazine.Template.Height) switch

@@ -11,7 +11,7 @@ namespace Liquidwarp.Catalogue.Client;
 [BepInDependency("com.sptushonka.custom", MyModInfo.CLIENT_SPT_VERSION)]
 public sealed class Plugin : BasePlugin
 {
-    internal new static ManualLogSource Log;
+    internal new static ManualLogSource Log = null!; // Set in Load before registering any callbacks.
     public override void Load()
     {
         Log = base.Log;

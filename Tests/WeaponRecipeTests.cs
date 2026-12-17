@@ -91,8 +91,7 @@ public sealed class WeaponRecipeTests : ServerFixture
         }
     }
 
-    [Test]
-    public async Task StartupCachesIntegralInsertsOnFittedWeaponParts()
+    private (MongoId Receiver, MongoId Attachment, MongoId Insert) OfferArmoredWeapon()
     {
         var insert = Clone(Optic);
         Templates.Items[insert].Parent = BaseClasses.BUILT_IN_INSERTS;
@@ -101,6 +100,36 @@ public sealed class WeaponRecipeTests : ServerFixture
         var attachment = Clone(Optic, pocket);
         var receiver = Clone(Rifle, Mount("mod_mount", true, attachment));
         Offer(Assort(new MongoId()), receiver, 1, ("mod_mount", attachment));
+        return (receiver, attachment, insert);
+    }
+
+    [Test]
+    public async Task StandaloneBuildIncludesTheSameLockedInsertAsStandardIssue()
+    {
+        var (receiver, attachment, insert) = OfferArmoredWeapon();
+        await LoadGear();
+        Award(receiver.ToString());
+        var request = new SpawnRequest { Sequence = 1, Lines = [new()
+        {
+            TemplateId = receiver, Quantity = 1, BuildParts = [
+                new() { TemplateId = receiver, ParentIndex = -1 },
+                new() { TemplateId = attachment, ParentIndex = 0, SlotId = "mod_mount" }
+            ]
+        }] };
+        var result = await Issue(request);
+        Assert.That(result.Warnings, Is.Empty);
+        var items = result.ProfileChanges[Session].Items!.NewItems!;
+        Assert.That(items.Select(item => item.Template), Is.EqualTo(Gear.Recipe(receiver).Select(part => part.Template)));
+        Assert.That(items.Single(item => item.Template == insert).ParentId, Is.EqualTo(items[1].Id.ToString()));
+        Assert.That(items[2].SlotId, Is.EqualTo("soft_armor"));
+        Assert.That(UnlockLedger.Read(Profile).Templates, Does.Not.Contain(insert.ToString()));
+        Assert.That((await Issue(request)).ProfileChanges[Session].Items!.NewItems, Is.Empty);
+    }
+
+    [Test]
+    public async Task StartupCachesIntegralInsertsOnFittedWeaponParts()
+    {
+        var (receiver, attachment, insert) = OfferArmoredWeapon();
         var loaded = await LoadGear();
 
         // The first player lookup must already have the complete startup recipe.

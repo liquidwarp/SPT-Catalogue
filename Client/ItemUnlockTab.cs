@@ -72,12 +72,12 @@ public sealed class ItemUnlockTab(System.IntPtr pointer) : MonoBehaviour(pointer
     private static readonly Il2CppSystem.Nullable<Vector2> DefaultOffset = new();
     private static readonly Il2CppSystem.Nullable<float> DefaultMaxWidth = new();
     private static readonly HashSet<ItemUnlockTab> Visible = new();
-    private GridItemView _view;
-    private ItemUiContext _context;
-    private RectTransform _tab;
+    private GridItemView? _view;
+    private ItemUiContext? _context;
+    private RectTransform? _tab;
     private bool _placementPending;
-    private PointerEventData _hover;
-    private CancellationToken _tooltip;
+    private PointerEventData? _hover;
+    private CancellationToken? _tooltip;
     private (bool Unlocked, int Attachments) _shown;
 
     static ItemUnlockTab() => GearClient.Updated += RefreshVisible;
@@ -119,31 +119,31 @@ public sealed class ItemUnlockTab(System.IntPtr pointer) : MonoBehaviour(pointer
             }
             return;
         }
-        if (_tab == null) CreateTab();
+        if (_tab == null) _tab = CreateTab(_view);
         _tab.gameObject.SetActive(true);
         SchedulePlacement();
         if (_hover != null && _tooltip is { CanBeCanceled: true } && !_tooltip.IsCancellationRequested) ShowHint();
     }
 
-    private void CreateTab()
+    private RectTransform CreateTab(GridItemView view)
     {
         var box = new GameObject("Catalogue unlock badge", Il2CppType.Of<RectTransform>(),
             Il2CppType.Of<Image>(), Il2CppType.Of<HoverTrigger>());
         var image = box.GetComponent<Image>();
         image.color = new Color32(29, 24, 15, 230);
-        _tab = image.rectTransform;
-        _tab.SetParent(transform, false);
-        _tab.anchorMin = _tab.anchorMax = _tab.pivot = new Vector2(0, 0.5f);
-        _tab.sizeDelta = Size;
-        _tab.anchoredPosition = Vector2.right * Inset;
+        var tab = image.rectTransform;
+        tab.SetParent(transform, false);
+        tab.anchorMin = tab.anchorMax = tab.pivot = new Vector2(0, 0.5f);
+        tab.sizeDelta = Size;
+        tab.anchoredPosition = Vector2.right * Inset;
 
         var label = new GameObject("Label", Il2CppType.Of<RectTransform>(), Il2CppType.Of<TextMeshProUGUI>()).GetComponent<TextMeshProUGUI>();
         var rect = label.rectTransform;
-        rect.SetParent(_tab, false);
+        rect.SetParent(tab, false);
         rect.anchorMin = Vector2.zero;
         rect.anchorMax = Vector2.one;
         rect.offsetMin = rect.offsetMax = Vector2.zero;
-        label.font = _view.Caption.font;
+        label.font = view.Caption.font;
         label.fontSize = 10;
         label.color = new Color32(255, 210, 110, 255);
         label.alignment = TextAlignmentOptions.Center;
@@ -151,6 +151,7 @@ public sealed class ItemUnlockTab(System.IntPtr pointer) : MonoBehaviour(pointer
         label.raycastTarget = false;
         label.text = "+";
         box.GetComponent<HoverTrigger>().Init(Enter, Exit);
+        return tab;
     }
 
     private void OnRectTransformDimensionsChange() => SchedulePlacement();
@@ -166,8 +167,9 @@ public sealed class ItemUnlockTab(System.IntPtr pointer) : MonoBehaviour(pointer
     {
         Canvas.willRenderCanvases -= Place;
         _placementPending = false;
+        if (_tab == null || _view == null || _view is not SlotItemView slot) return;
         float x = Inset;
-        var slider = ((SlotItemView)_view)._masteringSlider;
+        var slider = slot._masteringSlider;
         if (slider != null && slider.gameObject.activeInHierarchy)
         {
             var bar = (RectTransform)slider.transform;
@@ -196,7 +198,7 @@ public sealed class ItemUnlockTab(System.IntPtr pointer) : MonoBehaviour(pointer
     private void ShowHint()
     {
         Canvas.willRenderCanvases -= ShowHint;
-        if (_hover == null || _hover.dragging || _context == null) return;
+        if (_hover == null || _hover.dragging || _context == null || _view == null) return;
         var item = _view.Item;
         var state = (GearClient.IsUnlocked(item), GearClient.LockedAttachments(item));
         if (_tooltip is { CanBeCanceled: true } && state == _shown) return;
@@ -217,7 +219,7 @@ public sealed class ItemUnlockTab(System.IntPtr pointer) : MonoBehaviour(pointer
     {
         EndHover();
         var target = pointer.pointerCurrentRaycast.gameObject;
-        if (!pointer.dragging && target != null && target.transform.IsChildOf(_view.transform))
+        if (!pointer.dragging && target != null && _view != null && target.transform.IsChildOf(_view.transform))
             _view.ShowTooltip();
     }
 

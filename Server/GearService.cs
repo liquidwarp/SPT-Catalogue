@@ -90,9 +90,18 @@ public sealed class GearService(ProfileHelper profiles, GearDefinitions gear, In
 
     private UnlockLedger DiscoverOwned(MongoId id, SptProfile profile, UnlockLedger previous)
     {
-        var updated = previous.Discover(Discovery.Owned(profile.CharacterData?.PmcData?.Inventory), gear);
-        StoreLedger(id, profile, previous, updated);
-        return updated;
+        var inventory = profile.CharacterData?.PmcData?.Inventory;
+        if (inventory?.Items == null) return previous;
+        // Direct grants can arrive between commands. Check every time, but build the parent
+        // index only when an eligible template could actually change the ledger.
+        foreach (var item in inventory.Items)
+        {
+            if (gear.EligibleTemplateId(item.Template) is not { } tpl || previous.Templates.Contains(tpl)) continue;
+            var updated = previous.Discover(Discovery.Owned(inventory), gear);
+            StoreLedger(id, profile, previous, updated);
+            return updated;
+        }
+        return previous;
     }
 
     public ValueTask<CatalogueResponse> Read(MongoId id, bool reconcile, CancellationToken ct) =>

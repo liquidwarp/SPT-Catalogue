@@ -320,6 +320,28 @@ public sealed class ProgressionTests : ServerFixture
     }
 
     [Test]
+    public void KnownInventorySkipsIndexAllocationAndChecksDirectGrantsOnEveryScan()
+    {
+        for (int i = 0; i < 300; i++) Items.Add(NewStashItem(Optic, i % 10, i / 10));
+        Service.Observe(Session);
+        var known = UnlockLedger.Read(Profile);
+        Assert.That(known.Templates, Is.EquivalentTo(new[] { Optic }));
+        Service.Observe(Session);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 100; i++) Service.Observe(Session);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        TestContext.Progress.WriteLine($"100 unchanged 300-item ownership scans allocated {allocated:N0} bytes.");
+        Assert.That(allocated, Is.LessThan(100 * 1024), "An unchanged scan should not allocate per inventory item.");
+        Assert.That(UnlockLedger.Read(Profile), Is.SameAs(known));
+
+        // A direct grant can replace an existing item without changing the size of the inventory.
+        const string otherOptic = "584924ec24597768f12ae244";
+        Items[^1] = NewStashItem(otherOptic, 9, 29);
+        Service.Observe(Session);
+        Assert.That(UnlockLedger.Read(Profile).Templates, Is.EquivalentTo(new[] { Optic, otherOptic }));
+    }
+
+    [Test]
     public void PendingMailPartialClaimsRacksAndDiscardingLastCopy()
     {
         var unclaimed = new MongoId();

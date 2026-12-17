@@ -2,7 +2,6 @@
     <PropertyGroup>
         <TargetFramework>net10.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
-        <Nullable>enable</Nullable>
         <IsTestProject>true</IsTestProject>
         <!-- The persistence test launches the test executable as a stock SPT save process. -->
         <GenerateProgramFile>false</GenerateProgramFile>

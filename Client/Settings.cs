@@ -7,16 +7,17 @@ namespace Liquidwarp.Catalogue.Client;
 
 internal static class Settings
 {
-    internal static ConfigEntry<bool> ShowStashDiscard;
-    internal static ConfigEntry<bool> DiscardParts;
-    internal static ConfigEntry<bool> PreventBuying;
-    internal static ConfigEntry<bool> PreventFleaBuying;
-    internal static ConfigEntry<bool> PreventTraderSelling;
-    internal static ConfigEntry<bool> PreventFleaListing;
-    internal static ConfigEntry<bool> EarlyWorkbench;
-    internal static ConfigEntry<bool> DisableInsurance;
-    private static ConfigEntryBase _confirm;
-    private static IEftSession _profileSession;
+    // Load binds all entries before patches can read them.
+    internal static ConfigEntry<bool> ShowStashDiscard = null!;
+    internal static ConfigEntry<bool> DiscardParts = null!;
+    internal static ConfigEntry<bool> PreventBuying = null!;
+    internal static ConfigEntry<bool> PreventFleaBuying = null!;
+    internal static ConfigEntry<bool> PreventTraderSelling = null!;
+    internal static ConfigEntry<bool> PreventFleaListing = null!;
+    internal static ConfigEntry<bool> EarlyWorkbench = null!;
+    internal static ConfigEntry<bool> DisableInsurance = null!;
+    private static ConfigEntryBase? _confirm;
+    private static IEftSession? _profileSession;
 
     internal static void Bind(ConfigFile config)
     {
@@ -88,7 +89,7 @@ internal static class Settings
     // Configuration Manager reads these fields by name from the entry's description tags.
     private sealed class ConfigurationManagerAttributes
     {
-        public Action<ConfigEntryBase> CustomDrawer;
+        public required Action<ConfigEntryBase> CustomDrawer;
         public bool? HideDefaultButton = true;
         public bool? HideSettingName = true;
     }

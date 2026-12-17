@@ -15,7 +15,7 @@ internal sealed class EditBuildCarts : ModulePatch
     protected override MethodBase GetTargetMethod() =>
         AccessTools.DeclaredMethod(typeof(ModdingSelectableItemView), nameof(ModdingSelectableItemView.NewModdingSelectableItemView));
 
-    [System.ThreadStatic] private static Batch _batch;
+    [System.ThreadStatic] private static Batch? _batch;
 
     // The stock list and the missing fitted occurrences are shared only while EFT is drawing these rows.
     private sealed class Draw : ModulePatch
@@ -24,7 +24,7 @@ internal sealed class EditBuildCarts : ModulePatch
             AccessTools.Method(typeof(EditBuildScreen), "CreateModSlotViews");
 
         [PatchPrefix]
-        internal static void Prefix(Il2CppObjectBase __instance, object __0, out Batch __state)
+        internal static void Prefix(Il2CppObjectBase __instance, object __0, out Batch? __state)
         {
             __state = _batch;
             // CreateModSlotViews can receive the shared ItemObserveScreen wrapper for either editor.
@@ -37,7 +37,7 @@ internal sealed class EditBuildCarts : ModulePatch
         }
 
         [PatchFinalizer]
-        private static void Finalizer(Batch __state) => _batch = __state;
+        private static void Finalizer(Batch? __state) => _batch = __state;
     }
 
     private sealed class DrawDropdown : ModulePatch
@@ -47,19 +47,19 @@ internal sealed class EditBuildCarts : ModulePatch
                 [typeof(ModdingSelectableItemContext), typeof(ModdingScreenSlotView), typeof(ItemController)]);
 
         [PatchPrefix]
-        private static void Prefix(Il2CppObjectBase __instance, object __0, out Batch __state) =>
+        private static void Prefix(Il2CppObjectBase __instance, object __0, out Batch? __state) =>
             Draw.Prefix(__instance, __0, out __state);
 
         [PatchFinalizer]
-        private static void Finalizer(Batch __state) => _batch = __state;
+        private static void Finalizer(Batch? __state) => _batch = __state;
     }
 
     internal sealed class Batch
     {
         internal readonly EditBuildScreen Screen;
         private readonly Weapon _plan;
-        private readonly BuildSupplies _supplies;
-        private List<Mod> _missing;
+        private readonly BuildSupplies? _supplies;
+        private List<Mod>? _missing;
 
         internal Batch(EditBuildScreen screen, Weapon plan)
         {

@@ -47,14 +47,12 @@ public sealed record UnlockLedger
         HashSet<string>? next = null;
         foreach (var tpl in candidates)
         {
-            // Eligibility is cached. Check it before formatting the template ID.
-            if (!definitions.Eligible(tpl)) continue;
-            var id = tpl.ToString();
+            if (definitions.EligibleTemplateId(tpl) is not { } id) continue;
             if ((next ?? Templates).Contains(id)) continue;
             next ??= new(Templates);
             next.Add(id);
             foreach (var part in definitions.Recipe(tpl))
-                if (definitions.Eligible(part.Template)) next.Add(part.Template.ToString());
+                if (definitions.EligibleTemplateId(part.Template) is { } partId) next.Add(partId);
         }
         return next == null ? this : WithTemplates(next);
     }

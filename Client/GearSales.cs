@@ -34,7 +34,7 @@ internal static class GearSales
         return new(included);
     }
 
-    internal static bool ContainsGear(Item item, bool unlockedOnly = false)
+    internal static bool ContainsGear(Item? item, bool unlockedOnly = false)
     {
         if (item == null) return false;
         bool Included(Item part) => unlockedOnly ? GearClient.IsUnlocked(part) : CoversTemplate(part.Template);
@@ -45,7 +45,7 @@ internal static class GearSales
         return false;
     }
 
-    private static string SaleError(Item item)
+    private static string? SaleError(Item item)
     {
         if (ContainsGear(item, unlockedOnly: true)) return SaleWarning;
         if ((!GearClient.Ready || !GearClient.CurrentRead.IsCompleted) && ContainsGear(item))

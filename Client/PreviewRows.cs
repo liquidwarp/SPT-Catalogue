@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using Comfort.Common;
 using EFT;
 using EFT.InventoryLogic;
@@ -8,12 +9,12 @@ namespace Liquidwarp.Catalogue.Client;
 
 internal static class PreviewRows
 {
-    private static readonly Dictionary<string, Item> ByTemplate = new Dictionary<string, Item>();
+    private static readonly Dictionary<string, Item?> ByTemplate = new();
     internal static void Reset() => ByTemplate.Clear();
-    internal static bool IsPreview(Item item) =>
+    internal static bool IsPreview([NotNullWhen(true)] Item? item) =>
         item != null && ByTemplate.TryGetValue(item.StringTemplateId, out var preview) && NativeIdentity.Same(item, preview);
 
-    private static Item Get(string id)
+    private static Item? Get(string id)
     {
         if (ByTemplate.TryGetValue(id, out var item)) return item;
         var factory = Singleton<ItemFactory>.Instance;
@@ -49,7 +50,7 @@ internal static class PreviewRows
             if (i == 0) continue;
             if (part.ParentIndex < 0 || part.ParentIndex >= i || !(items[part.ParentIndex] is CompoundItem parent))
                 throw new InvalidOperationException("Invalid standard weapon parent.");
-            Slot slot = null;
+            Slot? slot = null;
             foreach (var candidate in parent.Slots)
                 if (candidate.ID == part.SlotId) { slot = candidate; break; }
             if (slot == null || slot.ContainedItem != null || !slot.CanAccept(item))
@@ -86,7 +87,7 @@ internal static class PreviewRows
             MatchesPreview(Get(id), item, equipment: false)) shown.Add(id);
     }
 
-    private static bool MatchesPreview(Item preview, Item owned, bool equipment)
+    private static bool MatchesPreview(Item? preview, Item? owned, bool equipment)
     {
         if (!equipment && preview is ArmorPlate plate && owned is ArmorPlate other &&
             (plate.Repairable?.Durability != other.Repairable?.Durability ||
@@ -94,7 +95,7 @@ internal static class PreviewRows
         return PresetItems.SameBuild(preview, owned);
     }
 
-    private static IEnumerable<Item> Missing(Slot slot, HashSet<string> shown, bool equipment)
+    private static IEnumerable<Item> Missing(Slot slot, HashSet<string>? shown, bool equipment)
     {
         foreach (var id in CandidateTemplates(slot))
         {

@@ -21,35 +21,35 @@ internal static partial class GearClient
     private sealed class Envelope
     {
         [JsonPropertyName("err")] public int Error { get; set; }
-        [JsonPropertyName("errmsg")] public string Message { get; set; }
-        [JsonPropertyName("data")] public CatalogueResponse Data { get; set; }
+        [JsonPropertyName("errmsg")] public string? Message { get; set; }
+        [JsonPropertyName("data")] public CatalogueResponse? Data { get; set; }
     }
 
     internal const string UnlockedLabel = "NLCKD";
     internal static readonly HashSet<string> Unlocked = new HashSet<string>();
     internal static Dictionary<string, WeaponBuildPart[]> WeaponBuilds { get; private set; } = new();
-    internal static InventoryController Inventory { get; private set; }
-    internal static event Action Updated;
-    private static IEftSession _session;
-    private static InventoryController _menuInventory;
+    internal static InventoryController? Inventory { get; private set; }
+    internal static event Action? Updated;
+    private static IEftSession? _session;
+    private static InventoryController? _menuInventory;
     private static bool _readQueued;
     private static bool _flushMail;
-    private static Task _debugChange;
-    internal static IEftSession DebugSession =>
+    private static Task? _debugChange;
+    internal static IEftSession? DebugSession =>
         Ready && _session?.Profile != null && (_debugChange == null || _debugChange.IsCompleted) &&
         Singleton<ClientApplication<IEftSession>>.Instantiated &&
         NativeIdentity.Same(_session, Singleton<ClientApplication<IEftSession>>.Instance.GetClientBackEndSession()) ? _session : null;
     private static int _revision = -1;
-    private static SpawnSession _requests;
-    private static DiscardReceipt _pendingDiscard;
-    private static Task _loading;
+    private static SpawnSession? _requests;
+    private static DiscardReceipt? _pendingDiscard;
+    private static Task? _loading;
     internal static Task CurrentRead => _loading ?? Task.CompletedTask;
     internal static bool Ready => _revision >= 0 && OutOfRaid;
     internal static bool OutOfRaid => !(Singleton<AbstractGame>.Instantiated && Singleton<AbstractGame>.Instance.InRaid);
-    internal static bool ReadyFor(InventoryController inventory) => inventory != null && Ready && NativeIdentity.Same(Inventory, inventory);
-    internal static bool IsUnlocked(Item item) => item != null && Unlocked.Contains(item.StringTemplateId);
+    internal static bool ReadyFor(InventoryController? inventory) => inventory != null && Ready && NativeIdentity.Same(Inventory, inventory);
+    internal static bool IsUnlocked(Item? item) => item != null && Unlocked.Contains(item.StringTemplateId);
 
-    internal static void Enter(InventoryController inventory, bool bindMenuInventory = false)
+    internal static void Enter(InventoryController? inventory, bool bindMenuInventory = false)
     {
         if (!OutOfRaid || !Singleton<ClientApplication<IEftSession>>.Instantiated)
         {
@@ -84,7 +84,7 @@ internal static partial class GearClient
         if (NativeIdentity.Same(Inventory, inventory)) Inventory = null;
     }
 
-    private static void WatchMenuInventory(InventoryController inventory)
+    private static void WatchMenuInventory(InventoryController? inventory)
     {
         if (_menuInventory != null)
         {
@@ -144,6 +144,7 @@ internal static partial class GearClient
 
     private static void QueueRefresh(bool flushMail)
     {
+        if (_session == null) return;
         _flushMail |= flushMail;
         if (_readQueued) return;
         _readQueued = true;
@@ -184,7 +185,7 @@ internal static partial class GearClient
         }
     }
 
-    private static async Task ReadAfterPending(IEftSession session, InventoryController inventory, Task previous)
+    private static async Task ReadAfterPending(IEftSession session, InventoryController? inventory, Task previous)
     {
         await previous;
         // A mail add can join while the previous read is pending. Let its move reach EFT's queue before flushing.
@@ -204,7 +205,7 @@ internal static partial class GearClient
     }
 
     // A known revision omits the template lists. Receipts and quest progress are still current.
-    private static async Task RefreshAsync(IEftSession session, InventoryController mailInventory = null)
+    private static async Task RefreshAsync(IEftSession session, InventoryController? mailInventory = null)
     {
         try
         {
@@ -225,7 +226,7 @@ internal static partial class GearClient
     private static async Task ReadAndApply(IEftSession session)
     {
         var data = await Fetch(GearProtocol.Catalogue, _revision);
-        if (!NativeIdentity.Same(session, _session)) return;
+        if (!NativeIdentity.Same(session, _session) || _requests == null) return;
         _requests.Resume(data.Receipt.Sequence);
         if (_revision == data.Revision) return;
         var pmc = session.Profile;
@@ -273,16 +274,16 @@ internal static partial class GearClient
         }
     }
 
-    internal static async Task<List<Item>> Spawn(IReadOnlyList<SpawnLine> lines)
+    internal static async Task<List<Item>?> Spawn(IReadOnlyList<SpawnLine> lines)
     {
         var session = _session;
         var inventory = Inventory;
         bool Current() => NativeIdentity.Same(session, _session) && ReadyFor(inventory);
-        if (!Current()) return null;
+        if (session == null || inventory == null || !Current()) return null;
         try
         {
             await CurrentRead;
-            if (!Current()) return null;
+            if (!Current() || _requests == null) return null;
             async Task<string> Send(long sequence, IReadOnlyList<SpawnLine> request)
             {
                 // Receipt recovery can span a session change, raid start, or catalogue reset.
@@ -329,7 +330,7 @@ internal static partial class GearClient
         var receipt = await Read();
         if (!Current() || !screenCurrent()) return;
         var pending = _pendingDiscard;
-        string error = null;
+        string? error = null;
         if (pending == null)
         {
             pending = _pendingDiscard = new DiscardReceipt { Sequence = checked(receipt.Sequence + 1),
@@ -364,6 +365,6 @@ internal static partial class GearClient
         NotificationManager.DisplayMessageNotification($"Discarded {receipt.RootIds.Length} items, skipped {receipt.Skipped}");
     }
 
-    internal static Task<List<Item>> One(string template) =>
+    internal static Task<List<Item>?> One(string template) =>
         Spawn(new[] { new SpawnLine { TemplateId = template, Quantity = 1 } });
 }

@@ -2,6 +2,8 @@
 
 ## Build and offline tests
 
+[Directory.Build.props](../Directory.Build.props) enables nullable reference checks for the client, server, and tests. Shared sources inherit the same setting wherever they compile. Run `./build.ps1 -Test` to check all three projects. Keep the Unity `== null` checks for objects that can be destroyed while a managed wrapper still exists.
+
 Use the .NET 10 SDK and an SPT installation with generated wrappers in `BepInEx/interop`. The client references those wrappers and the installation’s BepInEx loader. The server references the assemblies under `SPT_Runtime`. [Client project](../Client/Catalogue.Client.csproj) · [Server references](../Server/ServerReferences.props)
 
 The client build restores `SPTushonka.Analyzers.IL2CPP` from the [SP-Tushonka feed configured in this repository](../nuget.config). Review `SPT` diagnostics in the build output and IDE alongside the patch binding tests. The analyzer runs at compile time and stays out of the mod package.
@@ -49,6 +51,8 @@ To check an unlocked holographic sight, use an MPX Gen 1 upper with an empty opt
 For a weapon in the main stash with three compatible mounts, fit an unlocked laser to the first mount and remove any loose spares. Open the second mount and verify the laser shows its usual name with no **Spawn** prefix. Select it, then select the same model on the third mount. Verify three distinct item IDs are fitted and the first laser retains its ID and mount. Repeat with the weapon equipped. With one matching loose spare available, select its ordinary row and verify its ID moves from the stash to the empty mount while the fitted lasers stay in place.
 
 Repeat the live Modding check by replacing a fitted handguard with a catalogue handguard. Close Modding, reload the profile and verify that both the sight and replacement handguard persist. The inventory queue should move or swap the issued stash IDs. A move from Catalogue’s synthetic `HideoutProduction` owner indicates a preview reached the queue.
+
+For a delayed replacement, fit a mount with an optic and request an unlocked replacement. Change **Automatically discard replaced parts** while the grant is pending. Test both directions. Each time, verify the original mount and optic remain fitted and the new mount stays in the stash. Repeat with an unchanged setting to check the usual swap.
 
 ## Automated UI smoke tests
 
@@ -117,7 +121,8 @@ The following checks run as part of the [offline test suite](#build-and-offline-
 | Feature | Offline verification |
 | --- | --- |
 | Purchases and sales | The contract script verifies EFT’s native validation, currency exchange and purchase call sites. Server tests use the stock battle-pass helper when resolving trader offers and check Fence’s payout for a Scav loadout. [Client contracts](../Tests/Test-Contracts.ps1) · [Sale tests](../Tests/SaleTests.cs) |
-| Stash and progression | NUnit exercises ownership, rollback, replay, examination and saving. The loyalty test uses the installed Prapor definition. A profile-list request waits for the inventory lock before returning the PMC. [Profile list](../Tests/ProfileLoadTests.cs) · [Progression](../Tests/ProgressionTests.cs) · [Cleanup](../Tests/StashCleanupTests.cs) · [Persistence](../Tests/IntegrationTests.cs) |
+| Stash and progression | NUnit exercises ownership, rollback, replay, examination and saving. The loyalty test uses the installed Prapor definition. The profile-list tests pause a clone during a concurrent inventory request, exercise the reverse order and check gate release after a clone failure. Progression tests measure allocations across 100 unchanged scans of 300 optics, then replace one optic to check direct grants. [Profile list](../Tests/ProfileLoadTests.cs) · [Progression](../Tests/ProgressionTests.cs) · [Cleanup](../Tests/StashCleanupTests.cs) · [Persistence](../Tests/IntegrationTests.cs) |
+| Replacements and inserts | The delayed grant test checks both directions of a discard setting change and the two unchanged cases. A modded attachment fixture compares standalone issuance with the standard recipe, including the locked insert and its parent. [Client decisions](../Tests/ClientDecisionTests.cs) · [Weapon recipes](../Tests/WeaponRecipeTests.cs) |
 | Presets and assembly | The contract script checks which methods the compiled preset hooks call. NUnit verifies batch supplies, weapon placement and receipt handling. Exercise preset matching and transfers in-game. [Client contracts](../Tests/Test-Contracts.ps1) · [Batch supplies](../Tests/ClientDecisionTests.cs) · [Placement](../Tests/ProgressionTests.cs) |
 
 ## Human raid checks

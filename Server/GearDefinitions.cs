@@ -19,7 +19,7 @@ public sealed class GearDefinitions(TemplateTable templates, GlobalTable globals
         return Task.CompletedTask;
     }
 
-    private readonly ConcurrentDictionary<MongoId, bool> _eligible = new();
+    private readonly ConcurrentDictionary<MongoId, string?> _eligible = new();
     private ConcurrentDictionary<MongoId, RecipePart[]> _recipes = new();
 
     // EFT slot filters can name a concrete template. SPT's base-class cache contains its parents.
@@ -29,8 +29,10 @@ public sealed class GearDefinitions(TemplateTable templates, GlobalTable globals
     internal bool MatchesFilter(MongoId tpl, MongoId filter) =>
         templates.Items.ContainsKey(tpl) && (tpl == filter || itemHelper.IsOfBaseclass(tpl, filter));
 
-    // Static factories keep cache hits allocation-free during the per-item ownership walks.
-    public bool Eligible(MongoId id) => _eligible.GetOrAdd(id, static (tpl, self) => self.IsEligible(tpl), this);
+    // The ledger stores strings. Format an eligible template ID only once across ownership scans.
+    internal string? EligibleTemplateId(MongoId id) =>
+        _eligible.GetOrAdd(id, static (tpl, self) => self.IsEligible(tpl) ? tpl.ToString() : null, this);
+    public bool Eligible(MongoId id) => EligibleTemplateId(id) != null;
     internal IEnumerable<MongoId> AllTemplates => templates.Items.Keys;
 
     private bool IsEligible(MongoId tpl) =>
@@ -99,12 +101,21 @@ public sealed class GearDefinitions(TemplateTable templates, GlobalTable globals
         var tree = Create(parts);
         if (!new WeaponRecipes(templates, this).ValidEditorBuild(tree))
             throw new SpawnRejected("This weapon build has incompatible parts.");
+        // Only the explicit parts come from the client. Locked inserts belong to the validated templates.
+        var complete = WithIntegralInserts(parts);
+        AppendParts(tree, complete.AsSpan(parts.Length));
         return tree;
     }
 
     internal List<Item> Create(RecipePart[] parts)
     {
         var result = new List<Item>(parts.Length);
+        AppendParts(result, parts);
+        return result;
+    }
+
+    private void AppendParts(List<Item> result, ReadOnlySpan<RecipePart> parts)
+    {
         foreach (var part in parts)
         {
             var props = templates.Items[part.Template].Properties;
@@ -119,7 +130,6 @@ public sealed class GearDefinitions(TemplateTable templates, GlobalTable globals
                 ParentId = part.ParentIndex < 0 ? null : result[part.ParentIndex].Id.ToString(), Upd = upd
             });
         }
-        return result;
     }
 }
 

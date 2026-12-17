@@ -4,10 +4,10 @@ namespace Liquidwarp.Catalogue.Client;
 
 internal static partial class GearClient
 {
-    internal static bool IsOfferUnlocked(Item item) => Ready && IsUnlocked(item) && LockedAttachments(item, firstOnly: true) == 0;
+    internal static bool IsOfferUnlocked(Item? item) => Ready && IsUnlocked(item) && LockedAttachments(item, firstOnly: true) == 0;
 
     // The menu snapshot also belongs to this PMC during Scav raids. An empty snapshot is valid.
-    internal static bool NeedsUnlock(Item item) =>
+    internal static bool NeedsUnlock(Item? item) =>
         _revision >= 0 && item != null && CountLocked(item, firstOnly: true) != 0;
 
     private static int CountLocked(Item item, bool firstOnly)
@@ -16,7 +16,7 @@ internal static partial class GearClient
         return firstOnly && root != 0 ? root : root + LockedAttachments(item, firstOnly);
     }
 
-    internal static int LockedAttachments(Item item, bool firstOnly = false)
+    internal static int LockedAttachments(Item? item, bool firstOnly = false)
     {
         if (!(item is CompoundItem compound) || compound.Slots == null) return 0;
         int count = 0;
@@ -32,7 +32,7 @@ internal static partial class GearClient
 
     private static bool MissingFromCatalogue(Item item) => !IsUnlocked(item) && GearSales.CoversTemplate(item.Template);
 
-    internal static bool AcquisitionMayUnlock(Item item)
+    internal static bool AcquisitionMayUnlock(Item? item)
     {
         if (item == null) return false;
         if (MissingFromCatalogue(item)) return true;

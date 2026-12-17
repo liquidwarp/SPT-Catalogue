@@ -69,10 +69,14 @@ public enum StashUseResult { NotIssued, Applied, InStash }
 
 public static class StashSelection
 {
-    public static async Task<StashUseResult> IssueAndUse<T>(string template, Func<string, Task<List<T>>> issue, Func<T, bool> use)
+    public static async Task<StashUseResult> IssueAndUse<T>(string template, Func<string, Task<List<T>?>> issue, Func<T, bool> use,
+        Func<bool>? discardParts = null)
     {
+        var discardAtClick = discardParts?.Invoke();
         var items = await issue(template);
         if (items == null || items.Count == 0) return StashUseResult.NotIssued;
+        // A live swap re-enters Select, which reads the current setting when deciding what to discard.
+        if (discardAtClick != discardParts?.Invoke()) return StashUseResult.InStash;
         return items.Count == 1 && use(items[0]) ? StashUseResult.Applied : StashUseResult.InStash;
     }
 }

@@ -24,7 +24,7 @@ public sealed class ClientDecisionTests
     [Test]
     public async Task AcknowledgedRootOnlyIsPassedToEquipOrInstall()
     {
-        var queue = new TaskCompletionSource<List<string>>();
+        var queue = new TaskCompletionSource<List<string>?>();
         var applied = new List<string>();
         var click = StashSelection.IssueAndUse("part", _ => queue.Task, item => { applied.Add(item); return true; });
         Assert.That(applied, Is.Empty);
@@ -37,10 +37,33 @@ public sealed class ClientDecisionTests
     public async Task ClosedSelectorLeavesIssuedGearInStashAndRejectedActionDoesNotEquip()
     {
         var stash = new List<string> { "real-stash-id" };
-        Assert.That(await StashSelection.IssueAndUse("part", _ => Task.FromResult(stash), _ => false), Is.EqualTo(StashUseResult.InStash));
+        Assert.That(await StashSelection.IssueAndUse("part", _ => Task.FromResult<List<string>?>(stash), _ => false), Is.EqualTo(StashUseResult.InStash));
         Assert.That(stash, Has.Count.EqualTo(1));
-        Assert.That(await StashSelection.IssueAndUse<string>("part", _ => Task.FromResult(new List<string>()),
+        Assert.That(await StashSelection.IssueAndUse<string>("part", _ => Task.FromResult<List<string>?>(null),
+            _ => throw new AssertionException("The spawn was rejected")), Is.EqualTo(StashUseResult.NotIssued));
+        Assert.That(await StashSelection.IssueAndUse<string>("part", _ => Task.FromResult<List<string>?>([]),
             _ => throw new AssertionException("No item was issued")), Is.EqualTo(StashUseResult.NotIssued));
+    }
+
+    [TestCase(false, true)]
+    [TestCase(true, false)]
+    [TestCase(false, false)]
+    [TestCase(true, true)]
+    public async Task DelayedMountReplacementRequiresTheSameDiscardChoice(bool atClick, bool atDelivery)
+    {
+        var queue = new TaskCompletionSource<List<string>?>();
+        var discard = atClick;
+        var fitted = "mount with optic";
+        var click = StashSelection.IssueAndUse("mount", _ => queue.Task, item =>
+        {
+            fitted = item;
+            return true;
+        }, () => discard);
+        discard = atDelivery;
+        queue.SetResult(["new mount"]);
+        var changed = atClick != atDelivery;
+        Assert.That(await click, Is.EqualTo(changed ? StashUseResult.InStash : StashUseResult.Applied));
+        Assert.That(fitted, Is.EqualTo(changed ? "mount with optic" : "new mount"));
     }
 
     [Test]

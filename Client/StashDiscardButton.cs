@@ -12,12 +12,12 @@ internal sealed class StashDiscardButton
 {
     private const string Title = "Discard unlocked gear";
     private const string Confirmation = "This will discard all gear that you have unlocked and can spawn again for free on the equipment, modding and preset views. Are you sure?";
-    private static StashDiscardButton _current;
-    private static Sprite _broom;
+    private static StashDiscardButton? _current;
+    private static Sprite? _broom;
     private static bool _sending;
     private readonly ToggleButton _button;
     private readonly InventoryScreen.InventoryScreenController _controller;
-    private DialogWindowContext _dialog;
+    private DialogWindowContext? _dialog;
 
     internal static void Bind(InventoryScreen screen, InventoryScreen.InventoryScreenController controller, UIParent lifetime)
     {
@@ -54,7 +54,8 @@ internal sealed class StashDiscardButton
 
     private static Sprite LoadBroom()
     {
-        using var reader = new BinaryReader(typeof(StashDiscardButton).Assembly.GetManifestResourceStream("Broom.png"));
+        using var reader = new BinaryReader(typeof(StashDiscardButton).Assembly.GetManifestResourceStream("Broom.png")
+            ?? throw new InvalidOperationException("Missing embedded Broom.png."));
         var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
         Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<byte> pixels = reader.ReadBytes((int)reader.BaseStream.Length);
         texture.LoadImage(pixels, markNonReadable: true);
@@ -66,7 +67,7 @@ internal sealed class StashDiscardButton
         NativeIdentity.Same(_controller.Session, ItemUiContext.Instance.Session) &&
         NativeIdentity.Same(_controller.LootItem, _controller.Session.Profile.Inventory.Stash);
 
-    private void VisibilityChanged(object sender, EventArgs args)
+    private void VisibilityChanged(object? sender, EventArgs args)
     {
         if (!Settings.ShowStashDiscard.Value) _dialog?.Close();
         Refresh();

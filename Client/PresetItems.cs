@@ -12,7 +12,7 @@ namespace Liquidwarp.Catalogue.Client;
 internal static class PresetItems
 {
     // Only set around synchronous EFT planning. A receipt assigns each new body to one preset item.
-    [ThreadStatic] internal static Dictionary<Item, string> NewBodies;
+    [ThreadStatic] internal static Dictionary<Item, string>? NewBodies;
 
     // "Equip available" can omit a build whose ammunition or other contents still need buying.
     // Supplying its receiver or its loose parts would create another incomplete copy on every retry.
@@ -60,7 +60,7 @@ internal static class PresetItems
 
     // Item.Compare includes durability, ignores slot and grid addresses, and collapses identical
     // children. A loadout identifies what is packed or fitted, including its location and quantity.
-    internal static bool SameBuild(Item plan, Item owned)
+    internal static bool SameBuild(Item? plan, Item? owned)
     {
         if (NativeIdentity.Same(plan, owned)) return true;
         if (plan == null || owned == null || plan.TemplateId != owned.TemplateId ||
