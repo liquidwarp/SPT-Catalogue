@@ -2,7 +2,7 @@
 
 ## Build and offline tests
 
-[Directory.Build.props](../Directory.Build.props) enables nullable reference checks for the client, server, and tests. Shared sources inherit the same setting wherever they compile. Run `./build.ps1 -Test` to check all three projects. Keep the Unity `== null` checks for objects that can be destroyed while a managed wrapper still exists.
+[Directory.Build.props](../Directory.Build.props) enables nullable reference checks for the client, server, and tests. Shared sources inherit the same setting wherever they compile. Release builds map the checkout root to `/_/` in compiler-generated paths. Debug builds retain local paths. Run `./build.ps1 -Test` to check all three projects. Keep the Unity `== null` checks for objects that can be destroyed while a managed wrapper still exists.
 
 Use the .NET 10 SDK and an SPT installation with generated wrappers in `BepInEx/interop`. The client references those wrappers and the installation’s BepInEx loader. The server references the assemblies under `SPT_Runtime`. [Client project](../Client/Catalogue.Client.csproj) · [Server references](../Server/ServerReferences.props)
 
