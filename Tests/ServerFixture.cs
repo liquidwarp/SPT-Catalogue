@@ -65,7 +65,7 @@ public abstract class ServerFixture
     protected List<Item> Items => Inventory.Items!;
     private readonly string _originalDirectory = Environment.CurrentDirectory;
     private string _testDirectory = null!;
-    private CoreConfig _core = null!;
+    protected CoreConfig CoreConfig = null!;
     protected InventoryConfig InventoryConfig = null!;
     protected ServerLocalisationService Localizer = null!;
     protected InventoryHelper Placement = null!;
@@ -83,9 +83,9 @@ public abstract class ServerFixture
         var locales = Directory.CreateDirectory(Path.Combine(_testDirectory, "SPT_Data/database/locales/server"));
         File.Copy(Path.Combine(data, "database/locales/server/en.json"), Path.Combine(locales.FullName, "en.json"));
         Environment.CurrentDirectory = _testDirectory;
-        Templates = StockProfileSave.LoadTemplates(Json, data);
+        Templates = LoadTemplates(data);
         Globals = Json.DeserializeFromFile<GlobalTable>(Path.Combine(data, "database/globals.json"))!;
-        _core = Json.DeserializeFromFile<CoreConfig>(Path.Combine(data, "configs/core.json"))!;
+        CoreConfig = Json.DeserializeFromFile<CoreConfig>(Path.Combine(data, "configs/core.json"))!;
         InventoryConfig = Json.DeserializeFromFile<InventoryConfig>(Path.Combine(data, "configs/inventory.json"))!;
         var localeConfig = Json.DeserializeFromFile<LocaleConfig>(Path.Combine(data, "configs/locale.json"))!;
         var locale = new LocaleService(TestLog.For<LocaleService>(), null!, localeConfig);
@@ -94,6 +94,14 @@ public abstract class ServerFixture
         bases.HydrateItemBaseClassCache();
         ItemHelper = new(TestLog.For<ItemHelper>(), Templates, null!, null!, bases, null!, Localizer, locale, Cloner);
         Http = new(Json, Localizer);
+    }
+
+    private TemplateTable LoadTemplates(string data)
+    {
+        var items = Json.DeserializeFromFile<Dictionary<MongoId, TemplateItem>>(Path.Combine(data, "database/templates/items.json"))!;
+        return new() { Items = items, Character = [], CustomisationStorage = [], Prestige = null!, Quests = [],
+            RepeatableQuests = null!, Handbook = null!, Customization = [], Dialogue = null!, Profiles = [], Prices = [],
+            DefaultEquipmentPresets = [], Achievements = [], CustomAchievements = [], LocationServices = null! };
     }
 
     [OneTimeTearDown]
@@ -113,7 +121,7 @@ public abstract class ServerFixture
                 Info = new() { Level = 1, Experience = 0 }, Skills = new() { Common = [], Mastering = [] }, Hideout = new(),
                 Health = new(), MoneyTransferLimitData = new(), InsuredItems = [], TaskConditionCounters = [],
                 Inventory = new() { Stash = stash.Id, Equipment = new MongoId(), SortingTable = new MongoId(), Items = [stash] } } } };
-        Saves = new(new(), [], Json, new(null!), null!, null!, TestLog.For<SaveServer>(), _core);
+        Saves = new(new(), [], Json, new(null!), null!, null!, TestLog.For<SaveServer>(), CoreConfig);
         Saves.AddProfile(Profile);
         Profiles = new(TestLog.For<ProfileHelper>(), Templates, Globals, Cloner, Saves, null!, null!, null!, null!);
         Placement = new(TestLog.For<InventoryHelper>(), Http, null!, Profiles, ItemHelper, Localizer, InventoryConfig, Cloner);

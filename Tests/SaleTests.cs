@@ -42,7 +42,8 @@ public sealed class SaleTests : ServerFixture
     {
         var handbook = new HandbookHelper(TestLog.For<HandbookHelper>(), Templates, null!, Cloner);
         var trader = new TraderHelper(TestLog.For<TraderHelper>(), Globals, TradersDb, Profiles, handbook, null!, null!, new(), null!, null!);
-        var quests = new QuestHelper(TestLog.For<QuestHelper>(), Templates, new(), null!, null!, Profiles, null!, null!, null!, null!, null!, null!, Cloner);
+        var quests = new QuestHelper(TestLog.For<QuestHelper>(), Templates, new(), null!, null!, Profiles,
+            null!, null!, null!, null!, null!, null!, Globals, Cloner);
         var payments = new PaymentService(TestLog.For<PaymentService>(), TradersDb, Http, handbook, trader, ItemHelper, Placement,
             Localizer, new PaymentHelper(InventoryConfig), InventoryConfig);
         var purchases = new TraderPurchasePersisterService(TestLog.For<TraderPurchasePersisterService>(), null!, new(), Profiles, Localizer, null!);

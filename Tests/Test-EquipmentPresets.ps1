@@ -5,9 +5,11 @@ param([string]$SPTPath, [string]$ClientAssembly)
 $ErrorActionPreference = 'Stop'
 # Use SPT's CoreCLR build of Harmony to run the actual preset hooks against EFT's managed DLL.
 $null = [Reflection.Assembly]::LoadFrom((Join-Path $SPTPath 'SPT_Runtime/0Harmony.dll'))
+$null = [Reflection.Assembly]::LoadFrom((Join-Path $SPTPath 'BepInEx/core/BepInEx.dll'))
 $client = [Reflection.Assembly]::LoadFrom((Get-Item -LiteralPath $ClientAssembly).FullName)
 $managed = Join-Path $SPTPath 'EscapeFromTarkov_Data/Managed'
 $null = [Reflection.Assembly]::LoadFrom((Join-Path $managed 'Assembly-CSharp.dll'))
+$null = [Reflection.Assembly]::LoadFrom((Join-Path $managed 'UnityEngine.dll'))
 $null = [Reflection.Assembly]::LoadFrom((Join-Path $managed 'Comfort.dll'))
 $static = [Reflection.BindingFlags]'NonPublic, Static'
 $fields = [Reflection.BindingFlags]'Public, NonPublic, Instance'

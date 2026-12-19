@@ -30,7 +30,7 @@ public sealed class ProfileLoadTests : ServerFixture
 
     private async Task<PmcData> ReadProfileList(Action? beforeStockAction = null)
     {
-        var controller = new ProfileController(TestLog.For<ProfileController>(), Saves, null!, null!, null!, Profiles);
+        var controller = new ProfileController(TestLog.For<ProfileController>(), Saves, null!, null!, null!, Profiles, CoreConfig);
         var callbacks = new ProfileCallbacks(Http, new(), controller, Profiles);
         var stock = new ProfileStaticRouter(callbacks, Json);
         if (beforeStockAction != null) stock.OnBeforeAction += (_, _) => beforeStockAction();

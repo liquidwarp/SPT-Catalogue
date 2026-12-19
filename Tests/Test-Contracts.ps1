@@ -262,10 +262,11 @@ if ($ClientAssembly) {
     $null = [Reflection.Assembly]::LoadFrom((Join-Path $installDir 'BepInEx/plugins/spt/spt-common.dll'))
     $client = [Reflection.Assembly]::LoadFrom((Get-Item -LiteralPath $ClientAssembly).FullName)
     $null = [Reflection.Assembly]::LoadFrom($eftPath)
+    $null = [Reflection.Assembly]::LoadFrom((Join-Path $installDir 'EscapeFromTarkov_Data/Managed/UnityEngine.dll'))
     $null = [Reflection.Assembly]::LoadFrom((Join-Path $installDir 'EscapeFromTarkov_Data/Managed/Comfort.dll'))
     $flags = [Reflection.BindingFlags]'NonPublic, Static'
     $namespace = 'Liquidwarp.Catalogue.Client'
-    $null = [Reflection.Assembly]::LoadFrom((Join-Path (Split-Path $client.Location) 'BepInEx.dll'))
+    $null = [Reflection.Assembly]::LoadFrom((Join-Path $installDir 'BepInEx/core/BepInEx.dll'))
     $config = [BepInEx.Configuration.ConfigFile]::new((Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())), $false)
     $config.SaveOnConfigSet = $false
     $settings = $client.GetType("$namespace.Settings")
