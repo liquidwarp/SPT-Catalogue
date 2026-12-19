@@ -1,7 +1,5 @@
 using SPTarkov.Server.Core.Models.Common;
-using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Spt.Config;
-using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Server.Core.Routers.SaveLoad;
 using SPTarkov.Server.Core.Servers;
 using SPTarkov.Server.Core.Services.Profile;
@@ -35,15 +33,5 @@ internal static class StockProfileSave
         await saves.SaveProfileAsync(session);
         if (AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetName().Name == "Liquidwarp-Catalogue.Server"))
             throw new InvalidOperationException("The stock save process loaded the Catalogue server assembly.");
-    }
-
-    internal static TemplateTable LoadTemplates(JsonUtil json, string data)
-    {
-        var items = json.DeserializeFromFile<Dictionary<MongoId, TemplateItem>>(Path.Combine(data, "database/templates/items.json"))!;
-        return new() { MainQuestNotes = [], MainQuests = new() { Chapters = [] }, QuestChains = new() { Elements = [] },
-            VariableGroups = [], QuestVariables = [], SubtitleTracks = [], Tapes = [], Endings = new() { Elements = [] },
-            LeagueRanks = [], Items = items, Character = [], CustomisationStorage = [], Prestige = null!, Quests = [],
-            RepeatableQuests = null!, Handbook = null!, Customization = [], Dialogue = null!, Profiles = [], Prices = [],
-            DefaultEquipmentPresets = [], Achievements = [], CustomAchievements = [], LocationServices = null! };
     }
 }

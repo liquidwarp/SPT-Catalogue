@@ -83,7 +83,7 @@ public abstract class ServerFixture
         var locales = Directory.CreateDirectory(Path.Combine(_testDirectory, "SPT_Data/database/locales/server"));
         File.Copy(Path.Combine(data, "database/locales/server/en.json"), Path.Combine(locales.FullName, "en.json"));
         Environment.CurrentDirectory = _testDirectory;
-        Templates = StockProfileSave.LoadTemplates(Json, data);
+        Templates = LoadTemplates(data);
         Globals = Json.DeserializeFromFile<GlobalTable>(Path.Combine(data, "database/globals.json"))!;
         _core = Json.DeserializeFromFile<CoreConfig>(Path.Combine(data, "configs/core.json"))!;
         InventoryConfig = Json.DeserializeFromFile<InventoryConfig>(Path.Combine(data, "configs/inventory.json"))!;
@@ -94,6 +94,16 @@ public abstract class ServerFixture
         bases.HydrateItemBaseClassCache();
         ItemHelper = new(TestLog.For<ItemHelper>(), Templates, null!, null!, bases, null!, Localizer, locale, Cloner);
         Http = new(Json, Localizer);
+    }
+
+    private TemplateTable LoadTemplates(string data)
+    {
+        var items = Json.DeserializeFromFile<Dictionary<MongoId, TemplateItem>>(Path.Combine(data, "database/templates/items.json"))!;
+        return new() { MainQuestNotes = [], MainQuests = new() { Chapters = [] }, QuestChains = new() { Elements = [] },
+            VariableGroups = [], QuestVariables = [], SubtitleTracks = [], Tapes = [], Endings = new() { Elements = [] },
+            LeagueRanks = [], Items = items, Character = [], CustomisationStorage = [], Prestige = null!, Quests = [],
+            RepeatableQuests = null!, Handbook = null!, Customization = [], Dialogue = null!, Profiles = [], Prices = [],
+            DefaultEquipmentPresets = [], Achievements = [], CustomAchievements = [], LocationServices = null! };
     }
 
     [OneTimeTearDown]
