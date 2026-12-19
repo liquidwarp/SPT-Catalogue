@@ -319,6 +319,20 @@ if ($ClientAssembly) {
             throw 'Weapon previews must bind the server recipe to detached EFT items and slots.'
         }
 
+        # An armored rig can block a previously selectable armor slot while the picker is open.
+        # Require another simulation at click time, before the asynchronous issue request.
+        $selection = $plugin.GetType("$namespace.EquipSelectionPatch").Methods | Where-Object Name -ceq 'Prefix'
+        $simulate = $selection.Body.Instructions | Where-Object { $_.Operand.Name -ceq 'EquipItemInSlot' }
+        $issue = $selection.Body.Instructions | Where-Object { $_.Operand.Name -ceq 'Equip' }
+        if (!$simulate -or !$issue -or $simulate.Previous.OpCode.Name -cne 'ldc.i4.1' -or
+            $simulate.Next.Operand.Name -cne 'get_Succeeded' -or $simulate.Offset -ge $issue.Offset) {
+            throw 'A preview click must simulate the current slot before requesting gear.'
+        }
+        $guard = $simulate.Next.Next
+        while ($guard -and $guard.OpCode.Name -match '^(nop|stloc(\..+)?|ldloc(\..+)?)$') { $guard = $guard.Next }
+        if ($guard.OpCode.Name -notmatch '^brfalse' -or $guard.Operand.Offset -le $issue.Offset) {
+            throw 'A blocked slot must skip the issue request.'
+        }
         $presetCalls = [ordered]@{
             'PresetItems/Find' = @('Candidates', 'ToIl2CppList')
             'PresetItems/Transfer' = @('SortUserItems', 'SameBuild', 'Move')

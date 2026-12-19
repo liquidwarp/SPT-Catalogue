@@ -8,6 +8,7 @@ using EFT;
 using EFT.InventoryLogic;
 using EFT.UI;
 using EFT.UI.Screens;
+using EFT.UI.Ragfair;
 using HarmonyLib;
 using SPTushonka.Reflection.Patching;
 
@@ -24,9 +25,6 @@ internal sealed class BuildAssembly : ModulePatch
     private readonly record struct AssemblyClick(EditBuildScreen Screen, Weapon Body, Weapon Plan, List<SpawnLine> Missing);
     [ThreadStatic] private static AssemblyClick _nativeClick;
 
-    internal static bool CanSupplyBody(EditBuildScreen screen, Weapon plan) =>
-        screen._itemBody == null && GearClient.ReadyFor(screen.InventoryController) && GearClient.IsUnlocked(plan);
-
     private sealed class Availability : ModulePatch
     {
         protected override MethodBase GetTargetMethod() =>
@@ -35,7 +33,7 @@ internal sealed class BuildAssembly : ModulePatch
         [PatchPostfix]
         private static void Postfix(EditBuildScreen __instance)
         {
-            if (!__instance.RefreshingWeapon && __instance.Item is Weapon plan && CanSupplyBody(__instance, plan))
+            if (!__instance.RefreshingWeapon && __instance.Item is Weapon plan && StandaloneBuild.CanSupplyBody(__instance, plan))
                 __instance.SetItemReadyToAssembleActive(true);
         }
     }
@@ -52,7 +50,7 @@ internal sealed class BuildAssembly : ModulePatch
             if (force || __instance._itemBody != null || __instance.Item is not Weapon plan ||
                 !GearClient.OutOfRaid || __instance._acceptableWeaponBodies is not { Length: > 0 }) return true;
             var read = GearClient.CurrentRead;
-            if (read.IsCompleted) return !CanSupplyBody(__instance, plan);
+            if (read.IsCompleted) return !StandaloneBuild.CanSupplyBody(__instance, plan);
             GearClient.Run(OpenIfLocked(__instance, plan, read, __instance.UI.CancellationToken));
             return false;
         }
@@ -61,7 +59,7 @@ internal sealed class BuildAssembly : ModulePatch
         {
             await read;
             if (!lifetime.IsCancellationRequested && screen != null && screen.isActiveAndEnabled && GearClient.OutOfRaid &&
-                NativeIdentity.Same(screen.Item, plan) && screen._itemBody == null && !CanSupplyBody(screen, plan))
+                NativeIdentity.Same(screen.Item, plan) && screen._itemBody == null && !StandaloneBuild.CanSupplyBody(screen, plan))
                 screen.OpenSelectBodyWindow(false);
         }
     }
@@ -80,7 +78,7 @@ internal sealed class BuildAssembly : ModulePatch
         _nativeClick = default;
         if (!GearClient.OutOfRaid || __instance.Item is not Weapon plan) return true;
         var target = __instance._itemBody as Weapon;
-        if (target == null && !CanSupplyBody(__instance, plan)) return true;
+        if (target == null && !StandaloneBuild.CanSupplyBody(__instance, plan)) return true;
         if (_assembling) return false;
         if (target == null)
         {
@@ -115,6 +113,23 @@ internal sealed class BuildAssembly : ModulePatch
         !lifetime.IsCancellationRequested && screen != null && screen.isActiveAndEnabled && GearClient.OutOfRaid &&
         NativeIdentity.Same(screen._itemBody, target) && NativeIdentity.Same(screen.Item, plan) && plan.GetHashSum() == planHash;
 
+    private static void FindParts(EditBuildScreen screen, Weapon plan, List<Item> locked)
+    {
+        if (EftScreenManager.Instance.CurrentScreenController.TryCast<EditBuildScreen.EditBuildScreenController>() is not { } editor ||
+            editor.Closed || editor.Screen != screen) return;
+        var counts = new Il2CppSystem.Collections.Generic.Dictionary<string, int>();
+        foreach (var part in locked)
+        {
+            counts.TryGetValue(part.StringTemplateId, out var count);
+            counts[part.StringTemplateId] = count + 1;
+        }
+        var session = editor.Session;
+        session.EquipmentBuildsStorage.SearchBuildOnRagfair(new BuildItemSearchValue
+        {
+            BuildName = session.WeaponBuildsStorage.FindBuild(plan)?.HandbookName, BuildItems = counts, BuildCount = 1
+        });
+    }
+
     private static async Task AssembleStandalone(EditBuildScreen screen, Weapon plan, CancellationToken lifetime,
         bool allowPartial = false)
     {
@@ -131,7 +146,7 @@ internal sealed class BuildAssembly : ModulePatch
                 GearClient.Warn(CatalogueUnavailable);
                 return;
             }
-            if (!CanSupplyBody(screen, plan)) return;
+            if (!StandaloneBuild.CanSupplyBody(screen, plan)) return;
             var build = StandaloneBuild.Prepare(plan, out var locked);
             if (locked.Count > 0 && !allowPartial)
             {
@@ -141,7 +156,7 @@ internal sealed class BuildAssembly : ModulePatch
                         if (Current() && !_assembling)
                             GearClient.Run(AssembleStandalone(screen, plan, lifetime, allowPartial: true));
                     }),
-                    (Action<bool>)(_ => { if (Current()) StandaloneBuild.FindParts(screen, plan, locked); }));
+                    (Action<bool>)(_ => { if (Current()) FindParts(screen, plan, locked); }));
                 return;
             }
             if (locked.Count > 0 && build.BuildParts is { Length: 1 })

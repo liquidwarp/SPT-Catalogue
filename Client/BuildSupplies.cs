@@ -94,3 +94,44 @@ internal sealed class BuildSupplies
         return false;
     }
 }
+
+internal sealed partial class EditBuildCarts
+{
+    internal sealed class Batch
+    {
+        internal readonly EditBuildScreen Screen;
+        private readonly Weapon _plan;
+        private readonly BuildSupplies? _supplies;
+        private List<Mod>? _missing;
+
+        internal Batch(EditBuildScreen screen, Weapon plan)
+        {
+            Screen = screen;
+            _plan = plan;
+            if (!StandaloneBuild.CanSupplyBody(screen, plan))
+                _supplies = new BuildSupplies(screen, screen._itemBody as Weapon);
+        }
+
+        internal EEditBuildItemAvailability Availability(Slot slot, Mod option)
+        {
+            if (GearClient.IsUnlocked(option) || !NeedsCopy(slot, option)) return EEditBuildItemAvailability.InInventory;
+            // The owned-only selector omits trader data. Use Edit Build's full list for a short copy.
+            return Screen._useAllManipulation?.GetItemAvailability(option) == EEditBuildItemAvailability.AvailableFromMerchants
+                ? EEditBuildItemAvailability.AvailableFromMerchants : EEditBuildItemAvailability.NotAvailable;
+        }
+
+        private bool NeedsCopy(Slot slot, Mod option)
+        {
+            if (_supplies == null) return true;
+            if (slot.ContainedItem is Mod fitted && fitted.TemplateId == option.TemplateId)
+            {
+                _missing ??= _supplies.Missing(_plan);
+                return _missing.Contains(fitted);
+            }
+            // Reserve copies used elsewhere in the proposed build before offering this alternative as free.
+            foreach (var missing in _supplies.Missing(_plan, slot, option))
+                if (missing.TemplateId == option.TemplateId) return true;
+            return false;
+        }
+    }
+}

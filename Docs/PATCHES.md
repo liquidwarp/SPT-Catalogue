@@ -66,8 +66,8 @@ These hooks serve stash-backed loadouts. Preview and Equip share the same search
 | Patch | Target | Hook | Feature |
 | --- | --- | --- | --- |
 | `EquipmentPresets.Preview` | `EquipmentBuildsScreen.UpdatePreview` | Prefix | Binds each visit to the real inventory and catalogue on the first non-storage preview. Removes issuable gear from shortages and updates the ready icon. A revision redraws the idle preset and restores the selected tab. EFT holds the screen’s input lock while applying a loadout. [Source](../Client/EquipmentPresets.cs) |
-| `PresetItems.Find` | `ItemManipulator.FindUserItems` | Postfix | Filters candidates to loose supplies and complete matching builds. Resolves native container types to check fitted slots, packed positions and ammunition. An empty preset chamber accepts an owned round. Reserves each newly issued body for its intended preset entry. [Source](../Client/PresetItems.cs) |
-| `PresetItems.Transfer` | `ItemManipulator.TransferItemsFromPreset` | Prefix | Moves a complete matching item intact, preserving condition, fitted parts, and contents across preset switches. |
+| `PresetItems.Find` | `ItemManipulator.FindUserItems` | Postfix | Filters candidates to loose supplies and complete matching builds. Resolves native container types to check fitted slots, packed positions and ammunition. An empty preset chamber accepts an owned round. Reserves each newly issued body for its intended preset entry. [Source](../Client/PresetItems.Patches.cs) |
+| `PresetItems.Transfer` | `ItemManipulator.TransferItemsFromPreset` | Prefix | Moves a complete matching item intact, preserving condition, fitted parts, and contents across preset switches. [Source](../Client/PresetItems.Patches.cs) |
 | `EquipmentPresets` | `EquipmentBuildsScreen.EquipBuild` | Prefix | Simulates the loadout, offers to buy locked shortages, and batches missing unlocked supplies, including bare weapon bodies. **Equip available** issues supplies only for entries it can complete. |
 
 ## Client trader and flea purchases

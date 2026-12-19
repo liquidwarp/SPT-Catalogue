@@ -1,8 +1,6 @@
 using System.Collections.Generic;
 using EFT.InventoryLogic;
 using EFT.UI;
-using EFT.UI.Ragfair;
-using EFT.UI.Screens;
 
 namespace Liquidwarp.Catalogue.Client;
 
@@ -33,20 +31,6 @@ internal static class StandaloneBuild
         return new SpawnLine { TemplateId = plan.StringTemplateId, Quantity = 1, BuildParts = parts.ToArray() };
     }
 
-    internal static void FindParts(EditBuildScreen screen, Weapon plan, List<Item> locked)
-    {
-        if (EftScreenManager.Instance.CurrentScreenController.TryCast<EditBuildScreen.EditBuildScreenController>() is not { } editor ||
-            editor.Closed || editor.Screen != screen) return;
-        var counts = new Il2CppSystem.Collections.Generic.Dictionary<string, int>();
-        foreach (var part in locked)
-        {
-            counts.TryGetValue(part.StringTemplateId, out var count);
-            counts[part.StringTemplateId] = count + 1;
-        }
-        var session = editor.Session;
-        session.EquipmentBuildsStorage.SearchBuildOnRagfair(new BuildItemSearchValue
-        {
-            BuildName = session.WeaponBuildsStorage.FindBuild(plan)?.HandbookName, BuildItems = counts, BuildCount = 1
-        });
-    }
+    internal static bool CanSupplyBody(EditBuildScreen screen, Weapon plan) =>
+        screen._itemBody == null && GearClient.ReadyFor(screen.InventoryController) && GearClient.IsUnlocked(plan);
 }

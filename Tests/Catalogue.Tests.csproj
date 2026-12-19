@@ -12,6 +12,8 @@
         <ProjectReference Include="..\Client\Catalogue.Client.csproj" ReferenceOutputAssembly="false"
                           OutputItemType="ClientPlugin" />
         <Compile Include="..\Shared\SpawnSession.cs" />
+        <!-- Run the client decisions against small managed inventory fixtures, outside Unity. -->
+        <Compile Include="..\Client\PresetItems.cs;..\Client\PreviewRows.cs;..\Client\BuildSupplies.cs;..\Client\StandaloneBuild.cs" />
         <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
         <PackageReference Include="NUnit" Version="4.3.2" />
         <PackageReference Include="NUnit3TestAdapter" Version="5.0.0" />
