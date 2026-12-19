@@ -3,6 +3,7 @@
     <PropertyGroup>
         <TargetFramework>netstandard2.1</TargetFramework>
         <LangVersion>latest</LangVersion>
+        <ManagedDir>$(SPTPath)\EscapeFromTarkov_Data\Managed</ManagedDir>
         <ModDir>BepInEx\plugins</ModDir>
         <InstallMod Condition="'$(InstallClientMod)' == 'True'">True</InstallMod>
     </PropertyGroup>
@@ -10,38 +11,20 @@
     <ItemGroup>
         <Compile Include="..\Shared\*.cs" />
         <EmbeddedResource Include="Assets\Broom.png" LogicalName="Broom.png" />
-        <Reference Include="Comfort"><HintPath>$(SPTPath)\EscapeFromTarkov_Data\Managed\Comfort.dll</HintPath></Reference>
-        <Reference Include="Unity.TextMeshPro"><HintPath>$(SPTPath)\EscapeFromTarkov_Data\Managed\Unity.TextMeshPro.dll</HintPath></Reference>
-        <Reference Include="0Harmony">
-            <HintPath>$(SPTPath)\BepInEx\core\0Harmony.dll</HintPath>
-        </Reference>
-        <Reference Include="Assembly-CSharp">
-            <HintPath>$(SPTPath)\EscapeFromTarkov_Data\Managed\Assembly-CSharp.dll</HintPath>
-        </Reference>
-        <Reference Include="BepInEx">
-            <HintPath>$(SPTPath)\BepInEx\core\BepInEx.dll</HintPath>
-        </Reference>
-        <Reference Include="Newtonsoft.Json">
-            <HintPath>$(SPTPath)\EscapeFromTarkov_Data\Managed\Newtonsoft.Json.dll</HintPath>
-        </Reference>
-        <Reference Include="Sirenix.Serialization">
-            <HintPath>$(SPTPath)\EscapeFromTarkov_Data\Managed\Sirenix.Serialization.dll</HintPath>
-        </Reference>
-        <Reference Include="spt-common">
-            <HintPath>$(SPTPath)\BepInEx\plugins\spt\spt-common.dll</HintPath>
-        </Reference>
-        <Reference Include="UnityEngine">
-            <HintPath>$(SPTPath)\EscapeFromTarkov_Data\Managed\UnityEngine.dll</HintPath>
-        </Reference>
-        <Reference Include="UnityEngine.CoreModule">
-            <HintPath>$(SPTPath)\EscapeFromTarkov_Data\Managed\UnityEngine.CoreModule.dll</HintPath>
-        </Reference>
-        <Reference Include="UnityEngine.ImageConversionModule"><HintPath>$(SPTPath)\EscapeFromTarkov_Data\Managed\UnityEngine.ImageConversionModule.dll</HintPath></Reference>
-        <Reference Include="UnityEngine.UI">
-            <HintPath>$(SPTPath)\EscapeFromTarkov_Data\Managed\UnityEngine.UI.dll</HintPath>
-        </Reference>
-        <Reference Include="UnityEngine.UIModule"><HintPath>$(SPTPath)\EscapeFromTarkov_Data\Managed\UnityEngine.UIModule.dll</HintPath></Reference>
-        <Reference Include="UnityEngine.IMGUIModule"><HintPath>$(SPTPath)\EscapeFromTarkov_Data\Managed\UnityEngine.IMGUIModule.dll</HintPath></Reference>
+        <Reference Include="$(ManagedDir)\Comfort.dll" Private="false" />
+        <Reference Include="$(ManagedDir)\Unity.TextMeshPro.dll" Private="false" />
+        <Reference Include="$(SPTPath)\BepInEx\core\0Harmony.dll" Private="false" />
+        <Reference Include="$(ManagedDir)\Assembly-CSharp.dll" Private="false" />
+        <Reference Include="$(SPTPath)\BepInEx\core\BepInEx.dll" Private="false" />
+        <Reference Include="$(ManagedDir)\Newtonsoft.Json.dll" Private="false" />
+        <Reference Include="$(ManagedDir)\Sirenix.Serialization.dll" Private="false" />
+        <Reference Include="$(SPTPath)\BepInEx\plugins\spt\spt-common.dll" Private="false" />
+        <Reference Include="$(ManagedDir)\UnityEngine.dll" Private="false" />
+        <Reference Include="$(ManagedDir)\UnityEngine.CoreModule.dll" Private="false" />
+        <Reference Include="$(ManagedDir)\UnityEngine.ImageConversionModule.dll" Private="false" />
+        <Reference Include="$(ManagedDir)\UnityEngine.UI.dll" Private="false" />
+        <Reference Include="$(ManagedDir)\UnityEngine.UIModule.dll" Private="false" />
+        <Reference Include="$(ManagedDir)\UnityEngine.IMGUIModule.dll" Private="false" />
     </ItemGroup>
 
     <Target Name="RequireSPTPath" BeforeTargets="ResolveAssemblyReferences">
