@@ -51,7 +51,7 @@ public sealed class ProfileLoadTests : ServerFixture
         var chapters = new MainStoryChapterHelper(Templates, new(), null!);
         var story = new StoryProgressHelper(Templates, new(), Outputs, null!, null!, null!, null!, chapters, questConfig, Cloner);
         var quests = new QuestHelper(TestLog.For<QuestHelper>(), Templates, new(), Outputs, Profiles, null!, null!,
-            null!, null!, story, null!, Localizer, null!, chapters, Cloner);
+            null!, null!, story, null!, Localizer, null!, chapters, Globals, Cloner);
         var controller = new ProfileController(TestLog.For<ProfileController>(), Saves, null!, null!, profiles, quests,
             ItemHelper, Templates, Cloner, null!);
         var callbacks = new ProfileCallbacks(Http, new(), controller, null!, Profiles);
