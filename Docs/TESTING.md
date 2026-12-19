@@ -13,14 +13,14 @@ For a shared IDE and build default, create `SPT.5.0.local.props` in a parent fol
 ```xml
 <Project>
     <PropertyGroup>
-        <SPTPath>D:\SPT\5.0 BE 48982-64eb88e-20261215</SPTPath>
+        <SPTPath>D:\SPT\5.0 BE 48982-ec4e26d-20261218</SPTPath>
     </PropertyGroup>
 </Project>
 ```
 
 From the checkout root, run `./build.ps1 -Test` with the shared default, or pass `-SPTPath` to choose an installation for one run. This builds both components, runs NUnit against the installed assemblies and database with temporary profiles, then runs the PowerShell contract checks. The build installs the mod only when an install switch is supplied. [Build script](../build.ps1) · [NUnit project](../Tests/Catalogue.Tests.csproj)
 
-The profile-load test deliberately uses catalogue schema 99, and the purchase test starts with an out-of-stock offer. Both log errors while exercising recovery or rejection. A missing `location` message during stash placement indicates a fixture issue. Give each seeded stash item a non-overlapping grid position so SPT counts its occupied cells. On BE `c8ab681`, wrap the grid position in `new ItemLocationOrIndex(grid)` and read it back through `item.Location?.Value`. [Profile-load test](../Tests/ProfileLoadTests.cs) · [Purchase test](../Tests/SaleTests.cs) · [Stash fixture helper](../Tests/ServerFixture.cs)
+On BE `ec4e26d`, the profile-load tests pass `Globals` from the fixture to `QuestHelper` immediately before `Cloner`. The profile-load test deliberately uses catalogue schema 99, and the purchase test starts with an out-of-stock offer. Both log errors while exercising recovery or rejection. A missing `location` message during stash placement indicates a fixture issue. Give each seeded stash item a non-overlapping grid position so SPT counts its occupied cells. On BE `c8ab681`, wrap the grid position in `new ItemLocationOrIndex(grid)` and read it back through `item.Location?.Value`. [Profile-load test](../Tests/ProfileLoadTests.cs) · [Purchase test](../Tests/SaleTests.cs) · [Stash fixture helper](../Tests/ServerFixture.cs)
 
 NUnit verifies that the client requires SPT Core and checks the 48 client `ModulePatch` classes for parameterless constructors and SPT hook attributes. It calls `GetTargetMethod()` for each patch, checks for native method pointer fields on all 45 EFT targets and binds each hook to its target overload. The only expected generic target is `CreateModSlotViews` on the base type of `EditBuildScreen`. Review sibling callers if another generic target appears. [Binding tests](../Tests/ClientPatchTests.cs) · [Patch inventory](PATCHES.md)
 
