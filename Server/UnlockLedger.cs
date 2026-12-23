@@ -17,6 +17,9 @@ public sealed record UnlockLedger
     internal UnlockLedger WithTemplates(HashSet<string> templates) =>
         this with { Templates = templates, Revision = checked(Revision + 1) };
 
+    internal static bool HasEntry(SptProfile profile) =>
+        profile.SptData?.GetExtensionData().ContainsKey(MyModInfo.MOD_GUID) == true;
+
     public static UnlockLedger Read(SptProfile profile) => Read(profile, out _);
 
     internal static UnlockLedger Read(SptProfile profile, out bool restored)
@@ -36,10 +39,15 @@ public sealed record UnlockLedger
         return ledger;
     }
 
-    public void Write(SptProfile profile)
+    public void Write(SptProfile profile) => WriteEntry(profile, this);
+
+    // Keep the load-time representation so the first read still reconciles standard weapon parts.
+    internal void WriteForReload(SptProfile profile) => WriteEntry(profile, JsonSerializer.SerializeToElement(this));
+
+    private static void WriteEntry(SptProfile profile, object entry)
     {
         profile.SptData ??= new();
-        profile.SptData.GetExtensionData()[MyModInfo.MOD_GUID] = this;
+        profile.SptData.GetExtensionData()[MyModInfo.MOD_GUID] = entry;
     }
 
     public UnlockLedger Discover(IEnumerable<MongoId> candidates, GearDefinitions definitions)

@@ -36,8 +36,9 @@ The following options are available in the F12 menu for troubleshooting and fun:
 
 **The mod can be installed and removed without breaking your profile**.
 
-Permanently unlocked gear is stored in your profile, and stays there even after uninstalling the mod.
-SPT can still load and save the profile with the catalogue present, and reinstalling the mod restores access to its unlocks as they were.
+Uninstalling Catalogue leaves your unlocks in the profile. SPT can still load and save it. Reinstall Catalogue to use your unlocks again.
+
+**Enabling `purgeDisabledModdedContent` in the server’s `core.json` permanently deletes unlocks for gear provided by uninstalled mods that is still missing when Catalogue runs.** The F12 catalogue reset also clears unlocks set aside for missing gear.
 
 ## Quest notes
 

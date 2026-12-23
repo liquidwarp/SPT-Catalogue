@@ -65,7 +65,7 @@ public abstract class ServerFixture
     protected List<Item> Items => Inventory.Items!;
     private readonly string _originalDirectory = Environment.CurrentDirectory;
     private string _testDirectory = null!;
-    private CoreConfig _core = null!;
+    protected CoreConfig CoreConfig = null!;
     protected InventoryConfig InventoryConfig = null!;
     protected ServerLocalisationService Localizer = null!;
     protected InventoryHelper Placement = null!;
@@ -85,10 +85,14 @@ public abstract class ServerFixture
         Environment.CurrentDirectory = _testDirectory;
         Templates = LoadTemplates(data);
         Globals = Json.DeserializeFromFile<GlobalTable>(Path.Combine(data, "database/globals.json"))!;
-        _core = Json.DeserializeFromFile<CoreConfig>(Path.Combine(data, "configs/core.json"))!;
+        CoreConfig = Json.DeserializeFromFile<CoreConfig>(Path.Combine(data, "configs/core.json"))!;
         InventoryConfig = Json.DeserializeFromFile<InventoryConfig>(Path.Combine(data, "configs/inventory.json"))!;
         var localeConfig = Json.DeserializeFromFile<LocaleConfig>(Path.Combine(data, "configs/locale.json"))!;
-        var locale = new LocaleService(TestLog.For<LocaleService>(), null!, localeConfig);
+        // SPT checks the game locale before falling back to a mod's own summary category.
+        var locale = new LocaleService(TestLog.For<LocaleService>(), new LocaleTable
+        {
+            Global = new() { ["en"] = new(() => new(), cacheValue: true) }, Menu = [], Languages = []
+        }, localeConfig);
         Localizer = new ServerLocalisationService(TestLog.For<ServerLocalisationService>(), null!, locale, Json, new());
         var bases = new ItemBaseClassService(TestLog.For<ItemBaseClassService>(), Templates, Localizer);
         bases.HydrateItemBaseClassCache();
@@ -123,7 +127,7 @@ public abstract class ServerFixture
                 Info = new() { Level = 1, Experience = 0 }, Skills = new() { Common = [], Mastering = [] }, Hideout = new(),
                 Health = new(), MoneyTransferLimitData = new(), InsuredItems = [], TaskConditionCounters = [],
                 Inventory = new() { Stash = stash.Id, Equipment = new MongoId(), SortingTable = new MongoId(), Items = [stash] } } } };
-        Saves = new(new(), [], Json, new(null!), null!, null!, TestLog.For<SaveServer>(), _core);
+        Saves = new(new(), [], Json, new(null!), null!, null!, TestLog.For<SaveServer>(), CoreConfig);
         Saves.AddProfile(Profile);
         Profiles = new(TestLog.For<ProfileHelper>(), Templates, Globals, Cloner, Saves, null!, null!, null!, null!);
         Placement = new(TestLog.For<InventoryHelper>(), Http, null!, Profiles, ItemHelper, Localizer, InventoryConfig, Cloner);

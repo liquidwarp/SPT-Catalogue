@@ -24,6 +24,8 @@ On BE `ec4e26d`, the profile-load tests pass `Globals` from the fixture to `Ques
 
 The [server fixture](../Tests/ServerFixture.cs) loads item templates from the selected installation. The [stock save process](../Tests/StockProfileSave.cs) reads and saves a temporary profile without loading Catalogue.
 
+The [disabled content tests](../Tests/DisabledUnlockTests.cs) run SPT’s `DisabledModdedContentService` with Catalogue’s handler on synthetic profiles. They check summary mail, repeated loads, partial restoration before purge, retained receipts, weapon parts, reset and unreadable data.
+
 NUnit verifies that the client requires SPT Core and checks the 48 client `ModulePatch` classes for parameterless constructors and SPT hook attributes. It calls `GetTargetMethod()` for each patch, checks for native method pointer fields on all 45 EFT targets and binds each hook to its target overload. The only expected generic target is `CreateModSlotViews` on the base type of `EditBuildScreen`. Review sibling callers if another generic target appears. [Binding tests](../Tests/ClientPatchTests.cs) · [Patch inventory](PATCHES.md)
 
 ### Client contract checks

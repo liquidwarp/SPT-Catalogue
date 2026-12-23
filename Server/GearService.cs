@@ -37,10 +37,18 @@ public sealed class GearService(ProfileHelper profiles, GearDefinitions gear, In
         var next = reset
             ? new UnlockLedger().Discover(Discovery.Owned(pmc.Inventory), gear)
             : previous.Discover(gear.AllTemplates, gear);
-        if (!previous.Templates.SetEquals(next.Templates))
+        var hasStoredUnlocks = profile.DisabledModdedContent?.ContainsKey(MyModInfo.MOD_GUID) == true;
+        if ((reset && hasStoredUnlocks) || !previous.Templates.SetEquals(next.Templates))
         {
-            StoreLedger(id, profile, previous, previous.WithTemplates(next.Templates));
-            _pendingSaves[id] = 1;
+            var gate = SaveLock(id);
+            await gate.WaitAsync();
+            try
+            {
+                ApplyLedger(profile, previous, previous.WithTemplates(next.Templates));
+                if (reset) profile.DisabledModdedContent?.Remove(MyModInfo.MOD_GUID);
+                _pendingSaves[id] = 1;
+            }
+            finally { gate.Release(); }
         }
         await SaveGrant(id);
         return output;
@@ -62,23 +70,25 @@ public sealed class GearService(ProfileHelper profiles, GearDefinitions gear, In
     private void StoreLedger(MongoId id, SptProfile profile, UnlockLedger previous, UnlockLedger current,
         bool restored = false)
     {
-        var changed = !ReferenceEquals(previous, current);
-        if (!changed && !restored) return;
+        if (!restored && ReferenceEquals(previous, current)) return;
         var gate = SaveLock(id);
         gate.Wait();
-        try
-        {
-            if (changed)
-                foreach (var tpl in current.Templates)
-                {
-                    if (previous.Templates.Contains(tpl) || gear.ExaminedByDefault(tpl)) continue;
-                    // SPT shares examinations between characters. False is an unread handbook entry.
-                    profile.CharacterData?.PmcData?.Encyclopedia?.TryAdd(tpl, false);
-                    profile.CharacterData?.ScavData?.Encyclopedia?.TryAdd(tpl, false);
-                }
-            current.Write(profile);
-        }
+        try { ApplyLedger(profile, previous, current); }
         finally { gate.Release(); }
+    }
+
+    // Caller holds the profile save lock.
+    private void ApplyLedger(SptProfile profile, UnlockLedger previous, UnlockLedger current)
+    {
+        if (!ReferenceEquals(previous, current))
+            foreach (var tpl in current.Templates)
+            {
+                if (previous.Templates.Contains(tpl) || gear.ExaminedByDefault(tpl)) continue;
+                // SPT shares examinations between characters. False is an unread handbook entry.
+                profile.CharacterData?.PmcData?.Encyclopedia?.TryAdd(tpl, false);
+                profile.CharacterData?.ScavData?.Encyclopedia?.TryAdd(tpl, false);
+            }
+        current.Write(profile);
     }
 
     public void Observe(MongoId id)

@@ -340,7 +340,13 @@ On EFT build 48982, Il2CppInterop reports three warnings when Catalogue loads.
 
 A PMC can claim an optic by mail and lose their only copy in a raid. Saving the unlock in the PMC’s profile keeps the optic available after it disappears from inventory. Restoring a backup brings back the matching inventory and unlocks. A wipe starts a fresh catalogue.
 
-Store a single `net.liquidwarp.catalogue` entry in `SptProfile.SptData` extension data with a schema version, the set of earned template IDs, its revision, and separate receipts for the latest spawn and stash cleanup. Each template is recorded once. Saving the receipts alongside inventory makes the two actions recoverable after a lost reply. Keep the selector cache and its revision in memory and fetch a fresh catalogue on reconnect. Keep earned IDs for missing templates so their entries become available if the templates return.
+Store a single `net.liquidwarp.catalogue` entry in `SptProfile.SptData` extension data with a schema version, the active set of earned template IDs, its revision, and separate receipts for the latest spawn and stash cleanup. Saving the receipts alongside inventory makes the two actions recoverable after a lost reply. Keep the selector cache and its revision in memory and fetch a fresh catalogue on reconnect.
+
+When SPT processes disabled content, the [Catalogue handler](../Server/DisabledUnlockHandler.cs) moves missing template IDs into `disabledModdedContent` under the same mod GUID. A receiver with no usable preset stays active while its template exists. SPT restores returning IDs before applying `purgeDisabledModdedContent` to the rest. Each transfer advances the active revision and leaves both receipts intact.
+
+[UnlockLedger.WriteForReload](../Server/UnlockLedger.cs) preserves the first read’s reconciliation of standard weapon parts. The [F12 reset command](../Server/GearService.cs) clears the stored section and publishes the rebuilt ledger under one profile save lock, even if only the stored unlocks changed.
+
+SPT leaves the section alone while Catalogue is absent. The handler logs why it skipped unreadable or unsupported data and leaves it intact. Throwing during profile processing would make SPT reject the profile. [Disabled content tests](../Tests/DisabledUnlockTests.cs)
 
 A separate file keyed to the character would also work. It would need to be backed up, restored, and reset together with the profile, even when a wipe reuses the same account. Using SPT’s existing save path keeps those operations together.
 
