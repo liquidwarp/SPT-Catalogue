@@ -6,7 +6,7 @@ For example, extract with a customized rifle and the weapon-slot picker gains on
 
 ## F12 configuration
 
-The player’s F12 menu exposes eight switches, all **on** by default, and two one-shot Debug buttons. Feature descriptions below use the defaults. [Client settings](../Client/Settings.cs)
+The player’s F12 menu exposes nine switches, all **on** by default, and two one-shot Debug buttons. Feature descriptions below use the defaults. [Client settings](../Client/Settings.cs)
 
 ### Gameplay switches
 
@@ -19,11 +19,12 @@ The player’s F12 menu exposes eight switches, all **on** by default, and two o
 | Prevent selling gear you can spawn to traders | Block PMC sales to any trader, including Fence, when the item or any fitted or packed item is issuable. | Use the trader’s ordinary sale rules. |
 | Prevent listing gear you can spawn on the flea market | Block new flea listings containing any issuable gear, including fitted or packed items. | Use the flea market’s ordinary listing rules. |
 | Allow Modding and Build before constructing the Workbench | Grant early access from the stash context menu and the bottom-menu Edit Build button. | Use EFT’s Workbench bonus for both entry points. |
+| Modify equipped weapons | Change parts in Inspect or Modding and use Edit Build on an equipped weapon out of raid. | Keep EFT’s equipped-weapon restrictions. |
 | Disable insurance | Treat every item as ineligible for new insurance and advance past the pre-raid insurance screen. | Use the usual eligibility checks and raid preparation flow. |
 
-All eight F12 switches live in the player’s BepInEx config. Their values apply to every PMC played from that client installation. [Plugin](../Client/Plugin.cs)
+All nine F12 switches live in the player’s BepInEx config. Their values apply to every PMC played from that client installation. [Plugin](../Client/Plugin.cs)
 
-On EFT build 48982, Catalogue hides **Insure** in the stash menu through `ItemContextInteractionsSwitcher.IsActive` and applies the F12 switch to both insurance eligibility overloads. Normal raid preparation and group invitations consult `MatchmakerOperation.CanShowInsuranceScreen`. Returning false sends the player through EFT’s usual accept-screen branch. SPT processes existing policies and returns as usual. [Insurance patches](../Client/Insurance.cs)
+On EFT build 48982, Catalogue hides **Insure** through `ItemContextInteractionsSwitcher.IsActive` and blocks the action through `IsInteractive`. The same switch marks wrapped items ineligible in `InsuranceCompany.ItemTypeAvailableForInsurance(InsuredItem)`. Normal raid preparation and group invitations consult `MatchmakerOperation.CanShowInsuranceScreen`. Returning false sends the player through EFT’s usual accept-screen branch. SPT processes existing policies and returns as usual. [Insurance patches](../Client/Insurance.cs)
 
 Stash button visibility and flea purchase controls update on their config entries’ change events. Players reopen the affected view for other switches. EFT reads the current setting when binding trader offers, quoting a sale, or checking Workbench access. Deal and sale submission also read the switch at click time. A live Modding swap checks the discard setting at the click and again on delivery. If the setting differs, the fitted part stays in place and the replacement stays in the stash. Edit Build uses the setting when EFT starts assembly. [Stash button](../Client/StashDiscardButton.cs) · [Live swaps](../Client/Selectors.cs) · [Trader UI](../Client/TraderPurchases.cs) · [Workbench hooks](../Client/WorkbenchAccess.cs)
 
@@ -328,13 +329,13 @@ The unlock badge passes reusable, empty IL2CPP nullable values for the tooltip o
 
 The equipment picker and live Modding capture the current UI lifetime token before requesting a copy. Closing the window cancels that visit, even when EFT reuses the same window and slot before the receipt arrives. The spawn path rechecks the session and inventory controller before submission and before resolving issued IDs. [Selector callbacks](../Client/Selectors.cs) · [Spawn transport](../Client/GearClient.cs)
 
-### Expected IL2CPP patch warnings
+### Concrete IL2CPP callers
 
-On EFT build 48982, Il2CppInterop reports three warnings when Catalogue loads.
+- **Equipped weapons.** On EFT 48982, Modding and Edit Build share the same menu check. Catalogue overrides only the failure key `You can't edit equipped weapon` after EFT checks Workbench access. Inspect reports editable vital slots on an equipped weapon as `RaidLock` even outside raids. The Inspect and Modding hooks require an unlocked slot and an unlocked weapon still occupying a slot on the current PMC’s equipment. Inspect keeps the part name and clears the lock tooltip. Edit Build receives the original weapon and a separate preview. EFT retains that original as the assembly body. Standalone Builds keeps its usual receiver list. [Equipped weapon hooks](../Client/EquippedWeapons.cs) · [Assembly](../Client/BuildAssembly.cs)
 
-- **Insurance eligibility.** EFT inlines `ItemTypeAvailableForInsurance(Item)` into `IsInteractive`. Catalogue keeps the postfix so other mods calling the helper directly see the configured restriction. The separate `IsActive` hook controls whether **Insure** appears on the item menu. [Insurance patches](../Client/Insurance.cs)
-- **Workbench taskbar.** `InitBonusController` inlines `BonusChangedHandler`, but it also calls the patched `HasBonus(UnlockWeaponModification)` to set the initial **Builds** button state. The handler prefix covers calls that reach the handler directly. **Builds** was confirmed available immediately after profile load with early Workbench access enabled. [Workbench hooks](../Client/WorkbenchAccess.cs) · [Native call-site checks](../Tests/Test-Contracts.ps1)
-- **Edit Build slots.** Edit Build and live Modding inherit `CreateModSlotViews` from `ItemObserveScreen` and can enter the same native hook. A managed base wrapper can hide the actual editor type. The prefix uses `TryCast<EditBuildScreen>()` on the screen instance for fitted slots and on the selection context for dropdowns. Only an Edit Build weapon with a ready inventory controller gets a shared supply count. The finalizer restores the previous count. The row hook checks the editor and slot independently and calculates supplies if the batch is missing or belongs to another editor. [Edit Build hooks](../Client/EditBuildCarts.cs)
+- **Insurance eligibility.** EFT 48982 inlines `ItemTypeAvailableForInsurance(Item)` into `IsInteractive`. Catalogue checks the button and F12 switch at the caller. Other mods calling the raw `Item` helper directly get EFT’s own answer. The wrapped `InsuredItem` overload has native callers and keeps its own check. [Insurance patches](../Client/Insurance.cs)
+- **Workbench taskbar.** `InitBonusController` inlines `BonusChangedHandler` and calls the patched `HasBonus(UnlockWeaponModification)` to set the initial **Builds** button state. A postfix subscribes after EFT’s handler. If a later event removes the bonus while early access is enabled out of raid, Catalogue asks EFT’s handler to re-enable the button and update its tooltip. The taskbar disposes both subscriptions when it rebinds. [Workbench hooks](../Client/WorkbenchAccess.cs) · [Native call-site checks](../Tests/Test-Contracts.ps1)
+- **Edit Build slots.** Edit Build and live Modding inherit `CreateModSlotViews` from the generic `ItemObserveScreen`. Harmony rejected the inherited lookup and patching the declaring type would intercept both editors. Catalogue scopes each draw to the concrete `WeaponPreview` completion method that invokes `onFinished`, or to `DropDownMenu.Show`. The first eligible row creates a supply count after resolving the native Edit Build screen from its selection context. Each row checks the editor and slot, and the finalizer restores the enclosing draw. [Edit Build hooks](../Client/EditBuildCarts.cs)
 
 ### Why the catalogue lives in the profile
 

@@ -11,10 +11,13 @@ internal sealed class WeaponModificationBonusPatch : ModulePatch
     protected override MethodBase GetTargetMethod() =>
         AccessTools.DeclaredMethod(typeof(BonusController), nameof(BonusController.HasBonus));
 
+    internal static bool Grants(EBonusType type) =>
+        type == EBonusType.UnlockWeaponModification && Settings.EarlyWorkbench.Value && GearClient.OutOfRaid;
+
     [PatchPostfix]
     private static void Postfix(EBonusType type, ref bool __result)
     {
-        if (type == EBonusType.UnlockWeaponModification && !__result && Settings.EarlyWorkbench.Value && GearClient.OutOfRaid)
+        if (!__result && Grants(type))
             __result = true;
     }
 }
@@ -22,13 +25,20 @@ internal sealed class WeaponModificationBonusPatch : ModulePatch
 internal sealed class EditBuildTaskBarPatch : ModulePatch
 {
     protected override MethodBase GetTargetMethod() =>
-        AccessTools.DeclaredMethod(typeof(MenuTaskBar), nameof(MenuTaskBar.BonusChangedHandler));
+        AccessTools.DeclaredMethod(typeof(MenuTaskBar), nameof(MenuTaskBar.InitBonusController));
 
-    // The taskbar caches bonus events separately from the inventory context menu's HasBonus query.
-    [PatchPrefix]
-    private static void Prefix(EBonusType bonusType, ref bool isActive)
+    // Init calls the patched HasBonus. Later bonus events update the button separately.
+    [PatchPostfix]
+    private static void Postfix(MenuTaskBar __instance, BonusController bonusController)
     {
-        if (bonusType == EBonusType.UnlockWeaponModification && Settings.EarlyWorkbench.Value && GearClient.OutOfRaid)
-            isActive = true;
+        Il2CppSystem.Action<bool, EBonusType> listener = (System.Action<bool, EBonusType>)OnChanged;
+        bonusController.add_OnBonusChanged(listener);
+        __instance._bonusDisposables.AddDisposable(destroy: () => bonusController.remove_OnBonusChanged(listener));
+
+        void OnChanged(bool active, EBonusType type)
+        {
+            if (!active && WeaponModificationBonusPatch.Grants(type))
+                __instance.BonusChangedHandler(true, type);
+        }
     }
 }

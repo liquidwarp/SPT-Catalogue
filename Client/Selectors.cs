@@ -193,23 +193,6 @@ internal sealed class EquipSelectionPatch : ModulePatch
     }
 }
 
-internal sealed class EquippedModdingSlotPatch : ModulePatch
-{
-    protected override MethodBase GetTargetMethod() =>
-        AccessTools.DeclaredMethod(typeof(ModdingScreenSlotView), nameof(ModdingScreenSlotView.Show));
-
-    [PatchPostfix]
-    private static void Postfix(ModdingScreenSlotView __instance, IItemObserverScreen moddingScreen,
-        CompoundItem item, Slot slot)
-    {
-        // Show disables pointer input on every equipped vital slot, even when the
-        // inventory context menu allowed this weapon to be opened for modding.
-        if (__instance._locked && ((Il2CppObjectBase)moddingScreen).TryCast<WeaponModdingScreen>() != null && item is Weapon && !slot.Locked &&
-            !(item.CurrentAddress is SlotItemAddress address && address.Slot.Locked) && GearClient.OutOfRaid)
-            __instance.SetLockedStatus(false);
-    }
-}
-
 internal sealed class ReplaceModdingPartPatch : ModulePatch
 {
     protected override MethodBase GetTargetMethod() =>

@@ -24,7 +24,7 @@ On BE `ec4e26d`, the profile-load tests pass `Globals` from the fixture to `Ques
 
 The [server fixture](../Tests/ServerFixture.cs) loads item templates from the selected installation. The [stock save process](../Tests/StockProfileSave.cs) reads and saves a temporary profile without loading Catalogue.
 
-NUnit verifies that the client requires SPT Core and checks the 48 client `ModulePatch` classes for parameterless constructors and SPT hook attributes. It calls `GetTargetMethod()` for each patch, checks for native method pointer fields on all 45 EFT targets and binds each hook to its target overload. The only expected generic target is `CreateModSlotViews` on the base type of `EditBuildScreen`. Review sibling callers if another generic target appears. [Binding tests](../Tests/ClientPatchTests.cs) · [Patch inventory](PATCHES.md)
+NUnit verifies that the client requires SPT Core and checks the 50 client `ModulePatch` classes for parameterless constructors and SPT hook attributes. It calls `GetTargetMethod()` for each patch, checks for native method pointer fields on all 46 EFT targets and binds each hook to its target overload. It flags inherited lookups, generic targets and methods marked as inlined. The target table checks the insurance and equipped weapon hooks independently because both use `IsInteractive`. [Binding tests](../Tests/ClientPatchTests.cs) · [Patch inventory](PATCHES.md)
 
 ### Client contract checks
 
@@ -38,13 +38,15 @@ dotnet tool run pwsh -- -NoProfile -File Tests/Test-Contracts.ps1 -SPTPath $sptP
 
 The script round-trips profile data with SPT’s serializer, checks the installed wrapper signatures, and verifies native call sites for profile activation, inventory delivery, picker rows and trader payment. With a client DLL, it flags cleanup callbacks compiled as `AddDisposable<System.Action>` and checks the grid-address filter for loose spares, native container casts in preset matching, compiled preset hooks, F12 configuration and insurance eligibility. [Contract script](../Tests/Test-Contracts.ps1)
 
-The compiled slot draw prefix must check the native editor type. In a requested UI session, open the same item in Edit Build and live Modding. Check fitted slots and dropdown rows in each screen. Only Edit Build should change availability icons. [Edit Build hooks](../Client/EditBuildCarts.cs)
+The contract checks verify the exact equipped weapon rejection key in the compiled menu hook and trace the native preview completion delegate through to the fitted slot draw. The row postfix must check the native editor type. In a requested UI session, open the same item in Edit Build and live Modding. Check fitted slots and dropdown rows in each screen. Only Edit Build should change availability icons. [Edit Build hooks](../Client/EditBuildCarts.cs)
 
 If a later build changes a checked RVA or instruction, inspect the new native call path before updating its expected bytes. [Native call-site checks](../Tests/Test-Contracts.ps1)
 
 Use in-game checks for Harmony detours, Unity layout and F12 controls, native loadout planning, slot conflicts, network acknowledgements and cleanup after assembly.
 
 ## In-game verification
+
+With **Modify equipped weapons** enabled, equip a rifle and keep a second copy in the stash. Remove and refit a vital part in Inspect, swap it in Modding, then open Edit Build from the equipped rifle and assemble a compatible preset. Check that the same receiver stays equipped and the spare remains untouched. Reopen each view after disabling the switch and check EFT’s restrictions. Also check a locked weapon, a locked slot, armor, an in-raid inspection and a PMC without Workbench access. [Equipped weapon hooks](../Client/EquippedWeapons.cs)
 
 For a requested UI check, pass the target SPT installation’s root to the session runner with `-SPTPath`. The runner installs Catalogue there and uses that installation for the session. Installation preserves an existing server [settings.json](../Server/settings.json) and the client’s F12 configuration. Before a default-settings run, compare the server file with the linked copy and check the [F12 defaults](DESIGN.md#gameplay-switches). [SPT UI session skill](../Skills/spt-ui-session/SKILL.md)
 

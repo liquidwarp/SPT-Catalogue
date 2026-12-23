@@ -1,10 +1,10 @@
 # Harmony patch inventory
 
-Catalogue patches **48 runtime targets** across 45 EFT client methods and 3 SPT server methods. The client registers 48 `ModulePatch` classes through SPT’s `PatchManager`. The equipment picker, modding dropdown and currency exchange each have two patches on one method. A target with multiple hooks counts once. [Client registration](../Client/Plugin.cs) · [Server registration](../Server/Lifecycle.cs)
+Catalogue patches **49 runtime targets** across 46 EFT client methods and 3 SPT server methods. The client registers 50 `ModulePatch` classes through SPT’s `PatchManager`. The equipment picker, modding dropdown, context menu interaction check and currency exchange each have two patches on one method. A target with multiple hooks counts once. [Client registration](../Client/Plugin.cs) · [Server registration](../Server/Lifecycle.cs)
 
 NUnit resolves the EFT targets and checks each hook against the generated IL2CPP wrapper signature. [Binding tests](../Tests/ClientPatchTests.cs)
 
-EFT build 48982 reports three expected Il2CppInterop warnings for the insurance eligibility helper, the Workbench taskbar handler and the Edit Build slot draw. [Warning explanations](DESIGN.md#expected-il2cpp-patch-warnings)
+The insurance menu, Workbench taskbar and Edit Build slots use [concrete IL2CPP callers](DESIGN.md#concrete-il2cpp-callers) on EFT build 48982.
 
 ## Server ownership scans
 
@@ -25,8 +25,8 @@ The main menu loads the PMC’s catalogue for inventory tiles in and out of raid
 | `MenuCataloguePatch` | `MainMenuShowOperation.ActivatePreparedProfile` | Prefix | Preloads the PMC catalogue and subscribes to inventory additions and screen changes. Registers `LeaveMenu` through the profile’s action overload to release those subscriptions on disposal. Editor entry starts a catalogue read. Opening mail or receiving gear that could unlock refreshes visible **+** tabs. An open non-Fence Buy tab waits for the delivery read. [Menu hook](../Client/ItemUnlockTab.cs) · [Catalogue refresh](../Client/GearClient.cs) |
 | `ItemUnlockTabPatch` | `GridItemView.UpdateInfo` | Postfix | Shows **+** when the item or an eligible fitted part is missing from the PMC’s spawnable catalogue. Hover shows the base item’s unlock status and, when present, the count of fitted attachments not yet unlocked. [Source](../Client/ItemUnlockTab.cs) |
 | `ItemUnlockTabPatch.Mastery` | `SlotItemView.ValidateMastering` | Postfix | Repositions the tab after layout when the equipment slot shows or hides its weapon mastery bar. [Source](../Client/ItemUnlockTab.cs) |
-| `WeaponModificationBonusPatch` | `BonusController.HasBonus` | Postfix | With early access enabled, grants the weapon-modification bonus for the stash context menu, making Modding and Edit Build available before Workbench construction. |
-| `EditBuildTaskBarPatch` | `MenuTaskBar.BonusChangedHandler` | Prefix | Supplies the same active bonus to the taskbar’s separate event handler so the bottom-menu Edit Build button is available. |
+| `WeaponModificationBonusPatch` | `BonusController.HasBonus` | Postfix | With early access enabled, grants the weapon-modification bonus for the stash context menu and initial Edit Build button state before Workbench construction. [Source](../Client/WorkbenchAccess.cs) |
+| `EditBuildTaskBarPatch` | `MenuTaskBar.InitBonusController` | Postfix | Listens for weapon modification bonus loss and restores early access to Edit Build for the lifetime of this taskbar binding. [Source](../Client/WorkbenchAccess.cs) |
 | `SpareMagazines` | `BaseInventoryItemContextInteractions(ItemContext, ItemUiContext, Il2CppReferenceArray<CompoundItem>, Il2CppSystem.Action)` constructor | Postfix | Adds **Spawn spare magazines** only to the ordinary inventory menu for an owned weapon with an unlocked detachable magazine fitted. Rechecks the fitted model on click and issues empty copies to the main stash. A 1×1 gives three, a 1×2 or 1×3 gives two in either orientation, and other shapes give one. [Source](../Client/SpareMagazines.cs) |
 
 ## Client equipment-slot picker
@@ -49,8 +49,10 @@ Live Modding fits a physical attachment. Edit Build lets the player plan a weapo
 | Patch | Target | Hook | Feature |
 | --- | --- | --- | --- |
 | `ModdingDropdown` | `DropDownMenu.Show(ModdingSelectableItemContext, ModdingScreenSlotView, ItemController)` | Postfix | Resolves the native editor type and appends compatible unlocked parts after EFT builds its rows, including when the native list is empty. [Dropdown](../Client/Selectors.cs) · [Loose stash check](../Client/PreviewRows.cs) |
-| `EquippedModdingSlotPatch` | `ModdingScreenSlotView.Show` | Postfix | Restores hover and click on editable vital slots of equipped weapons. [Source](../Client/Selectors.cs) |
-| `EditBuildCarts.Draw` and `EditBuildCarts.DrawDropdown` | `ItemObserveScreen<EditBuildScreenController, EditBuildScreen>.CreateModSlotViews` and `DropDownMenu.Show` | Prefix + finalizer | Checks the native screen or dropdown owner with `TryCast<EditBuildScreen>()`. Only Edit Build shares a supply count across rows. Restores the enclosing draw on exit. [Source](../Client/EditBuildCarts.cs) |
+| `EquippedWeapons.Menu` | `ItemContextInteractionsSwitcher.IsInteractive(EItemInfoButton)` | Postfix | Allows Modding and Edit Build when only the equipped weapon restriction blocked the action. [Source](../Client/EquippedWeapons.cs) |
+| `EquippedWeapons.Inspect` | `ItemSpecificationPanel.GetModLockedState(Slot)` | Postfix | Unlocks editable vital slots in Inspect for the PMC’s equipped weapon outside raids. [Source](../Client/EquippedWeapons.cs) |
+| `EquippedWeapons.Modding` | `ModdingScreenSlotView.Show` | Postfix | Restores hover and click on editable vital slots of equipped weapons. [Source](../Client/EquippedWeapons.cs) |
+| `EditBuildCarts.Draw` and `EditBuildCarts.DrawDropdown` | `WeaponPreview.__c__DisplayClass23_0.Method_Internal_Void_Token_IEasyBundle_0` and `DropDownMenu.Show` | Prefix + finalizer | Shares one supply count across Edit Build rows during preview completion or dropdown drawing. Restores the enclosing draw on exit. [Source](../Client/EditBuildCarts.cs) |
 | `EditBuildCarts` | `ModdingSelectableItemView.NewModdingSelectableItemView` | Postfix | Sets the green card or red cart only for short, locked attachments in Edit Build. Checks unlocks for a fresh standalone build and counts physical parts for an owned receiver. [Row binding](../Client/EditBuildCarts.cs) · [Supply count](../Client/BuildSupplies.cs) |
 | `ReplaceModdingPartPatch` | `WeaponModdingManipulation.Select(Item, Slot, bool simulate, out Error)` | Prefix | Checks fit on hover. A preview click repeats the check, requests a stash copy and rechecks the screen, slot and occupant on delivery. A changed discard choice leaves a replacement in the stash. Handles owned swaps and **NONE** using the discard setting and stows loaded magazines. [Source](../Client/Selectors.cs) |
 | `MissingBuildItemsPatch` | `EditBuildScreen.GetMissingBuildItems` | Postfix | Corrects shortage quantities for unlocked parts, accounting for installed parts, loose copies, and children fitted to those copies. Each physical part counts once. |
@@ -106,7 +108,7 @@ Trader sales and flea listings each have a default-on switch. Each enabled switc
 | Patch | Target | Hook | Feature |
 | --- | --- | --- | --- |
 | `InsuranceMenuPatch` | `ItemContextInteractionsSwitcher.IsActive(EItemInfoButton)` | Postfix | Hides **Insure** when **Disable insurance** is on. [Source](../Client/Insurance.cs) |
-| `InsuranceEligibilityPatch` | `InsuranceCompany.ItemTypeAvailableForInsurance(Item)` | Postfix | Marks the item ineligible on direct interop calls when **Disable insurance** is on. [Source](../Client/Insurance.cs) |
+| `InsuranceEligibilityPatch` | `ItemContextInteractionsSwitcher.IsInteractive(EItemInfoButton)` | Prefix | Returns a failed result for **Insure** when **Disable insurance** is on. All other interactions use EFT’s usual checks. [Source](../Client/Insurance.cs) |
 | `InsuredItemEligibilityPatch` | `InsuranceCompany.ItemTypeAvailableForInsurance(InsuredItem)` | Postfix | Applies the same switch to the wrapped item. [Source](../Client/Insurance.cs) |
 | `SkipInsuranceScreenPatch` | `MatchmakerOperation.CanShowInsuranceScreen()` | Postfix | Returns false when insurance is disabled so the matchmaker takes its usual path to the accept screen. [Source](../Client/Insurance.cs) |
 

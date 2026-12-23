@@ -1,12 +1,11 @@
-using System.Collections.Generic;
 using System.Reflection;
 using EFT.InventoryLogic;
 using EFT.UI;
 using EFT.UI.DragAndDrop;
 using EFT.UI.WeaponModding;
 using HarmonyLib;
-using Il2CppInterop.Runtime.InteropTypes;
 using SPTushonka.Reflection.Patching;
+using PreviewLoad = EFT.UI.WeaponModding.WeaponPreview.__c__DisplayClass23_0;
 
 namespace Liquidwarp.Catalogue.Client;
 
@@ -15,29 +14,30 @@ internal sealed partial class EditBuildCarts : ModulePatch
     protected override MethodBase GetTargetMethod() =>
         AccessTools.DeclaredMethod(typeof(ModdingSelectableItemView), nameof(ModdingSelectableItemView.NewModdingSelectableItemView));
 
-    [System.ThreadStatic] private static Batch? _batch;
+    private struct DrawState
+    {
+        public bool Active;
+        public Batch? Batch;
+    }
 
-    // The stock list and the missing fitted occurrences are shared only while EFT is drawing these rows.
+    [System.ThreadStatic] private static DrawState _draw;
+
+    // The preview completion invokes CreateModSlotViews on the shared ItemObserveScreen base.
+    // Start counting only when the first Edit Build row actually binds.
     private sealed class Draw : ModulePatch
     {
         protected override MethodBase GetTargetMethod() =>
-            AccessTools.Method(typeof(EditBuildScreen), "CreateModSlotViews");
+            AccessTools.DeclaredMethod(typeof(PreviewLoad), nameof(PreviewLoad.Method_Internal_Void_Token_IEasyBundle_0));
 
         [PatchPrefix]
-        internal static void Prefix(Il2CppObjectBase __instance, object __0, out Batch? __state)
+        internal static void Prefix(out DrawState __state)
         {
-            __state = _batch;
-            // CreateModSlotViews can receive the shared ItemObserveScreen wrapper for either editor.
-            var owner = __0 is ModdingSelectableItemContext context
-                ? (Il2CppObjectBase)context.ModdingSelectionContext
-                : __instance;
-            var screen = owner?.TryCast<EditBuildScreen>();
-            _batch = screen != null && GearClient.ReadyFor(screen.InventoryController) && screen.Item is Weapon plan
-                ? new Batch(screen, plan) : null;
+            __state = _draw;
+            _draw = new DrawState { Active = true };
         }
 
         [PatchFinalizer]
-        private static void Finalizer(Batch? __state) => _batch = __state;
+        private static void Finalizer(DrawState __state) => _draw = __state;
     }
 
     private sealed class DrawDropdown : ModulePatch
@@ -47,11 +47,10 @@ internal sealed partial class EditBuildCarts : ModulePatch
                 [typeof(ModdingSelectableItemContext), typeof(ModdingScreenSlotView), typeof(ItemController)]);
 
         [PatchPrefix]
-        private static void Prefix(Il2CppObjectBase __instance, object __0, out Batch? __state) =>
-            Draw.Prefix(__instance, __0, out __state);
+        private static void Prefix(out DrawState __state) => Draw.Prefix(out __state);
 
         [PatchFinalizer]
-        private static void Finalizer(Batch? __state) => _batch = __state;
+        private static void Finalizer(DrawState __state) => _draw = __state;
     }
 
     [PatchPostfix]
@@ -59,7 +58,12 @@ internal sealed partial class EditBuildCarts : ModulePatch
     {
         if (sourceContext.ModdingSelectionContext.TryCast<EditBuildScreen>() is not { } screen || sourceContext.Slot == null ||
             item is not Mod mod || !GearClient.ReadyFor(screen.InventoryController) || screen.Item is not Weapon plan) return;
-        var batch = _batch != null && NativeIdentity.Same(_batch.Screen, screen) ? _batch : new Batch(screen, plan);
+        var batch = _draw.Batch;
+        if (batch == null || !NativeIdentity.Same(batch.Screen, screen))
+        {
+            batch = new Batch(screen, plan);
+            if (_draw.Active) _draw.Batch = batch;
+        }
         SetIcons(__instance, batch.Availability(sourceContext.Slot, mod));
     }
 

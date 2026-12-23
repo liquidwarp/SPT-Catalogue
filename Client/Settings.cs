@@ -15,6 +15,7 @@ internal static class Settings
     internal static ConfigEntry<bool> PreventTraderSelling = null!;
     internal static ConfigEntry<bool> PreventFleaListing = null!;
     internal static ConfigEntry<bool> EarlyWorkbench = null!;
+    internal static ConfigEntry<bool> ModifyEquippedWeapons = null!;
     internal static ConfigEntry<bool> DisableInsurance = null!;
     private static ConfigEntryBase? _confirm;
     private static IEftSession? _profileSession;
@@ -27,6 +28,8 @@ internal static class Settings
             "Discard the removed parts from modding or build. Loaded magazines are kept.");
         EarlyWorkbench = config.Bind("Modding", "Allow Modding and Build before constructing the Workbench", true,
             "Enable both screens before building the Workbench.");
+        ModifyEquippedWeapons = config.Bind("Modding", "Modify equipped weapons", true,
+            "Change parts in Inspect or Modding and assemble builds on equipped weapons out of raid.");
         PreventBuying = config.Bind("Trading", "Prevent buying unlocked gear from traders", true,
             "Block purchase of gear from traders if every eligible part is unlocked.");
         PreventFleaBuying = config.Bind("Trading", "Prevent buying unlocked gear on the flea market", true,

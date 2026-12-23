@@ -16,6 +16,7 @@ Supporting changes, individually configurable:
 - Insurance is unavailable and its pre-raid screen skipped.
 - Attachments replaced in modding and build are discarded rather than dropped into the stash.
 - Modding and build can be used before constructing the hideout workbench.
+- Weapons can be modded while equipped in the stash.
 - Spawned gear is not marked as found in raid.
 
 ## UI

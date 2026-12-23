@@ -1,4 +1,5 @@
 using System.Reflection;
+using Comfort.Common;
 using EFT;
 using EFT.InventoryLogic;
 using EFT.UI;
@@ -13,24 +14,29 @@ internal sealed class InsuranceMenuPatch : ModulePatch
     protected override MethodBase GetTargetMethod() =>
         AccessTools.DeclaredMethod(typeof(ItemContextInteractionsSwitcher), nameof(ItemContextInteractionsSwitcher.IsActive));
 
+    internal static bool Blocks(EItemInfoButton button) =>
+        button == EItemInfoButton.Insure && Settings.DisableInsurance.Value;
+
     [PatchPostfix]
     private static void Postfix(EItemInfoButton button, ref bool __result)
     {
-        if (button == EItemInfoButton.Insure && Settings.DisableInsurance.Value)
+        if (Blocks(button))
             __result = false;
     }
 }
 
 internal sealed class InsuranceEligibilityPatch : ModulePatch
 {
+    // EFT inlines the Item overload into the context menu's interaction check.
     protected override MethodBase GetTargetMethod() =>
-        AccessTools.DeclaredMethod(typeof(InsuranceCompany), nameof(InsuranceCompany.ItemTypeAvailableForInsurance), [typeof(Item)]);
+        AccessTools.DeclaredMethod(typeof(ItemContextInteractionsSwitcher), nameof(ItemContextInteractionsSwitcher.IsInteractive));
 
-    [PatchPostfix]
-    private static void Postfix(ref bool __result)
+    [PatchPrefix]
+    private static bool Prefix(EItemInfoButton button, ref IResult __result)
     {
-        if (Settings.DisableInsurance.Value)
-            __result = false;
+        if (!InsuranceMenuPatch.Blocks(button)) return true;
+        __result = new FailedResult("Insurance is disabled.");
+        return false;
     }
 }
 

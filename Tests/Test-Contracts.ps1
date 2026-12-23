@@ -210,11 +210,19 @@ try {
     Assert-Code 'Item context menu queries UnlockWeaponModification' 0x1538ECB 'BA10000000'
     Assert-Call 'ShowContextMenu gets interactions for the right-clicked item' 0x15A8867 0x15A4170
     Assert-Call 'The inventory menu factory calls the patched base constructor' 0x15A4821 0x15291C0
-    Assert-Call 'Item context menu checks the bonus' 0x1538ED3 0x253E080
+    Assert-Call 'Taskbar subscribes to bonus updates' 0x15C7FB7 0x253CB20
     Assert-Code 'Taskbar queries UnlockWeaponModification' 0x15C800E 'BA10000000'
     Assert-Call 'Taskbar checks the bonus' 0x15C8013 0x253E080
+    Assert-Call 'Modding and Edit Build check the Workbench first' 0x1538ED3 0x253E080
+    Assert-Call 'Modding and Edit Build check equipped status' 0x1538EE5 0x15364F0
+    Assert-Call 'Inspect checks equipment for vital slots' 0x1551E8F 0x11176B0
+    Assert-Code 'Edit Build passes the preview and original weapon separately' 0x15D49A1 '4C8B4278488B5270'
+    Assert-Code 'Edit Build retains the addressed weapon as the assembly body' 0x15D4E91 '4989BE58020000'
     Assert-Call 'Raid setup checks whether to show insurance' 0xA43134 0xA3FAE0
     Assert-Call 'Group invitation checks whether to show insurance' 0xA43671 0xA3FAE0
+    Assert-Code 'WeaponPreview forwards the loaded tokens to the completion method' 0x17EBCE7 'E904000000'
+    Assert-Code 'WeaponPreview reads onFinished' 0x17EC223 '488B5B384885DB'
+    Assert-Code 'WeaponPreview invokes onFinished in the draw scope' 0x17EC273 '488B43184C8B4328488B4B40488B12FFD0'
     Assert-Call 'The preview completion callback draws the fitted slots' 0x3588AAC 0x323E6C0
     Assert-Call 'Deal validates the offer' 0x16E5114 0x16E3AB0
     Assert-Call 'Deal approves exchange' 0x16E515B 0x1F26170
@@ -257,12 +265,21 @@ if ($ClientAssembly) {
         if ($traderUi.Methods.Body.Instructions.Operand.FullName -ccontains 'System.Void EFT.Trading.Assortment::SelectItem(EFT.InventoryLogic.Item)') {
             throw 'Refreshing trader prices must preserve the native offer selection.'
         }
-        $draw = $plugin.GetType("$namespace.EditBuildCarts/Draw").Methods | Where-Object Name -ceq 'Prefix'
+        $taskbar = $plugin.GetType("$namespace.EditBuildTaskBarPatch")
+        $taskbarCalls = @($taskbar.Methods.Body.Instructions.Operand.Name) + @($taskbar.NestedTypes.Methods.Body.Instructions.Operand.Name)
+        foreach ($call in 'add_OnBonusChanged','remove_OnBonusChanged','get__bonusDisposables','BonusChangedHandler') {
+            if ($taskbarCalls -cnotcontains $call) { throw "Missing taskbar bonus integration: $call" }
+        }
+        $weaponMenu = $plugin.GetType("$namespace.EquippedWeapons/Menu").Methods | Where-Object Name -ceq 'Postfix'
+        if ($weaponMenu.Body.Instructions.Operand -cnotcontains "You can't edit equipped weapon") {
+            throw 'The equipped weapon override must match the exact EFT rejection key.'
+        }
+        $draw = $plugin.GetType("$namespace.EditBuildCarts").Methods | Where-Object Name -ceq 'Postfix'
         $editorCast = $draw.Body.Instructions.Operand | Where-Object {
             $_ -is [Mono.Cecil.GenericInstanceMethod] -and $_.Name -ceq 'TryCast' -and
-            $_.DeclaringType.Name -ceq 'Il2CppObjectBase' -and $_.GenericArguments[0].FullName -ceq 'EFT.UI.EditBuildScreen'
+            $_.GenericArguments[0].FullName -ceq 'EFT.UI.EditBuildScreen'
         }
-        if (!$editorCast) { throw 'The shared slot draw must resolve the native Edit Build screen.' }
+        if (!$editorCast) { throw 'A fitted slot or dropdown row must resolve the native Edit Build screen.' }
         $dropdown = $plugin.GetType("$namespace.ModdingDropdown").Methods | Where-Object Name -ceq 'Postfix'
         $calls = $dropdown.Body.Instructions.Operand | Where-Object { $_ -is [Mono.Cecil.MethodReference] }
         foreach ($editor in 'EFT.UI.EditBuildScreen','EFT.UI.WeaponModding.WeaponModdingScreen') {
@@ -374,7 +391,7 @@ if ($ClientAssembly) {
         $settings.GetMethod('Bind', $flags).Invoke($null, (, $config))
         $switches = @($config.Keys | Where-Object { $config[$_].SettingType -eq [bool] })
         $buttons = @($config.Keys | Where-Object Section -ceq 'Debug')
-        if ($config.Count -ne 10 -or $switches.Count -ne 8 -or $buttons.Count -ne 2) { throw 'Unexpected F12 controls.' }
+        if ($config.Count -ne 11 -or $switches.Count -ne 9 -or $buttons.Count -ne 2) { throw 'Unexpected F12 controls.' }
         foreach ($key in $switches) {
             if (!$config[$key].BoxedValue) { throw "Expected $key to default on." }
         }
@@ -382,13 +399,29 @@ if ($ClientAssembly) {
             if (!$config[$key].Description.Tags[0].CustomDrawer) { throw "Missing F12 button for $key." }
         }
         $config['Stash', 'Show stash cleanup button'].BoxedValue = $false
+        $config['Modding', 'Modify equipped weapons'].BoxedValue = $false
+        if ($settings.GetField('ModifyEquippedWeapons', $flags).GetValue($null).Value -or
+            !$settings.GetField('EarlyWorkbench', $flags).GetValue($null).Value) { throw 'The equipped and Workbench switches are coupled.' }
         if ($settings.GetField('ShowStashDiscard', $flags).GetValue($null).Value -or
             !$settings.GetField('DiscardParts', $flags).GetValue($null).Value) { throw 'The stash and modding switches are coupled.' }
-        $insurance = $client.GetType("$namespace.InsuranceEligibilityPatch", $true).GetMethod('Postfix', $flags)
+        $insurance = $client.GetType("$namespace.InsuredItemEligibilityPatch", $true).GetMethod('Postfix', $flags)
+        $interactive = $client.GetType("$namespace.InsuranceEligibilityPatch", $true).GetMethod('Prefix', $flags)
         $menu = $client.GetType("$namespace.InsuranceMenuPatch", $true).GetMethod('Postfix', $flags)
+        $blocks = $menu.DeclaringType.GetMethod('Blocks', $flags)
         $buttonType = $menu.GetParameters()[0].ParameterType
         foreach ($disabled in $true, $false) {
             $config['Insurance', 'Disable insurance'].BoxedValue = $disabled
+            foreach ($button in 'Insure', 'Modding') {
+                $action = [Enum]::Parse($buttonType, $button)
+                $blocked = $disabled -and $button -eq 'Insure'
+                if ($blocks.Invoke($null, (, $action)) -ne $blocked) {
+                    throw "Incorrect insurance restriction for $button with Disable insurance set to $disabled."
+                }
+                # The blocked branch creates a native FailedResult, which requires the running game.
+                if (!$blocked -and !$interactive.Invoke($null, [object[]]@($action, $null))) {
+                    throw "Unexpected interaction block for $button with Disable insurance set to $disabled."
+                }
+            }
             foreach ($eligible in $true, $false) {
                 $arguments = [object[]]@($eligible)
                 $insurance.Invoke($null, $arguments)

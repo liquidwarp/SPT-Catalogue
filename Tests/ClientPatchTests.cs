@@ -37,10 +37,21 @@ public sealed class ClientPatchTests
             var interop = context.LoadFromAssemblyPath(Path.Combine(bep, "core", "Il2CppInterop.Common.dll"));
             var nativeField = interop.GetType("Il2CppInterop.Common.Il2CppInteropUtils")!
                 .GetMethod("GetIl2CppMethodInfoPointerFieldForGeneratedMethod", Methods)!;
+            // Check each hook independently, even when two features share a target.
+            var expectedTargets = new Dictionary<string, (string Type, string Method)>
+            {
+                ["EditBuildCarts.Draw"] = ("EFT.UI.WeaponModding.WeaponPreview+__c__DisplayClass23_0", "Method_Internal_Void_Token_IEasyBundle_0"),
+                ["EditBuildTaskBarPatch"] = ("EFT.UI.MenuTaskBar", "InitBonusController"),
+                ["EquippedWeapons.Inspect"] = ("EFT.UI.ItemSpecificationPanel", "GetModLockedState"),
+                ["EquippedWeapons.Menu"] = ("EFT.UI.ItemContextInteractionsSwitcher", "IsInteractive"),
+                ["EquippedWeapons.Modding"] = ("EFT.UI.WeaponModding.ModdingScreenSlotView", "Show"),
+                ["InsuranceEligibilityPatch"] = ("EFT.UI.ItemContextInteractionsSwitcher", "IsInteractive"),
+                ["SpareMagazines"] = ("EFT.UI.BaseInventoryItemContextInteractions", ".ctor")
+            };
             var targets = new HashSet<MethodBase>();
             var errors = new List<string>();
             var patches = plugin.GetTypes().Where(t => t.BaseType?.FullName == "SPTushonka.Reflection.Patching.ModulePatch").ToArray();
-            Assert.That(patches, Has.Length.EqualTo(48), "Some methods have separate patches for different features.");
+            Assert.That(patches, Has.Length.EqualTo(50), "Some methods have separate patches for different features.");
             foreach (var patch in patches)
             {
                 try
@@ -52,6 +63,13 @@ public sealed class ClientPatchTests
                     var lookup = patch.GetMethod("GetTargetMethod", BindingFlags.Instance | BindingFlags.NonPublic)!;
                     var target = (MethodBase?)lookup.Invoke(instance, null) ?? throw new MissingMethodException("Target lookup returned null");
                     targets.Add(target);
+                    var name = patch.DeclaringType is { } parent ? $"{parent.Name}.{patch.Name}" : patch.Name;
+                    if (expectedTargets.Remove(name, out var expected))
+                        Assert.That((target.DeclaringType?.FullName, target.Name), Is.EqualTo(expected), name);
+                    if (target.ReflectedType != target.DeclaringType)
+                        errors.Add($"{patch.FullName} resolves an inherited member. Harmony requires the declared method.");
+                    if (target.CustomAttributes.Any(a => a.AttributeType.FullName == "Il2CppInterop.Common.Attributes.InlinedIntoAttribute"))
+                        errors.Add($"{target.DeclaringType}.{target.Name} is inlined. Check its native callers.");
                     if (nativeField.Invoke(null, [target]) == null)
                         errors.Add($"{target.DeclaringType}.{target.Name} has no native method pointer field.");
                     var hooks = patch.GetMethods(Methods | BindingFlags.DeclaredOnly)
@@ -69,18 +87,14 @@ public sealed class ClientPatchTests
                 catch (Exception ex) { errors.Add($"{patch.FullName}: {ex.GetBaseException().Message}"); }
             }
             Assert.That(errors, Is.Empty, string.Join(Environment.NewLine, errors));
-            var editor = context.LoadFromAssemblyName(new AssemblyName("Assembly-CSharp")).GetType("EFT.UI.EditBuildScreen", true)!;
+            Assert.That(expectedTargets.Keys, Is.Empty, "Expected patches were not discovered.");
             var genericTargets = targets.Where(m => m.IsGenericMethod || m.DeclaringType!.IsGenericType);
-            Assert.That(genericTargets.Select(m => (m.DeclaringType, m.Name)),
-                Is.EqualTo(new[] { (editor.BaseType, "CreateModSlotViews") }),
-                "Review shared IL2CPP bodies and sibling callers before patching another generic target.");
-            Assert.That(targets.Any(m => m.IsConstructor && m.DeclaringType?.FullName == "EFT.UI.BaseInventoryItemContextInteractions"),
-                Is.True, "The inventory context menu calls the base constructor directly when creating its interactions.");
+            Assert.That(genericTargets, Is.Empty, "Review shared IL2CPP bodies and sibling callers before patching a generic target.");
             var liveSelect = targets.SingleOrDefault(m => m.DeclaringType?.FullName == "EFT.InventoryLogic.WeaponModdingManipulation" &&
                 m.Name == "Select");
             Assert.That(liveSelect?.GetParameters().Select(p => p.Name), Is.EqualTo(new[] { "item", "slot", "simulate", "error" }),
                 "The Modding screen dispatches directly to the concrete selection override for hover and click.");
-            Assert.That(targets, Has.Count.EqualTo(45), "Update the runtime patch inventory when the number of EFT targets changes.");
+            Assert.That(targets, Has.Count.EqualTo(46), "Update the runtime patch inventory when the number of EFT targets changes.");
         }
         finally { context.Unload(); }
     }
