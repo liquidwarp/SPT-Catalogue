@@ -270,10 +270,6 @@ if ($ClientAssembly) {
         foreach ($call in 'add_OnBonusChanged','remove_OnBonusChanged','get__bonusDisposables','BonusChangedHandler') {
             if ($taskbarCalls -cnotcontains $call) { throw "Missing taskbar bonus integration: $call" }
         }
-        $weaponMenu = $plugin.GetType("$namespace.EquippedWeapons/Menu").Methods | Where-Object Name -ceq 'Postfix'
-        if ($weaponMenu.Body.Instructions.Operand -cnotcontains "You can't edit equipped weapon") {
-            throw 'The equipped weapon override must match the exact EFT rejection key.'
-        }
         $draw = $plugin.GetType("$namespace.EditBuildCarts").Methods | Where-Object Name -ceq 'Postfix'
         $editorCast = $draw.Body.Instructions.Operand | Where-Object {
             $_ -is [Mono.Cecil.GenericInstanceMethod] -and $_.Name -ceq 'TryCast' -and
@@ -399,8 +395,8 @@ if ($ClientAssembly) {
             if (!$config[$key].Description.Tags[0].CustomDrawer) { throw "Missing F12 button for $key." }
         }
         $config['Stash', 'Show stash cleanup button'].BoxedValue = $false
-        $config['Modding', 'Modify equipped weapons'].BoxedValue = $false
-        if ($settings.GetField('ModifyEquippedWeapons', $flags).GetValue($null).Value -or
+        $config['Modding', 'Modify equipped gear'].BoxedValue = $false
+        if ($settings.GetField('ModifyEquippedGear', $flags).GetValue($null).Value -or
             !$settings.GetField('EarlyWorkbench', $flags).GetValue($null).Value) { throw 'The equipped and Workbench switches are coupled.' }
         if ($settings.GetField('ShowStashDiscard', $flags).GetValue($null).Value -or
             !$settings.GetField('DiscardParts', $flags).GetValue($null).Value) { throw 'The stash and modding switches are coupled.' }
@@ -435,7 +431,22 @@ if ($ClientAssembly) {
                 }
             }
         }
-        Write-Output 'PASS  F12 defaults, debug drawers, independent stash/discard switches and the compiled insurance hook.'
+        try {
+            foreach ($hasGearSetting in $false, $true) {
+                $saved = "[Modding]`nModify equipped weapons = false`n"
+                if ($hasGearSetting) { $saved += "Modify equipped gear = true`n" }
+                [IO.File]::WriteAllText($temp, $saved)
+                $upgraded = $configType.GetConstructor([type[]]@([string], [bool])).Invoke([object[]]@($temp, $false))
+                $upgraded.SaveOnConfigSet = $false
+                $settings.GetMethod('Bind', $flags).Invoke($null, (, $upgraded))
+                if ($upgraded.Count -ne $config.Count -or $upgraded['Modding', 'Modify equipped gear'].BoxedValue -ne $hasGearSetting) {
+                    throw 'The single gear switch must preserve the weapon preference unless a gear preference already exists.'
+                }
+            }
+        } finally {
+            [IO.File]::Delete($temp)
+        }
+        Write-Output 'PASS  F12 defaults, debug drawers, equipped gear preference migration, stash/discard switches and insurance rules.'
     } finally {
         $context.remove_Resolving($resolver)
         $context.Unload()

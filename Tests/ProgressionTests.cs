@@ -308,15 +308,28 @@ public sealed class ProgressionTests : ServerFixture
         }
     }
 
-    [Test]
-    public void ArmorIncludesIntegralInsertsAndExcludesRemovablePlates()
+    [TestCase("545cdb794bdc2d3a198b456a")] // 6B43
+    [TestCase("5d5d87f786f77427997cfaef")] // A18
+    public async Task ArmorIncludesIntegralInsertsAndExcludesEvenUnlockedRemovablePlates(string armor)
     {
-        var armor = Templates.Items.Values.First(t => t.Type == "Item" && t.Properties?.Slots?.Any(s =>
-            s.Properties?.Filters?.Any(f => f.Locked == true && f.Plate.HasValue) == true) == true &&
-            Gear.Eligible(t.Id) && Gear.Recipe(t.Id).Length > 1);
-        var armorTree = Gear.Create(armor.Id);
-        Assert.That(armorTree.Skip(1).All(i => !Gear.Eligible(i.Template)), Is.True);
-        Assert.That(armorTree.Skip(1).All(i => i.Upd!.Repairable!.Durability == i.Upd.Repairable.MaxDurability), Is.True);
+        var slots = Templates.Items[armor].Properties!.Slots!;
+        var front = slots.Single(s => s.Name == "Front_plate").Properties!.Filters!.Single();
+        var plate = front.Plate!.Value.ToString();
+        Award(armor, plate);
+        var result = await Issue(1, (armor, 1));
+        Assert.That(result.Warnings, Is.Empty);
+        var added = result.ProfileChanges[Session].Items!.NewItems!;
+        var carrier = added.Single(i => i.Template == armor);
+        var panels = added.Where(i => i.ParentId == carrier.Id.ToString()).ToArray();
+        Assert.That(panels, Is.Not.Empty);
+        Assert.That(panels.Select(i => i.SlotId), Is.EquivalentTo(
+            slots.Where(s => s.Properties!.Filters!.Any(f => f.Locked == true)).Select(s => s.Name)));
+        Assert.That(panels.All(i => !Gear.Eligible(i.Template)), Is.True);
+        Assert.That(panels.All(i => i.Upd!.Repairable!.Durability == i.Upd.Repairable.MaxDurability), Is.True);
+
+        var separate = await Issue(2, (plate, 1));
+        Assert.That(separate.Warnings, Is.Empty);
+        Assert.That(separate.ProfileChanges[Session].Items!.NewItems!.Single().Template.ToString(), Is.EqualTo(plate));
     }
 
     [Test]

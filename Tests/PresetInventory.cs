@@ -10,8 +10,12 @@ namespace Il2CppInterop.Runtime.InteropTypes.Arrays
 
 namespace EFT.InventoryLogic
 {
+    internal enum EItemInfoButton { Modding, EditBuild, Insure }
+    internal enum EItemPinLockState { Free, Pinned, Locked }
+
     internal class Item(string template, int count = 1)
     {
+        internal EItemPinLockState PinLockState { get; set; }
         internal string Id { get; } = Guid.NewGuid().ToString("N");
         internal string TemplateId => template;
         internal string StringTemplateId => template;
@@ -27,6 +31,10 @@ namespace EFT.InventoryLogic
         internal Container Container => container;
     }
     internal sealed class GridItemAddress(Grid grid) : ItemAddress(grid);
+    internal sealed class SlotItemAddress(Slot slot) : ItemAddress(slot)
+    {
+        internal Slot Slot => slot;
+    }
 
     internal abstract class Container(Item parent, string id)
     {
@@ -37,6 +45,7 @@ namespace EFT.InventoryLogic
 
     internal sealed class Slot(Item parent, string id, Item? item) : Container(parent, id)
     {
+        internal bool Locked { get; set; }
         internal Item? ContainedItem => item;
         internal override IEnumerable<Item> Items => item == null ? [] : [item];
         internal ItemFilter[]? Filters { get; init; }
@@ -87,7 +96,7 @@ namespace EFT.InventoryLogic
             var slot = new Slot(this, id, item);
             Slots.Add(slot);
             Containers.Add(slot);
-            if (item != null) item.CurrentAddress = new ItemAddress(slot);
+            if (item != null) item.CurrentAddress = new SlotItemAddress(slot);
             return slot;
         }
     }

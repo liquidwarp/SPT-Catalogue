@@ -42,9 +42,9 @@ public sealed class ClientPatchTests
             {
                 ["EditBuildCarts.Draw"] = ("EFT.UI.WeaponModding.WeaponPreview+__c__DisplayClass23_0", "Method_Internal_Void_Token_IEasyBundle_0"),
                 ["EditBuildTaskBarPatch"] = ("EFT.UI.MenuTaskBar", "InitBonusController"),
-                ["EquippedWeapons.Inspect"] = ("EFT.UI.ItemSpecificationPanel", "GetModLockedState"),
-                ["EquippedWeapons.Menu"] = ("EFT.UI.ItemContextInteractionsSwitcher", "IsInteractive"),
-                ["EquippedWeapons.Modding"] = ("EFT.UI.WeaponModding.ModdingScreenSlotView", "Show"),
+                ["EquippedGear.Inspect"] = ("EFT.UI.ItemSpecificationPanel", "GetModLockedState"),
+                ["EquippedGear.Menu"] = ("EFT.UI.ItemContextInteractionsSwitcher", "IsInteractive"),
+                ["EquippedGear.Modding"] = ("EFT.UI.WeaponModding.ModdingScreenSlotView", "Show"),
                 ["InsuranceEligibilityPatch"] = ("EFT.UI.ItemContextInteractionsSwitcher", "IsInteractive"),
                 ["SpareMagazines"] = ("EFT.UI.BaseInventoryItemContextInteractions", ".ctor")
             };

@@ -1,9 +1,50 @@
+using EFT.InventoryLogic;
+using Liquidwarp.Catalogue.Client;
 using NUnit.Framework;
 
 namespace Liquidwarp.Catalogue.Tests;
 
 public sealed class ClientDecisionTests
 {
+    [TestCase("helmet", "You can't edit equipped armor", true)]
+    [TestCase("helmet", "You can't edit equipped weapon", true)]
+    [TestCase("armor", "You can't edit equipped armor", true)]
+    [TestCase("rig", "You can't edit equipped armor", true)]
+    [TestCase("rifle", "You can't edit equipped weapon", true)]
+    [TestCase("rifle", "bonus/UnlockWeaponModification_required", false)]
+    [TestCase("helmet", "Item locked", false)]
+    [TestCase("armor", null, false)]
+    public void EquippedGearMenu(string template, string? error, bool allowModding)
+    {
+        Item item = template == "rifle" ? new Weapon(template) : new CompoundItem(template);
+        Assert.That(EquippedGear.Allows(item, EItemInfoButton.Modding, error), Is.EqualTo(allowModding));
+        Assert.That(EquippedGear.Allows(item, EItemInfoButton.EditBuild, error), Is.EqualTo(allowModding && item is Weapon));
+        Assert.That(EquippedGear.Allows(item, EItemInfoButton.Insure, error), Is.False);
+    }
+
+    [Test]
+    public void EquippedGearRequiresTheCurrentPmcAndAnUnlockedItemAndSlot()
+    {
+        var equipment = new InventoryEquipment();
+        var helmet = new CompoundItem("helmet");
+        var slot = equipment.Fit("Headwear", helmet);
+        Assert.That(EquippedGear.IsEditable(helmet, equipment), Is.True);
+        Assert.That(EquippedGear.IsEditable(helmet, new InventoryEquipment()), Is.False);
+        Assert.That(EquippedGear.IsEditable(helmet, null), Is.False);
+
+        slot.Locked = true;
+        Assert.That(EquippedGear.IsEditable(helmet, equipment), Is.False);
+        slot.Locked = false;
+        helmet.PinLockState = EItemPinLockState.Locked;
+        Assert.That(EquippedGear.IsEditable(helmet, equipment), Is.False);
+
+        var visor = new Mod("visor");
+        helmet.Fit("visor", visor);
+        Assert.That(EquippedGear.IsEditable(visor, equipment), Is.False);
+        var stale = new CompoundItem("helmet") { CurrentAddress = helmet.CurrentAddress };
+        Assert.That(EquippedGear.IsEditable(stale, equipment), Is.False);
+    }
+
     [Test]
     public void BuildShortagesCountRepeatedPartsInTemplateOrder()
     {
