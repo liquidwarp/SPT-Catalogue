@@ -1,6 +1,7 @@
 using System;
 using BepInEx.Configuration;
 using EFT;
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using UnityEngine;
 
 namespace Liquidwarp.Catalogue.Client;
@@ -17,8 +18,9 @@ internal static class Settings
     internal static ConfigEntry<bool> EarlyWorkbench = null!;
     internal static ConfigEntry<bool> ModifyEquippedGear = null!;
     internal static ConfigEntry<bool> DisableInsurance = null!;
-    private static ConfigEntryBase? _confirm;
-    private static IEftSession? _profileSession;
+    private static (ConfigEntryBase Entry, IEftSession Session, GUIContent Label)? _confirm;
+    private static Il2CppReferenceArray<GUILayoutOption>? _noOptions;
+    private static GUIContent? _cancel;
 
     internal static void Bind(ConfigFile config)
     {
@@ -50,44 +52,43 @@ internal static class Settings
 
     private static void Button(ConfigFile config, string name, string description, bool reset)
     {
+        GUIContent? label = null, disabled = null, explanation = null;
         config.Bind("Debug", name, string.Empty, new ConfigDescription(description, null,
-            new ConfigurationManagerAttributes { CustomDrawer = entry => Draw(entry, reset) }));
-    }
+            new ConfigurationManagerAttributes { CustomDrawer = Draw }));
 
-    private static void Draw(ConfigEntryBase entry, bool reset)
-    {
-        var session = GearClient.DebugSession;
-        if (session == null)
+        void Draw(ConfigEntryBase entry)
         {
-            _confirm = null;
-            _profileSession = null;
-            var enabled = GUI.enabled;
-            GUI.enabled = false;
-            GUILayout.Button(new GUIContent(entry.Definition.Key, "Available with an active catalogue out of raid."));
-            GUI.enabled = enabled;
-            return;
-        }
-        if (entry == _confirm && NativeIdentity.Same(session, _profileSession))
-        {
-            GUILayout.BeginVertical();
-            GUILayout.Label(entry.Description.Description);
-            if (GUILayout.Button($"Confirm for {session.Profile.Nickname}"))
+            // Bind also runs outside Unity. Create native objects on first draw and reuse them across GUI events.
+            var options = _noOptions ??= new(0);
+            var session = GearClient.DebugSession;
+            if (session == null)
             {
                 _confirm = null;
-                _profileSession = null;
-                GearClient.ChangeCatalogue(session, reset);
+                var enabled = GUI.enabled;
+                GUI.enabled = false;
+                GUILayout.Button(disabled ??= new GUIContent(name, "Available with an active catalogue out of raid."), options);
+                GUI.enabled = enabled;
+                return;
             }
-            if (GUILayout.Button("Cancel"))
-            {
+            if (_confirm is { } pending && !NativeIdentity.Same(session, pending.Session))
                 _confirm = null;
-                _profileSession = null;
+            if (_confirm is { } confirm && entry == confirm.Entry)
+            {
+                GUILayout.BeginVertical(options);
+                GUILayout.Label(explanation ??= new GUIContent(description), options);
+                if (GUILayout.Button(confirm.Label, options))
+                {
+                    _confirm = null;
+                    GearClient.ChangeCatalogue(session, reset);
+                }
+                if (GUILayout.Button(_cancel ??= new GUIContent("Cancel"), options))
+                    _confirm = null;
+                GUILayout.EndVertical();
             }
-            GUILayout.EndVertical();
-        }
-        else if (GUILayout.Button(entry.Definition.Key))
-        {
-            _confirm = entry;
-            _profileSession = session;
+            else if (GUILayout.Button(label ??= new GUIContent(name), options))
+            {
+                _confirm = (entry, session, new GUIContent($"Confirm for {session.Profile.Nickname}"));
+            }
         }
     }
 

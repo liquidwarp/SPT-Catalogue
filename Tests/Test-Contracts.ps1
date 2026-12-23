@@ -247,6 +247,16 @@ if ($ClientAssembly) {
                 $_ -is [Mono.Cecil.MethodReference] -and $_.DeclaringType.Name -ceq 'DropDownMenu' -and $_.Name -in 'Show', 'Close'
             }
             if ($menuCalls) { throw "$($type.FullName) controls the attachment dropdown." }
+            if ($type.FullName -clike "$namespace.Settings*") {
+                # Both null options and managed params arrays allocate a native array on every draw.
+                foreach ($call in $type.Methods.Body.Instructions) {
+                    if ($call.Operand.DeclaringType.FullName -cne 'UnityEngine.GUILayout' -or
+                        $call.Operand.Name -cnotin 'Button', 'Label', 'BeginVertical') { continue }
+                    if ($call.Previous.OpCode.Code -eq 'Ldnull' -or $call.Operand.Parameters[-1].ParameterType.IsArray) {
+                        throw "F12 drawers must pass cached IL2CPP layout options to $($call.Operand.Name)."
+                    }
+                }
+            }
         }
         $hint = $plugin.GetType("$namespace.ItemUnlockTab").Methods | Where-Object Name -ceq 'ShowHint'
         $show = $hint.Body.Instructions | Where-Object {

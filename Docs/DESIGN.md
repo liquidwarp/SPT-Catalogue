@@ -36,6 +36,8 @@ Direct trader sales and flea listings follow SPT’s own rules. The server inven
 
 Enable the buttons out of raid once the active PMC’s catalogue is available. Show a confirmation naming that PMC and explaining the effect. Each click sends a one-shot command to the SPT server, which resolves the PMC from the session and updates the profile’s unlock ledger.
 
+The [Debug drawers](../Client/Settings.cs) create their `GUIContent` labels and a shared empty `Il2CppReferenceArray<GUILayoutOption>` on first use so configuration binding can run outside Unity. Passing a managed array or omitting the options makes the IL2CPP wrappers allocate an array on each GUI event. The confirmation label belongs to the pending action and expires when the drawer sees a different or unavailable session.
+
 - **Unlock all eligible gear** adds every eligible template in the loaded database, including modded gear, in one update. Use normal discovery and examination rules. The picker offers only issuable builds. The action creates zero inventory items. [Eligibility and recipes](../Server/GearDefinitions.cs)
 - **Reset catalogue to currently owned gear** replaces the template set with one discovery pass over equipment, stash, sorting table and supported hideout displays, including nested contents and standard parts earned with a weapon. Historical unlocks outside that set are lost. Preserve handbook knowledge and the last spawn receipt so a retried grant cannot issue a duplicate. [Ownership roots](../Server/Discovery.cs) · [Unlock ledger](../Server/UnlockLedger.cs)
 
