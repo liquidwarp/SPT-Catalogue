@@ -120,6 +120,7 @@ internal sealed class StashDiscardButton
         GearClient.Updated -= Refresh;
         Settings.ShowStashDiscard.SettingChanged -= VisibilityChanged;
         _dialog?.Close();
+        _button._labelOn.GetComponent<Button>().onClick.RemoveListener(Ask);
         _button.gameObject.SetActive(false);
         Object.Destroy(_button.gameObject);
     }

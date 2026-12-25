@@ -31,14 +31,16 @@ internal sealed class EditBuildTaskBarPatch : ModulePatch
     [PatchPostfix]
     private static void Postfix(MenuTaskBar __instance, BonusController bonusController)
     {
-        Il2CppSystem.Action<bool, EBonusType> listener = (System.Action<bool, EBonusType>)OnChanged;
+        var listener = BonusListener(__instance);
         bonusController.add_OnBonusChanged(listener);
         __instance._bonusDisposables.AddDisposable(destroy: () => bonusController.remove_OnBonusChanged(listener));
-
-        void OnChanged(bool active, EBonusType type)
-        {
-            if (!active && WeaponModificationBonusPatch.Grants(type))
-                __instance.BonusChangedHandler(true, type);
-        }
     }
+
+    // Keep the listener separate from the cleanup closure that holds it.
+    private static Il2CppSystem.Action<bool, EBonusType> BonusListener(MenuTaskBar bar) =>
+        (System.Action<bool, EBonusType>)((active, type) =>
+        {
+            if (!active && bar != null && WeaponModificationBonusPatch.Grants(type))
+                bar.BonusChangedHandler(true, type);
+        });
 }

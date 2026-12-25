@@ -26,6 +26,8 @@ The [server fixture](../Tests/ServerFixture.cs) loads item templates from the se
 
 NUnit verifies that the client requires SPT Core and checks the 50 client `ModulePatch` classes for parameterless constructors and SPT hook attributes. It calls `GetTargetMethod()` for each patch, checks for native method pointer fields on all 46 EFT targets and binds each hook to its target overload. It flags inherited lookups, generic targets and methods marked as inlined. The target table checks the insurance and equipped gear hooks independently because both use `IsInteractive`. [Binding tests](../Tests/ClientPatchTests.cs) · [Patch inventory](PATCHES.md)
 
+The [preview tag tests](../Tests/PreviewTagLayoutTests.cs) run the [layout code](../Client/PreviewTagLayout.cs) with a managed panel and item context. They resize the same preview twice, restore its original anchors, size and position on disposal or reuse, and check that a late disposal leaves the next item alone. These checks cover saved layout state. Visual placement still needs an in-game check.
+
 ### Client contract checks
 
 The build supplies `-SPTPath` and `-ClientAssembly`. To run the checks independently after a build, restore the pinned PowerShell host and run the script from the repository root.

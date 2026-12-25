@@ -100,6 +100,7 @@ internal sealed class TraderPurchases
         if (_modeChanged == null) return;
         GearClient.Updated -= Refresh;
         _screen.remove_OnTradingModeChanged(_modeChanged);
+        _modeChanged = null;
         Repaint();
     }
 

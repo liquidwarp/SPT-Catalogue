@@ -101,7 +101,12 @@ internal sealed class EquipPreviewTagPatch : ModulePatch
         if (__instance._viewList == null) return;
         foreach (var (item, row) in __instance._viewList)
         {
-            if (!PreviewRows.IsPreview(item) || !(row is GridItemView view) || view == null) continue;
+            if (row is not GridItemView view || view == null) continue;
+            if (!PreviewRows.IsPreview(item))
+            {
+                if (view._tagColor != null) PreviewTagLayout.Restore(view._tagColor.rectTransform);
+                continue;
+            }
             if (__instance._placeHolder != null && __instance._placeHolder.activeSelf) __instance._placeHolder.SetActive(false);
             var label = view.TagName;
             if (label == null) continue;
@@ -116,35 +121,9 @@ internal sealed class EquipPreviewTagPatch : ModulePatch
             label.text = "Spawn";
             label.gameObject.SetActive(true);
             var rect = view._tagColor.rectTransform;
-            PlacePreviewTag(view, rect, Mathf.Max(60f, label.preferredWidth + 12f));
+            PreviewTagLayout.Place(view.ItemContext, rect, Mathf.Max(60f, label.preferredWidth + 12f));
             rect.gameObject.SetActive(true);
         }
-    }
-
-    private static void PlacePreviewTag(GridItemView view, RectTransform rect, float width)
-    {
-        var anchorMin = rect.anchorMin;
-        var anchorMax = rect.anchorMax;
-        var size = rect.sizeDelta;
-        var position = rect.anchoredPosition;
-        var height = rect.rect.height;
-
-        // Keep the native tag panel behind the item caption.
-        rect.SetInsetAndSizeFromParentEdge(RectTransform.Edge.Left, 1f, width);
-        rect.SetInsetAndSizeFromParentEdge(RectTransform.Edge.Top, 1f, height);
-
-        // EFT can lend this row and its native tag panel to an owned item next.
-        var binding = view.ItemContext;
-        void Restore()
-        {
-            binding.OnDisposed -= Restore;
-            if (rect == null) return;
-            rect.anchorMin = anchorMin;
-            rect.anchorMax = anchorMax;
-            rect.sizeDelta = size;
-            rect.anchoredPosition = position;
-        }
-        binding.OnDisposed += Restore;
     }
 }
 

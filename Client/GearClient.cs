@@ -260,7 +260,7 @@ internal static partial class GearClient
     {
         var completion = new TaskCompletionSource<IResult>();
         var payload = Newtonsoft.Json.Linq.JObject.Parse(command);
-        session.SendOperationRightNow(payload, (Action<IResult>)completion.SetResult);
+        session.SendOperationRightNow(payload, (Action<IResult>)(result => completion.TrySetResult(result)));
         return completion.Task;
     }
 
