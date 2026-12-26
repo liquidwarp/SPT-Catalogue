@@ -48,9 +48,18 @@ public sealed class GearDefinitions(TemplateTable templates, GlobalTable globals
     internal bool IsGrid(MongoId parent, string? slot) => slot != null &&
         templates.Items.TryGetValue(parent, out var item) && item.Properties?.Grids?.Any(g => g?.Name == slot) == true;
 
-    internal bool IsChamberedAmmo(Item parent, Item child) => child.SlotId != null &&
-        MatchesFilter(child.Template, BaseClasses.AMMO) && templates.Items.TryGetValue(parent.Template, out var item) &&
-        item.Properties?.Chambers?.Any(c => c?.Name == child.SlotId) == true;
+    internal bool IsLoadedAmmo(Item parent, Item child)
+    {
+        if (child.SlotId == null || !MatchesFilter(child.Template, BaseClasses.AMMO) ||
+            !templates.Items.TryGetValue(parent.Template, out var item) || item.Properties is not { } props) return false;
+        if (props.Chambers?.Any(slot => slot?.Name == child.SlotId) == true) return true;
+        if (!MatchesFilter(parent.Template, BaseClasses.MAGAZINE)) return false;
+        return props.Cartridges?.Any(slot => slot?.Name == child.SlotId) == true ||
+            (MatchesFilter(parent.Template, BaseClasses.CYLINDER_MAGAZINE) &&
+             props.Slots?.Any(slot => slot?.Name == child.SlotId) == true);
+    }
+
+    internal int StackLimit(MongoId template) => templates.Items[template].Properties?.StackMaxSize ?? 0;
 
     internal bool IsIssuedIntegralInsert(Item parent, Item child) =>
         MatchesFilter(child.Template, BaseClasses.BUILT_IN_INSERTS) &&

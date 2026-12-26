@@ -193,17 +193,14 @@ public sealed class GearService(ProfileHelper profiles, GearDefinitions gear, In
 
         if (request.Sequence != receipt.Sequence)
         {
-            try { receipt = StashCleanup.Plan(pmc.Inventory, ledger, gear, request.Sequence, request.RequestId!); }
+            PmcData staged;
+            try { (staged, receipt) = StashCleanup.Stage(pmc, ledger, gear, inventory, id, request); }
             catch (SpawnRejected ex) { return http.AppendErrorToOutput(output, ex.Message); }
-            // RemoveItem updates both lists. Work on copies until the full operation is ready to publish.
-            var staged = pmc with { Inventory = pmc.Inventory with { Items = [.. pmc.Inventory.Items] },
-                InsuredItems = [.. pmc.InsuredItems ?? []] };
-            foreach (var root in receipt.RootIds) inventory.RemoveItem(staged, root, id);
             var gate = SaveLock(id);
             await gate.WaitAsync(ct);
             try
             {
-                pmc.Inventory.Items = staged.Inventory.Items;
+                pmc.Inventory.Items = staged.Inventory!.Items;
                 pmc.InsuredItems = staged.InsuredItems;
                 (ledger with { Discard = receipt }).Write(profile);
                 _pendingSaves[id] = 1;
@@ -211,9 +208,17 @@ public sealed class GearService(ProfileHelper profiles, GearDefinitions gear, In
             finally { gate.Release(); }
         }
         await SaveGrant(id);
-        // EFT applies del entries only to IDs present locally. Replay can repair a lost delta.
+        // EFT removes the old trees before adding the loose stacks. Replay only surviving stash
+        // items from the saved receipt, never unload or grant the rounds a second time.
+        var delta = output.ProfileChanges[id].Items!;
         foreach (var root in receipt.RootIds)
-            output.ProfileChanges[id].Items!.DeletedItems!.Add(new DeletedItem { Id = root });
+            delta.DeletedItems!.Add(new DeletedItem { Id = root });
+        if (receipt.AmmoIds.Length > 0)
+        {
+            var ammo = receipt.AmmoIds.ToHashSet();
+            var stash = pmc.Inventory.Stash.Value.ToString();
+            delta.NewItems!.AddRange(pmc.Inventory.Items!.Where(i => i.ParentId == stash && ammo.Contains(i.Id.ToString())));
+        }
         return output;
     }
 

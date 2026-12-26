@@ -345,14 +345,24 @@ internal static partial class GearClient
             _pendingDiscard = null;
             throw new InvalidOperationException(string.IsNullOrEmpty(error) ? "Check the stash before trying again." : error);
         }
-        // A lost item-event response can leave the local stash one deletion delta behind.
+        // A lost response can leave both the deleted gear and its returned ammo out of sync.
         var deleted = new HashSet<string>(receipt.RootIds);
+        var returned = new HashSet<string>(receipt.AmmoIds);
         bool NeedsSync()
         {
-            if (deleted.Count != 0)
-                foreach (var item in inventory.Inventory.GetPlayerItems(EPlayerItems.All))
-                    if (deleted.Contains(item.Id)) return true;
-            return false;
+            if (deleted.Count == 0) return false;
+            var stale = false;
+            var present = 0;
+            foreach (var item in inventory.Inventory.GetPlayerItems(EPlayerItems.All))
+            {
+                var id = item.Id;
+                if (deleted.Contains(id)) stale = true;
+                if (returned.Contains(id)) present++;
+            }
+            if (!stale && present == returned.Count) return false;
+            // Replaying a partial addition would try to add an existing stack twice.
+            if (present > 0) throw new InvalidOperationException("Reload the profile to synchronize the inventory.");
+            return true;
         }
         if (NeedsSync())
         {

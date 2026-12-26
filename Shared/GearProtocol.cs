@@ -102,6 +102,7 @@ public sealed class DiscardReceipt
     [JsonPropertyName("sequence")] public long Sequence { get; set; }
     [JsonPropertyName("requestId")] public string RequestId { get; set; } = "";
     [JsonPropertyName("rootIds")] public string[] RootIds { get; set; } = Array.Empty<string>();
+    [JsonPropertyName("ammoIds")] public string[] AmmoIds { get; set; } = Array.Empty<string>();
     [JsonPropertyName("skipped")] public int Skipped { get; set; }
 }
 
