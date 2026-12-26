@@ -9,7 +9,7 @@
         <Authors>Liquidwarp</Authors>
         <ModName>Catalogue</ModName>
         <ModGuidPrefix>net.liquidwarp</ModGuidPrefix>
-        <Version>2.1.2</Version>
+        <Version>2.1.3</Version>
         <ServerSPTVersion>~5.0</ServerSPTVersion>
         <ClientSPTVersion>~5.0</ClientSPTVersion>
         <Product>$(ModName)</Product>
