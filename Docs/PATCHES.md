@@ -2,9 +2,7 @@
 
 Catalogue patches **49 runtime targets** across 46 EFT client methods and 3 SPT server methods. The client registers 50 `ModulePatch` classes through SPT’s `PatchManager`. The equipment picker, modding dropdown, context menu interaction check and currency exchange each have two patches on one method. A target with multiple hooks counts once. [Client registration](../Client/Plugin.cs) · [Server registration](../Server/Lifecycle.cs)
 
-NUnit resolves the EFT targets and checks each hook against the generated IL2CPP wrapper signature. [Binding tests](../Tests/ClientPatchTests.cs)
-
-The insurance menu, Workbench taskbar and Edit Build slots use [concrete IL2CPP callers](DESIGN.md#concrete-il2cpp-callers) on EFT build 48982.
+[Binding tests](../Tests/ClientPatchTests.cs) verify the generated signatures. [Contract checks](../Tests/Test-Contracts.ps1) verify the compiled hooks and native call sites, including the [concrete callers](DESIGN.md#concrete-il2cpp-callers) used on EFT 48982.
 
 ## Server ownership scans
 
@@ -111,7 +109,3 @@ Trader sales and flea listings each have a default-on switch. Each enabled switc
 | `InsuranceEligibilityPatch` | `ItemContextInteractionsSwitcher.IsInteractive(EItemInfoButton)` | Prefix | Returns a failed result for **Insure** when **Disable insurance** is on. All other interactions use EFT’s usual checks. [Source](../Client/Insurance.cs) |
 | `InsuredItemEligibilityPatch` | `InsuranceCompany.ItemTypeAvailableForInsurance(InsuredItem)` | Postfix | Applies the same switch to the wrapped item. [Source](../Client/Insurance.cs) |
 | `SkipInsuranceScreenPatch` | `MatchmakerOperation.CanShowInsuranceScreen()` | Postfix | Returns false when insurance is disabled so the matchmaker takes its usual path to the accept screen. [Source](../Client/Insurance.cs) |
-
-## Test-only hooks
-
-NUnit resolves the production patch targets against the installed wrappers. The contract script checks native call sites and compiled hooks. [Binding tests](../Tests/ClientPatchTests.cs) · [Contract checks](../Tests/Test-Contracts.ps1)

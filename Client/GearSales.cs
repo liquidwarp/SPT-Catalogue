@@ -1,5 +1,4 @@
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using Comfort.Common;
 using EFT.InventoryLogic;
 using EFT.Trading;
@@ -13,31 +12,11 @@ namespace Liquidwarp.Catalogue.Client;
 internal static class GearSales
 {
     private const string SaleWarning = "This sale contains gear you can spawn.";
-    private static readonly ConditionalWeakTable<ItemTemplate, StrongBox<bool>> Covered = new();
-
-    internal static bool CoversTemplate(ItemTemplate template) => Covered.GetValue(template, Classify).Value;
-
-    private static StrongBox<bool> Classify(ItemTemplate template)
-    {
-        if (template is WeaponTemplate { weapClass: GearCategories.SpecialWeaponClass }) return new(false);
-        var included = false;
-        if (template._type == NodeType.Item && !template.QuestItem && template.Width > 0 && template.Height > 0)
-        {
-            var parent = template;
-            for (var depth = 0; parent != null && depth < GearCategories.MaxDepth; depth++, parent = parent.Parent)
-            {
-                var id = parent.StringId;
-                if (GearCategories.Exclusions.Contains(id)) return new(false);
-                included |= GearCategories.Families.Contains(id);
-            }
-        }
-        return new(included);
-    }
 
     internal static bool ContainsGear(Item? item, bool unlockedOnly = false)
     {
         if (item == null) return false;
-        bool Included(Item part) => unlockedOnly ? GearClient.IsUnlocked(part) : CoversTemplate(part.Template);
+        bool Included(Item part) => unlockedOnly ? GearClient.IsUnlocked(part) : GearClient.CoversTemplate(part);
         if (Included(item)) return true;
         if (item is ContainerCollection collection)
             foreach (var child in collection.GetAllItemsFromCollection())

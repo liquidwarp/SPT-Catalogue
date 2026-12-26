@@ -5,16 +5,36 @@ using Il2CppInterop.Runtime.InteropTypes.Arrays;
 
 namespace Il2CppInterop.Runtime.InteropTypes.Arrays
 {
-    internal sealed class Il2CppReferenceArray<T> : List<T>;
+    internal sealed class Il2CppReferenceArray<T> : List<T>
+    {
+        internal int Length => Count;
+    }
 }
 
 namespace EFT.InventoryLogic
 {
     internal enum EItemInfoButton { Modding, EditBuild, Insure }
     internal enum EItemPinLockState { Free, Pinned, Locked }
+    internal enum NodeType { Item, Node }
+
+    internal class ItemTemplate(string id)
+    {
+        internal int Reads { get; private set; }
+        internal string StringId { get { Reads++; return new string(id.AsSpan()); } }
+        internal ItemTemplate? Parent { get; init; }
+        internal NodeType _type { get; init; }
+        internal bool QuestItem { get; init; }
+        internal int Width => 1;
+        internal int Height => 1;
+    }
+    internal sealed class WeaponTemplate(string id, string family) : ItemTemplate(id)
+    {
+        internal string weapClass => family;
+    }
 
     internal class Item(string template, int count = 1)
     {
+        internal virtual ItemTemplate Template { get; init; } = new(template);
         internal EItemPinLockState PinLockState { get; set; }
         internal string Id { get; } = Guid.NewGuid().ToString("N");
         internal string TemplateId => template;
@@ -43,10 +63,10 @@ namespace EFT.InventoryLogic
         internal abstract IEnumerable<Item> Items { get; }
     }
 
-    internal sealed class Slot(Item parent, string id, Item? item) : Container(parent, id)
+    internal class Slot(Item parent, string id, Item? item) : Container(parent, id)
     {
         internal bool Locked { get; set; }
-        internal Item? ContainedItem => item;
+        internal virtual Item? ContainedItem => item;
         internal override IEnumerable<Item> Items => item == null ? [] : [item];
         internal ItemFilter[]? Filters { get; init; }
         internal bool CanAccept(Item candidate) => Filters == null || Filters.Any(f => f.Filter.Contains(candidate.TemplateId));
@@ -79,6 +99,7 @@ namespace EFT.InventoryLogic
     internal class ContainerCollection(string template) : Item(template)
     {
         internal List<Container> Containers { get; } = [];
+        internal IEnumerable<Item> GetAllItemsFromCollection() => Containers.SelectMany(c => c.Items);
         internal Container? GetContainer(string id) => Containers.Find(c => c.ID == id);
         internal Grid AddGrid(string id = "main")
         {
@@ -137,7 +158,11 @@ namespace EFT.InventoryLogic
     {
         internal Condition? Repairable { get; } = new(current, maximum);
     }
-    internal sealed class Stash() : CompoundItem("stash");
+    internal sealed class Stash() : CompoundItem("stash")
+    {
+        internal ItemTemplate? StashTemplate { get; init; }
+        internal override ItemTemplate Template => StashTemplate ?? base.Template;
+    }
     internal sealed class SortingTable() : CompoundItem("table");
     internal sealed class SimpleContainer() : CompoundItem("case");
     internal sealed class LootContainer() : CompoundItem("container");
@@ -169,10 +194,11 @@ namespace Liquidwarp.Catalogue.Client
         internal static bool Same(object? a, object? b) => ReferenceEquals(a, b);
     }
 
-    internal static class GearClient
+    internal static partial class GearClient
     {
         internal static readonly HashSet<string> Unlocked = [];
-        internal static bool IsUnlocked(Item item) => Unlocked.Contains(item.TemplateId);
+        internal static int _revision;
+        internal static bool Ready => _revision >= 0;
         internal static bool ReadyFor(EFT.UI.EditBuildScreen screen) => true;
     }
 

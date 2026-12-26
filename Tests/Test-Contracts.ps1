@@ -149,6 +149,8 @@ try {
         Write-Output "PASS  $typeName has the expected method signatures."
     }
     $properties = @{
+        'EFT.InventoryLogic.Item' = @('Template')
+        'EFT.InventoryLogic.Slot' = @('ContainedItem')
         'EFT.UI.WeaponModding.ModdingScreenSlotView' = @('_locked', '_inventoryController')
         'EFT.UI.WeaponModding.DropDownMenu' = @('_itemsCollection', '_itemsContainer')
         'EFT.MainMenuShowOperation' = @('InventoryController', '_profileDisposables')
@@ -258,7 +260,16 @@ if ($ClientAssembly) {
                 }
             }
         }
-        $hint = $plugin.GetType("$namespace.ItemUnlockTab").Methods | Where-Object Name -ceq 'ShowHint'
+        $badge = $plugin.GetType("$namespace.ItemUnlockTab")
+        $create = $badge.Methods | Where-Object Name -ceq 'CreateTab'
+        if ($create.Body.Instructions.OpCode.Code -contains 'Newarr') {
+            throw 'Badge creation must reuse the native component arrays.'
+        }
+        $slots = $plugin.GetType("$namespace.GearClient").Methods | Where-Object Name -ceq 'LockedAttachments'
+        if ($slots.Body.Instructions.Operand.Name -ccontains 'GetEnumerator') {
+            throw 'Reading fitted slots must not allocate an IL2CPP array enumerator per compound item.'
+        }
+        $hint = $badge.Methods | Where-Object Name -ceq 'ShowHint'
         $show = $hint.Body.Instructions | Where-Object {
             $_.Operand.DeclaringType.FullName -ceq 'EFT.UI.SimpleTooltip' -and $_.Operand.Name -ceq 'Show'
         }

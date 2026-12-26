@@ -7,6 +7,7 @@ using EFT.UI;
 using EFT.UI.DragAndDrop;
 using HarmonyLib;
 using Il2CppInterop.Runtime;
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using SPTushonka.Reflection.Patching;
 using TMPro;
 using UnityEngine;
@@ -44,10 +45,10 @@ internal sealed class ItemUnlockTabPatch : ModulePatch
         {
             var item = __instance.Item;
             if (!__instance.IsSearched || item == null || __instance.ItemUiContext == null ||
-                (!GearSales.CoversTemplate(item.Template) && !(item is CompoundItem { Slots.Length: > 0 }))) return;
+                (!GearClient.CoversTemplate(item) && !(item is CompoundItem { Slots.Length: > 0 }))) return;
             tab = panel.gameObject.AddComponent<ItemUnlockTab>();
         }
-        tab.Bind(__instance, __instance.ItemUiContext);
+        tab.Bind(__instance);
     }
 
     private sealed class Mastery : ModulePatch
@@ -71,11 +72,18 @@ public sealed class ItemUnlockTab(System.IntPtr pointer) : MonoBehaviour(pointer
     private static readonly Vector2 Size = new(19, 13);
     private static readonly Il2CppSystem.Nullable<Vector2> DefaultOffset = new();
     private static readonly Il2CppSystem.Nullable<float> DefaultMaxWidth = new();
+    private static readonly Il2CppReferenceArray<Il2CppSystem.Type> BadgeComponents =
+        new([Il2CppType.Of<RectTransform>(), Il2CppType.Of<Image>(), Il2CppType.Of<HoverTrigger>()]);
+    private static readonly Il2CppReferenceArray<Il2CppSystem.Type> LabelComponents =
+        new([Il2CppType.Of<RectTransform>(), Il2CppType.Of<TextMeshProUGUI>()]);
     private static readonly HashSet<ItemUnlockTab> Visible = new();
     private GridItemView? _view;
     private ItemUiContext? _context;
     private RectTransform? _tab;
+    private System.Action? _place;
+    private System.Action? _showHint;
     private bool _placementPending;
+    private bool _hintPending;
     private PointerEventData? _hover;
     private CancellationToken? _tooltip;
     private (bool Unlocked, int Attachments) _shown;
@@ -96,21 +104,31 @@ public sealed class ItemUnlockTab(System.IntPtr pointer) : MonoBehaviour(pointer
     private void OnDisable()
     {
         Visible.Remove(this);
-        if (_placementPending) Canvas.willRenderCanvases -= Place;
+        if (_placementPending) Canvas.willRenderCanvases -= _place;
         _placementPending = false;
         EndHover();
+        _context = null;
     }
 
-    internal void Bind(GridItemView view, ItemUiContext context)
+    private void OnDestroy()
+    {
+        // A pooled panel can be hidden and reshown without another UpdateInfo.
+        _view = null;
+        _tab = null;
+    }
+
+    internal void Bind(GridItemView view)
     {
         _view = view;
-        _context = context;
         if (isActiveAndEnabled) Refresh();
     }
 
     private void Refresh()
     {
-        if (_view == null || _context == null || !_view.IsSearched || !GearClient.NeedsUnlock(_view.Item))
+        var context = _view == null ? null : _view.ItemUiContext;
+        if (_hover != null && _context != context) EndHover();
+        _context = context;
+        if (_context == null || !_view!.IsSearched || !GearClient.NeedsUnlock(_view.Item))
         {
             if (_tab != null && _tab.gameObject.activeSelf)
             {
@@ -127,8 +145,7 @@ public sealed class ItemUnlockTab(System.IntPtr pointer) : MonoBehaviour(pointer
 
     private RectTransform CreateTab(GridItemView view)
     {
-        var box = new GameObject("Catalogue unlock badge", Il2CppType.Of<RectTransform>(),
-            Il2CppType.Of<Image>(), Il2CppType.Of<HoverTrigger>());
+        var box = new GameObject("Catalogue unlock badge", BadgeComponents);
         var image = box.GetComponent<Image>();
         image.color = new Color32(29, 24, 15, 230);
         var tab = image.rectTransform;
@@ -137,7 +154,7 @@ public sealed class ItemUnlockTab(System.IntPtr pointer) : MonoBehaviour(pointer
         tab.sizeDelta = Size;
         tab.anchoredPosition = Vector2.right * Inset;
 
-        var label = new GameObject("Label", Il2CppType.Of<RectTransform>(), Il2CppType.Of<TextMeshProUGUI>()).GetComponent<TextMeshProUGUI>();
+        var label = new GameObject("Label", LabelComponents).GetComponent<TextMeshProUGUI>();
         var rect = label.rectTransform;
         rect.SetParent(tab, false);
         rect.anchorMin = Vector2.zero;
@@ -160,12 +177,13 @@ public sealed class ItemUnlockTab(System.IntPtr pointer) : MonoBehaviour(pointer
     {
         if (_placementPending || _tab == null || !_tab.gameObject.activeInHierarchy || !(_view is SlotItemView)) return;
         _placementPending = true;
-        Canvas.willRenderCanvases += Place;
+        Canvas.willRenderCanvases += _place ??= Place;
     }
 
     private void Place()
     {
-        Canvas.willRenderCanvases -= Place;
+        if (!_placementPending) return;
+        Canvas.willRenderCanvases -= _place;
         _placementPending = false;
         if (_tab == null || _view == null || _view is not SlotItemView slot) return;
         float x = Inset;
@@ -192,12 +210,13 @@ public sealed class ItemUnlockTab(System.IntPtr pointer) : MonoBehaviour(pointer
         // Unity can enter the child before the parent opens its own tooltip in the same dispatch.
         EndHover();
         _hover = pointer;
-        Canvas.willRenderCanvases += ShowHint;
+        _hintPending = true;
+        Canvas.willRenderCanvases += _showHint ??= ShowHint;
     }
 
     private void ShowHint()
     {
-        Canvas.willRenderCanvases -= ShowHint;
+        CancelHint();
         if (_hover == null || _hover.dragging || _context == null || _view == null) return;
         var item = _view.Item;
         var state = (GearClient.IsUnlocked(item), GearClient.LockedAttachments(item));
@@ -223,10 +242,17 @@ public sealed class ItemUnlockTab(System.IntPtr pointer) : MonoBehaviour(pointer
             _view.ShowTooltip();
     }
 
+    private void CancelHint()
+    {
+        if (!_hintPending) return;
+        Canvas.willRenderCanvases -= _showHint;
+        _hintPending = false;
+    }
+
     private void EndHover()
     {
         if (_hover == null) return;
-        Canvas.willRenderCanvases -= ShowHint;
+        CancelHint();
         _hover = null;
         if (_context != null && _tooltip is { CanBeCanceled: true } && !_tooltip.IsCancellationRequested) _context.Tooltip.Close();
         _tooltip = default;

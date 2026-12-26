@@ -47,7 +47,6 @@ internal static partial class GearClient
     internal static bool Ready => _revision >= 0 && OutOfRaid;
     internal static bool OutOfRaid => !(Singleton<AbstractGame>.Instantiated && Singleton<AbstractGame>.Instance.InRaid);
     internal static bool ReadyFor(InventoryController? inventory) => inventory != null && Ready && NativeIdentity.Same(Inventory, inventory);
-    internal static bool IsUnlocked(Item? item) => item != null && Unlocked.Contains(item.StringTemplateId);
 
     internal static void Enter(InventoryController? inventory, bool bindMenuInventory = false)
     {

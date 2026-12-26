@@ -13,6 +13,7 @@
                           OutputItemType="ClientPlugin" />
         <Compile Include="..\Shared\SpawnSession.cs" />
         <Compile Include="..\Client\PreviewTagLayout.cs" />
+        <Compile Include="..\Client\GearClient.Items.cs" />
         <!-- Run the client decisions against small managed inventory fixtures, outside Unity. -->
         <Compile Include="..\Client\PresetItems.cs;..\Client\PreviewRows.cs;..\Client\BuildSupplies.cs;..\Client\StandaloneBuild.cs;..\Client\EquippedGear.cs" />
         <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
