@@ -13,7 +13,6 @@
         <ServerSPTVersion>~5.0</ServerSPTVersion>
         <ClientSPTVersion>~5.0</ClientSPTVersion>
         <Product>$(ModName)</Product>
-        <Description>A seamlessly integrated gear spawner with unlock-based progression</Description>
         <RootNamespace>$(Authors).$(MSBuildProjectName)</RootNamespace>
         <AssemblyName>$(Authors)-$(MSBuildProjectName)</AssemblyName>
         <ModGuid>$(ModGuidPrefix).$(ModName.ToLowerInvariant())</ModGuid>
