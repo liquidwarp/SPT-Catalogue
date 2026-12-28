@@ -119,9 +119,9 @@ internal sealed class EquipmentPresets : ModulePatch
             void OfferPurchase(List<Item> shortages, Action equip)
             {
                 var toBuy = GroupForPurchase(shortages).ToIl2CppList();
-                ItemUiContext.Instance.ShowMissingItemsWindow(toBuy, null, false,
-                    (Action)(() => { if (Current() && !_equipping) equip(); }),
-                    (Action<bool>)(_ => { if (Current()) screen.FindPresetParts(toBuy); }));
+                MissingItemsPrompt.Show(toBuy,
+                    () => { if (Current() && !_equipping) equip(); },
+                    _ => { if (Current()) screen.FindPresetParts(toBuy); });
             }
 
             if (!allowPartial)

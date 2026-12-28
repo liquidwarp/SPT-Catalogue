@@ -61,7 +61,7 @@ Live Modding fits a physical attachment. Edit Build lets the player plan a weapo
 
 ## Client equipment presets
 
-These hooks serve stash-backed loadouts. Preview and Equip share the same search for matching physical gear. [Equipment preset patches](../Client/EquipmentPresets.cs) · [Preset item matching](../Client/PresetItems.cs)
+These hooks serve stash-backed loadouts. Preview and Equip share the same search for matching physical gear. Equipment presets and weapon assembly release their [missing-items callbacks](../Client/MissingItemsPrompt.cs) when the prompt closes. [Equipment preset patches](../Client/EquipmentPresets.cs) · [Preset item matching](../Client/PresetItems.cs)
 
 | Patch | Target | Hook | Feature |
 | --- | --- | --- | --- |

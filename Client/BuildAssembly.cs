@@ -150,13 +150,13 @@ internal sealed class BuildAssembly : ModulePatch
             var build = StandaloneBuild.Prepare(plan, out var locked);
             if (locked.Count > 0 && !allowPartial)
             {
-                ItemUiContext.Instance.ShowMissingItemsWindow(locked.ToIl2CppList(), null, false,
-                    (Action)(() =>
+                MissingItemsPrompt.Show(locked.ToIl2CppList(),
+                    () =>
                     {
                         if (Current() && !_assembling)
                             GearClient.Run(AssembleStandalone(screen, plan, lifetime, allowPartial: true));
-                    }),
-                    (Action<bool>)(_ => { if (Current()) FindParts(screen, plan, locked); }));
+                    },
+                    _ => { if (Current()) FindParts(screen, plan, locked); });
                 return;
             }
             if (locked.Count > 0 && build.BuildParts is { Length: 1 })
@@ -212,9 +212,9 @@ internal sealed class BuildAssembly : ModulePatch
             if (remaining.Count == 0)
                 await screen.PerformAssemble().AsManaged();
             else
-                ItemUiContext.Instance.ShowMissingItemsWindow(remaining, null, false,
-                    (Action)(() => { if (Current()) GearClient.Run(screen.PerformAssemble().AsManaged()); }),
-                    (Action<bool>)(_ => { if (Current()) screen.FindBuildParts(true, installed); }));
+                MissingItemsPrompt.Show(remaining,
+                    () => { if (Current()) GearClient.Run(screen.PerformAssemble().AsManaged()); },
+                    _ => { if (Current()) screen.FindBuildParts(true, installed); });
         }
         finally { _assembling = false; }
     }

@@ -230,6 +230,10 @@ The same rule applies to helmets, armored rigs, backpacks, magazines, and their 
 
 Preview and Equip use the same item search. When supplies are missing, Equip groups the unlocked shortages into one stash grant. Each new body goes to its corresponding preset entry, including when two entries use the same template. Unavailable ammunition, consumables, and locked gear go through EFT’s missing-items window before issuance. If the player chooses to equip what is available, only builds with a complete set of supplies receive new items.
 
+**Missing-items window lifetime.** EFT keeps the last two button handlers on the reusable window after closing it. [Equipment presets](../Client/EquipmentPresets.cs) and [weapon assembly](../Client/BuildAssembly.cs) use a separate [callback holder](../Client/MissingItemsPrompt.cs) for each prompt. The window context’s close event releases both actions, including references to the inventory, build, screen and shopping list. An old close event cannot cancel a newer prompt. EFT can keep the empty holder until it replaces the handlers.
+
+**Verification.** Open shortages for different equipment and weapon builds. Try cancel, buy and equip available, including immediately reopening the prompt. Each button should act on the current build only. After closing and collecting, check that preset and assembly callbacks from the previous prompt no longer retain the old inventory.
+
 **Round-trip check.** Start with one factory Mossberg and enough loose shells for Shotgunner. Equip Shotgunner, switch to the factory loadout, and switch back. The two receiver IDs and their fitted parts should survive every switch, with zero loose factory parts or additional grants on the return trip. Repeat with two rigs of the same model carrying different plates or magazines. Each rig should keep its original contents.
 
 ### Inspect descriptions
