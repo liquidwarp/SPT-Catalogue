@@ -15,8 +15,40 @@ public sealed class GearDefinitions(TemplateTable templates, GlobalTable globals
     // SPT has finished registering modded content and has not started its trader update loop.
     public Task OnLoadAsync(CancellationToken ct = default)
     {
+        foreach (var (id, item) in templates.Items)
+        {
+            if (item.Type != "Item" || !IsAmmoBox(id)) continue;
+            // Only a fixed, unambiguous cartridge slot can inherit its round's unlock.
+            if (item.Properties?.StackSlots?.ToArray() is [{ MaxCount: > 0, Properties.Filters: { } filters }] &&
+                filters.ToArray() is [{ Filter: { } allowed }] && allowed.ToArray() is [var round] &&
+                IsAmmo(round) && Eligible(round) && StackLimit(round) > 0)
+                _boxRounds[id] = round;
+        }
         _recipes = new WeaponRecipes(templates, this).Load(globals, traders);
         return Task.CompletedTask;
+    }
+
+    private readonly Dictionary<MongoId, MongoId> _boxRounds = new();
+    internal bool IsAmmoBox(MongoId id) => MatchesFilter(id, BaseClasses.AMMO_BOX);
+    internal bool IsSupply(MongoId id) => MatchesFilter(id, GearCategories.Supplies);
+    internal bool IsAmmo(MongoId id) => MatchesFilter(id, BaseClasses.AMMO);
+    internal bool Unlocked(MongoId id, HashSet<string> earned) =>
+        earned.Contains(_boxRounds.GetValueOrDefault(id, id).ToString());
+
+    // Boxes inherit their round's unlock without becoming permanent ledger entries.
+    internal IEnumerable<string> UnlockedTemplates(HashSet<string> earned)
+    {
+        foreach (var id in earned) yield return id;
+        foreach (var box in _boxRounds.Keys)
+            if (Unlocked(box, earned) && EligibleTemplateId(box) is { } id) yield return id;
+    }
+
+    internal bool IsFull(Item item)
+    {
+        var props = templates.Items[item.Template].Properties!;
+        var upd = item.Upd;
+        return !(upd?.MedKit?.HpResource < props.MaxHpResource || upd?.FoodDrink?.HpPercent < props.MaxResource ||
+            upd?.Repairable?.Durability < props.MaxDurability);
     }
 
     private readonly ConcurrentDictionary<MongoId, string?> _eligible = new();
@@ -38,7 +70,9 @@ public sealed class GearDefinitions(TemplateTable templates, GlobalTable globals
     private bool IsEligible(MongoId tpl) =>
         templates.Items.TryGetValue(tpl, out var item) && item?.Type == "Item" &&
         item.Properties is { QuestItem: not true, Width: > 0, Height: > 0, WeapClass: not GearCategories.SpecialWeaponClass } &&
-        MatchesFilter(tpl, GearCategories.Families) && !MatchesFilter(tpl, GearCategories.Exclusions);
+        (MatchesFilter(tpl, GearCategories.Families) || IsSupply(tpl)) &&
+        (!IsAmmoBox(tpl) || _boxRounds.ContainsKey(tpl)) &&
+        !MatchesFilter(tpl, GearCategories.Exclusions);
 
     public RecipePart[] Recipe(MongoId id) => _recipes.GetOrAdd(id, static (tpl, self) => self.MakeStandaloneRecipe(tpl), this);
 
@@ -88,8 +122,12 @@ public sealed class GearDefinitions(TemplateTable templates, GlobalTable globals
         return inserts == null ? parts : [.. parts, .. inserts];
     }
 
-    public List<Item> Create(MongoId id, bool bareWeapon = false) =>
-        Create(bareWeapon ? WithIntegralInserts([new(id, -1, null)]) : Recipe(id));
+    public List<Item> Create(MongoId id, bool bareWeapon = false)
+    {
+        var tree = Create(bareWeapon ? WithIntegralInserts([new(id, -1, null)]) : Recipe(id));
+        if (_boxRounds.ContainsKey(id)) itemHelper.AddCartridgesToAmmoBox(tree, templates.Items[id]);
+        return tree;
+    }
 
     internal List<Item> CreateEditorBuild(SpawnLine line, HashSet<string> unlocked)
     {
@@ -131,6 +169,10 @@ public sealed class GearDefinitions(TemplateTable templates, GlobalTable globals
             var upd = new Upd { StackObjectsCount = 1, SpawnedInSession = false };
             if (props?.MaxDurability is > 0 and var hp)
                 upd.Repairable = new() { MaxDurability = hp, Durability = hp };
+            if (props?.MaxHpResource is > 0 and var health)
+                upd.MedKit = new() { HpResource = health };
+            if (props?.MaxResource is > 0 and var portions && MatchesFilter(part.Template, BaseClasses.FOOD_DRINK))
+                upd.FoodDrink = new() { HpPercent = portions };
             if (props?.Foldable == true) upd.Foldable = new() { Folded = false };
             if (props?.WeapFireType?.FirstOrDefault() is { } mode) upd.FireMode = new() { FireMode = mode };
             result.Add(new Item

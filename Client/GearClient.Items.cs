@@ -31,7 +31,7 @@ internal static partial class GearClient
             {
                 var category = depth == 0 ? id : parent.StringId;
                 if (GearCategories.Exclusions.Contains(category)) return false;
-                included |= GearCategories.Families.Contains(category);
+                included |= GearCategories.Families.Contains(category) || GearCategories.Supplies.Contains(category);
             }
         }
         return included;
@@ -66,7 +66,7 @@ internal static partial class GearClient
         for (int i = 0, length = slots.Length; i < length; i++)
         {
             var part = slots[i].ContainedItem;
-            if (part == null) continue;
+            if (part == null || part is Ammo) continue;
             count += CountLocked(part, firstOnly);
             if (firstOnly && count != 0) return count;
         }

@@ -52,7 +52,6 @@ public sealed class StashCleanupTests : ServerFixture
         Assert.That(Pmc.InsuredItems, Is.Empty);
         var disk = Json.DeserializeFromFile<SptProfile>($"user/profiles/{Session}.json")!;
         var saved = UnlockLedger.Read(disk);
-        Assert.That(saved.Discard.Skipped, Is.Zero);
         Assert.That(saved.Discard.AmmoIds, Is.EquivalentTo(returnedIds.Select(id => id.ToString())));
         Assert.That(saved.Receipt.Sequence, Is.EqualTo(1));
         Assert.That(saved.Templates, Does.Contain(Rifle));
@@ -98,16 +97,6 @@ public sealed class StashCleanupTests : ServerFixture
         Assert.That(Items.Skip(1).Select(i => i.Id), Is.EquivalentTo(stacks.Select(i => i.Id)));
     }
 
-    private void ResizeStash(int width, int height)
-    {
-        var original = Templates.Items[StashTpl];
-        var grid = original.Properties!.Grids!.First();
-        var tiny = new MongoId();
-        Templates.Items[tiny] = original with { Id = tiny, Properties = original.Properties with
-            { Grids = [grid with { Properties = grid.Properties! with { CellsH = width, CellsV = height } }] } };
-        Items[0].Template = tiny;
-    }
-
     [Test]
     public async Task KeepsRifleLoadedWhenOnlyTheMagazineAmmoFits()
     {
@@ -129,7 +118,6 @@ public sealed class StashCleanupTests : ServerFixture
         Assert.That(reply.Warnings, Is.Empty);
         Assert.That(reply.ProfileChanges[Session].Items!.NewItems, Is.Empty);
         Assert.That(reply.ProfileChanges[Session].Items!.DeletedItems, Is.Empty);
-        Assert.That(UnlockLedger.Read(Profile).Discard.Skipped, Is.EqualTo(1));
         Assert.That(Items, Is.EquivalentTo(before));
 
         Items.RemoveAt(Items.Count - 1);
@@ -155,7 +143,6 @@ public sealed class StashCleanupTests : ServerFixture
         var failed = (await Send(stock, Request(1))).ProfileChanges[Session].Items!;
         Assert.That(failed.NewItems, Is.Empty);
         Assert.That(failed.DeletedItems, Is.Empty);
-        Assert.That(UnlockLedger.Read(Profile).Discard.Skipped, Is.EqualTo(1));
         Assert.That(Items.Skip(1), Is.EquivalentTo(rounds.Prepend(mag)));
         Assert.That(Pmc.InsuredItems.Single().ItemId, Is.EqualTo(mag.Id));
 
@@ -184,10 +171,11 @@ public sealed class StashCleanupTests : ServerFixture
             NewItem(Ammo, fitted.Id, "cartridges"), protectedMag,
             NewItem(Ammo, protectedMag.Id, "cartridges") with { Upd = new() { PinLockState = PinLockState.Locked } },
             cylinder, NewItem(Ammo, cylinder.Id, "camora_000"), rifle, lockedRound, pinned]);
+        var retained = Items.Where(i => i.Id != pinned.Id).Select(i => i.Id).ToArray();
         var reply = await Send(Callbacks(new SpawnRouter(Service)), Request(1));
         Assert.That(reply.ProfileChanges[Session].Items!.DeletedItems.Select(i => i.Id), Is.EqualTo(new[] { pinned.Id }));
         Assert.That(reply.ProfileChanges[Session].Items!.NewItems, Is.Empty);
-        Assert.That(UnlockLedger.Read(Profile).Discard.Skipped, Is.EqualTo(5));
+        Assert.That(Items.Select(i => i.Id), Is.EquivalentTo(retained));
     }
 
     [Test]
@@ -205,7 +193,6 @@ public sealed class StashCleanupTests : ServerFixture
         var reply = await Send(Callbacks(new SpawnRouter(Service)), Request(1));
         Assert.That(reply.ProfileChanges[Session].Items!.DeletedItems.Select(i => i.Id), Is.EqualTo(new[] { armor.Id }));
         Assert.That(Items.Select(i => i.Id), Is.EqualTo(new[] { Inventory.Stash!.Value }));
-        Assert.That(UnlockLedger.Read(Profile).Discard.Skipped, Is.Zero);
     }
 
     [TestCase("locked")]
@@ -227,7 +214,6 @@ public sealed class StashCleanupTests : ServerFixture
         var reply = await Send(Callbacks(new SpawnRouter(Service)), Request(1));
         Assert.That(reply.Warnings, Is.Empty);
         Assert.That(Items.Skip(1), Is.EquivalentTo(armor));
-        Assert.That(UnlockLedger.Read(Profile).Discard.Skipped, Is.EqualTo(1));
     }
 
     [Test]
@@ -257,7 +243,6 @@ public sealed class StashCleanupTests : ServerFixture
             var reply = await Send(Callbacks(new SpawnRouter(Service)), Request(1));
             var delta = reply.ProfileChanges[Session].Items!;
             Assert.That(delta.DeletedItems.Select(i => i.Id), Is.EquivalentTo(new[] { loose.Id, empty.Id, pistol.Id, loaded.Id }));
-            Assert.That(UnlockLedger.Read(Profile).Discard.Skipped, Is.EqualTo(1));
             var returned = delta.NewItems!;
             Assert.That(returned.Select(i => i.Template), Is.EquivalentTo(new[] { chambered.Template, keptRound.Template }));
             Assert.That(returned.All(i => i.ParentId == Inventory.Stash.Value.ToString()), Is.True);
@@ -273,7 +258,7 @@ public sealed class StashCleanupTests : ServerFixture
         Assert.That((await Send(Callbacks(new SpawnRouter(Service)), Request(1))).Warnings, Is.Empty);
         var receipt = (await Service.ReadReceipts(Session, default)).Discard!;
         Assert.That(receipt.Sequence, Is.EqualTo(1));
-        Assert.That(receipt.Skipped, Is.Zero);
         Assert.That(receipt.RootIds, Is.Empty);
+        Assert.That(receipt.AmmoIds, Is.Empty);
     }
 }

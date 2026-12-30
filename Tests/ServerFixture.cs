@@ -41,11 +41,11 @@ public abstract class ServerFixture
 {
     protected sealed class TestRouter(params ItemRouteAction[] routes) : ItemEventRouter(routes);
 
-    protected const string Magazine = "564ca99c4bdc2d16268b4589";
-    protected const string Rifle = "5644bd2b4bdc2d3b4c8b4572";
-    protected const string Optic = "570fd79bd2720bc7458b4583";
-    protected const string Ammo = "56dff061d2720bb5668b4567";
-    protected const string StashTpl = "566abbc34bdc2d92178b4576";
+    protected static readonly string Magazine = ItemTpl.MAGAZINE_545X39_6L20_30RND;
+    protected static readonly string Rifle = ItemTpl.ASSAULTRIFLE_KALASHNIKOV_AK74N_545X39_ASSAULT_RIFLE;
+    protected static readonly string Optic = ItemTpl.COLLIMATOR_OKP7_REFLEX_SIGHT;
+    protected static readonly string Ammo = ItemTpl.AMMO_545X39_BT;
+    protected static readonly string StashTpl = ItemTpl.STASH_STANDARD_STASH_10X30;
 
     protected readonly JsonUtil Json = new([new SptJsonConverterRegistrator()]);
     protected GearDefinitions Gear = null!;
@@ -156,6 +156,16 @@ public abstract class ServerFixture
 
     protected Item NewStashItem(string tpl, int x, int y) =>
         NewItem(tpl, Inventory.Stash!.Value, "hideout") with { Location = new ItemLocationOrIndex(new ItemLocation { X = x, Y = y }) };
+
+    protected void ResizeStash(int width, int height)
+    {
+        var original = Templates.Items[StashTpl];
+        var grid = original.Properties!.Grids!.First();
+        var tiny = new MongoId();
+        Templates.Items[tiny] = original with { Id = tiny, Properties = original.Properties with
+            { Grids = [grid with { Properties = grid.Properties! with { CellsH = width, CellsV = height } }] } };
+        Items[0].Template = tiny;
+    }
 
     protected static Trader Offer(MongoId trader, params string[] outputs)
     {

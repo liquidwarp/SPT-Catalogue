@@ -14,7 +14,7 @@ internal static partial class PreviewRows
     internal static bool IsPreview([NotNullWhen(true)] Item? item) =>
         item != null && ByTemplate.TryGetValue(item.StringTemplateId, out var preview) && NativeIdentity.Same(item, preview);
 
-    private static Item? Get(string id)
+    internal static Item? Get(string id)
     {
         if (ByTemplate.TryGetValue(id, out var item)) return item;
         var factory = Singleton<ItemFactory>.Instance;

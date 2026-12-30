@@ -24,6 +24,7 @@ namespace EFT.InventoryLogic
         internal ItemTemplate? Parent { get; init; }
         internal NodeType _type { get; init; }
         internal bool QuestItem { get; init; }
+        internal int StackMaxSize { get; init; } = 1;
         internal int Width => 1;
         internal int Height => 1;
     }
@@ -32,8 +33,23 @@ namespace EFT.InventoryLogic
         internal string weapClass => family;
     }
 
+    internal enum EDamageEffectType { DestroyedPart, Fracture, LightBleeding, HeavyBleeding }
+    internal sealed class AmmoTemplate() : ItemTemplate("round");
+    internal sealed class ThrowWeapTemplate() : ItemTemplate("grenade");
+    internal sealed class FoodDrinkTemplate() : ItemTemplate("food");
+    internal class MedsTemplate() : ItemTemplate("medicine");
+    internal sealed class MedKitTemplate : MedsTemplate;
+    internal sealed class DrugsTemplate : MedsTemplate;
+    internal sealed class StimulatorTemplate : MedsTemplate;
+    internal sealed class MedicalTemplate : MedsTemplate
+    {
+        internal Dictionary<EDamageEffectType, bool>? DamageEffects { get; init; }
+    }
+
     internal class Item(string template, int count = 1)
     {
+        internal object? Owner { get; set; }
+        internal string LocalizedShortName() => StringTemplateId;
         internal virtual ItemTemplate Template { get; init; } = new(template);
         internal EItemPinLockState PinLockState { get; set; }
         internal string Id { get; } = Guid.NewGuid().ToString("N");
@@ -80,6 +96,9 @@ namespace EFT.InventoryLogic
     internal readonly record struct Position(int X, int Y, bool Rotated);
     internal sealed class Grid(Item parent, string id) : Container(parent, id)
     {
+        internal int Capacity { get; init; } = int.MaxValue;
+        internal GridItemAddress? FindLocationForItem(Item item) =>
+            ItemCollection.Count < Capacity ? new GridItemAddress(this) : null;
         internal Dictionary<Item, Position> ItemCollection { get; } = [];
         internal override IEnumerable<Item> Items => ItemCollection.Keys;
         internal Item? GetItemAt(Position position) =>
@@ -143,6 +162,9 @@ namespace EFT.InventoryLogic
     internal interface IWeapon { Il2CppReferenceArray<Slot> Chambers { get; } }
     internal sealed class Weapon(string template) : CompoundItem(template), IWeapon
     {
+        internal bool HasChambers => Chambers.Count != 0;
+        internal string AmmoCaliber { get; init; } = "standard";
+        internal Magazine? GetCurrentMagazine() => GetContainer("mag")?.Items.OfType<Magazine>().FirstOrDefault();
         public Il2CppReferenceArray<Slot> Chambers { get; } = [];
         internal List<Slot> MissingVitalParts { get; } = [];
     }
@@ -151,8 +173,17 @@ namespace EFT.InventoryLogic
     {
         public Il2CppReferenceArray<Slot> Chambers { get; } = [];
     }
-    internal sealed class Ammo(string template, int count = 1) : Item(template, count);
-    internal sealed class Magazine() : Mod("magazine");
+    internal sealed class Ammo(string template, int count = 1) : Item(template, count)
+    {
+        internal string Caliber { get; init; } = "standard";
+    }
+    internal sealed class Magazine() : Mod("magazine")
+    {
+        internal int Count { get; set; }
+        internal int MaxCount { get; init; } = 30;
+        internal string Caliber { get; init; } = "standard";
+        internal bool CheckCompatibility(Ammo ammo) => ammo.Caliber == Caliber;
+    }
     internal sealed record Condition(float Durability, float MaxDurability);
     internal sealed class ArmorPlate(float current, float maximum) : Mod("plate")
     {
@@ -160,6 +191,7 @@ namespace EFT.InventoryLogic
     }
     internal sealed class Stash() : CompoundItem("stash")
     {
+        internal Grid Grid => Containers.OfType<Grid>().Single();
         internal ItemTemplate? StashTemplate { get; init; }
         internal override ItemTemplate Template => StashTemplate ?? base.Template;
     }
@@ -205,6 +237,6 @@ namespace Liquidwarp.Catalogue.Client
     internal static partial class PreviewRows
     {
         internal static readonly Dictionary<string, Item> Previews = [];
-        private static Item? Get(string id) => Previews.GetValueOrDefault(id);
+        internal static Item? Get(string id) => Previews.GetValueOrDefault(id);
     }
 }

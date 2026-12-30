@@ -184,6 +184,26 @@ public sealed class EquipmentPresetTests
     }
 
     [Test]
+    public void PartialEquipSuppliesWholeRigWithUnlockedRoundsAndMedicine()
+    {
+        var plan = new InventoryEquipment();
+        var rig = new CompoundItem("rig");
+        plan.Fit("chest", rig);
+        var ammo = new Ammo("ball", 23);
+        var med = new Item("med");
+        var grid = rig.AddGrid();
+        grid.Put(ammo);
+        grid.Put(med, 1);
+        GearClient.Unlocked.UnionWith(["rig", "ball"]);
+        Assert.That(PresetItems.Supplies(plan, [rig, ammo, med]), Is.Empty);
+        GearClient.Unlocked.Add("med");
+        var supplies = PresetItems.Supplies(plan, [rig, ammo, med]);
+        var lines = GearProtocol.PresetSupplies(supplies.Select(i => (i.StringTemplateId, i.StackObjectsCount, false)),
+            GearClient.Unlocked);
+        Assert.That(lines.Select(l => (l.TemplateId, l.Quantity)), Is.EqualTo(new[] { ("ball", 23), ("med", 1), ("rig", 1) }));
+    }
+
+    [Test]
     public void IdenticalNewBodiesAreReservedForTheirOwnPresetEntries()
     {
         var first = Shotgun("factory");

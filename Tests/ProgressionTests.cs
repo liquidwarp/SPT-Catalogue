@@ -212,13 +212,8 @@ public sealed class ProgressionTests : ServerFixture
     {
         Award(Magazine);
         // The real SPT grid has room for one magazine after applying a temporary stash-size template.
-        var original = Templates.Items[StashTpl];
-        var grid = original.Properties!.Grids!.First();
         var size = Templates.Items[Magazine].Properties!;
-        var tiny = new MongoId();
-        Templates.Items[tiny] = original with { Id = tiny, Properties = original.Properties with
-            { Grids = [grid with { Properties = grid.Properties! with { CellsH = size.Width, CellsV = size.Height } }] } };
-        Items[0].Template = tiny;
+        ResizeStash(size.Width, size.Height);
         Items.Add(NewItem("544a5caa4bdc2d1a388b4568", Inventory.Equipment!.Value, "TacticalVest"));
         Items.Add(NewItem("544a5cde4bdc2d39388b456b", Inventory.Equipment.Value, "Backpack"));
         var failed = await Issue(1, (Magazine, 2));
@@ -247,7 +242,7 @@ public sealed class ProgressionTests : ServerFixture
         Assert.That(fresh.All(i => i.Upd!.SpawnedInSession == false), Is.True);
         Assert.That(fresh[0].Upd!.Repairable!.Durability, Is.EqualTo(fresh[0].Upd!.Repairable!.MaxDurability));
         Assert.That(fresh.Any(i => i.SlotId is "cartridges" or "patron_in_weapon"), Is.False);
-        Assert.That(Gear.Eligible(Ammo), Is.False);
+        Assert.That(ledger.Templates, Does.Not.Contain(Ammo));
     }
 
     [Test]

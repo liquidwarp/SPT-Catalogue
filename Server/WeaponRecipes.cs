@@ -120,7 +120,7 @@ internal sealed class WeaponRecipes(TemplateTable templates, GearDefinitions gea
                 }
                 if (!templates.Items.ContainsKey(child.Template)) return false;
                 // Optional supplies, including rounds held in camora slots, do not enter a gear recipe.
-                if (!gear.Eligible(child.Template)) continue;
+                if (!gear.Eligible(child.Template) || gear.IsSupply(child.Template)) continue;
                 var start = parts.Count;
                 var childGroup = slot.MergeSlotWithChildren == true || props.MergesWithChildren == true ? group : start;
                 if (!fitted.Add(name) || !Visit(child, index, childGroup, depth + 1) || !Accepted(slot, parts, start))

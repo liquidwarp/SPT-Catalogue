@@ -30,24 +30,40 @@ internal static class Settings
             "Discard the removed parts from modding or build. Loaded magazines are kept.");
         EarlyWorkbench = config.Bind("Modding", "Allow Modding and Build before constructing the Workbench", true,
             "Enable both screens before building the Workbench.");
-        var previous = config.Bind("Modding", "Modify equipped weapons", true);
-        config.Remove(previous.Definition);
-        ModifyEquippedGear = config.Bind("Modding", "Modify equipped gear", previous.Value,
+        ModifyEquippedGear = ModdingSwitch(config, "Modify equipped gear", "Modify equipped weapons",
             "Modify equipped gear out of raid.");
-        PreventBuying = config.Bind("Trading", "Prevent buying unlocked gear from traders", true,
-            "Block purchase of gear from traders if every eligible part is unlocked.");
-        PreventFleaBuying = config.Bind("Trading", "Prevent buying unlocked gear on the flea market", true,
-            "Block purchase of gear from the flea if every eligible part is unlocked.");
-        PreventTraderSelling = config.Bind("Trading", "Prevent selling gear you can spawn to traders", true,
-            "Block sale of gear to traders if it contains any unlocked part.");
-        PreventFleaListing = config.Bind("Trading", "Prevent listing gear you can spawn on the flea market", true,
-            "Block sale of gear on the flea if it contains any unlocked part.");
+        PreventBuying = TradingSwitch(config, "Prevent buying unlocked items from traders",
+            "Prevent buying unlocked gear from traders",
+            "Block purchases from traders other than Fence when the item and all eligible attachments are unlocked.");
+        PreventFleaBuying = TradingSwitch(config, "Prevent buying unlocked items on the flea market",
+            "Prevent buying unlocked gear on the flea market",
+            "Block flea purchases when the item and all eligible attachments are unlocked.");
+        PreventTraderSelling = TradingSwitch(config, "Prevent selling unlocked items to traders",
+            "Prevent selling gear you can spawn to traders",
+            "Block trader sales if the item, any attachment or any packed item is unlocked.");
+        PreventFleaListing = TradingSwitch(config, "Prevent listing unlocked items on the flea market",
+            "Prevent listing gear you can spawn on the flea market",
+            "Block flea listings if the item, any attachment or any packed item is unlocked.");
         DisableInsurance = config.Bind("Insurance", "Disable insurance", true,
             "Prevent insuring any item and skip the pre-raid insurance screen.");
 
-        Button(config, "Unlock all eligible gear", "Unlock every eligible piece gear currently loaded.", false);
-        Button(config, "Reset catalogue to currently owned gear",
-            "Forget past unlocks and rebuild the catalogue from gear you currently own.", true);
+        Button(config, "Unlock all eligible", "Unlock all eligible gear and supplies.", false);
+        Button(config, "Reset unlocks",
+            "Forget past unlocks and rebuild the catalogue from gear and supplies you currently own.", true);
+    }
+
+    private static ConfigEntry<bool> ModdingSwitch(ConfigFile config, string name, string oldName, string description) =>
+        RenamedSwitch(config, "Modding", name, oldName, description);
+
+    private static ConfigEntry<bool> TradingSwitch(ConfigFile config, string name, string oldName, string description) =>
+        RenamedSwitch(config, "Trading", name, oldName, description);
+
+    private static ConfigEntry<bool> RenamedSwitch(ConfigFile config, string section, string name, string oldName, string description)
+    {
+        // BepInEx uses the saved value for the new key when both names are present.
+        var previous = config.Bind(section, oldName, true);
+        config.Remove(previous.Definition);
+        return config.Bind(section, name, previous.Value, description);
     }
 
     private static void Button(ConfigFile config, string name, string description, bool reset)

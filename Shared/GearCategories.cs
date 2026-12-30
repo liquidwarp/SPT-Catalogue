@@ -11,6 +11,12 @@ internal static class GearCategories
 {
     internal const int MaxDepth = 64;
     internal const string SpecialWeaponClass = "specialWeapon";
+    internal const string Ammo = "5485a8684bdc2da71d8b4567";
+    internal const string AmmoBox = "543be5cb4bdc2deb348b4568";
+    internal const string Grenade = "543be6564bdc2df4348b4568";
+    internal const string Medicine = "543be5664bdc2dd4348b4569";
+    internal const string Provisions = "543be6674bdc2df1348b4569";
+    internal static readonly HashSet<TemplateId> Supplies = [Ammo, AmmoBox, Grenade, Medicine, Provisions];
 
     internal static readonly HashSet<TemplateId> Families =
     [
@@ -32,8 +38,6 @@ internal static class GearCategories
 
     internal static readonly HashSet<TemplateId> Exclusions =
     [
-        "543be6564bdc2df4348b4568", // Throwable weapon
-        "65649eb40bf0ed77b8044453", // Built-in inserts
-        "5485a8684bdc2da71d8b4567"  // Ammo
+        "65649eb40bf0ed77b8044453" // Built-in inserts
     ];
 }

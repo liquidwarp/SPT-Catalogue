@@ -88,6 +88,7 @@ internal static partial class GearClient
         if (_menuInventory != null)
         {
             _menuInventory.AddItemEvent -= ItemAdded;
+            _menuInventory.RefreshItemEvent -= StackChanged;
             EftScreenManager.Instance.OnScreenChanged -= ScreenChanged;
             Updated -= RefreshEditBuild;
         }
@@ -96,6 +97,7 @@ internal static partial class GearClient
         if (inventory != null)
         {
             inventory.AddItemEvent += ItemAdded;
+            inventory.RefreshItemEvent += StackChanged;
             EftScreenManager.Instance.OnScreenChanged += ScreenChanged;
             Updated += RefreshEditBuild;
         }
@@ -134,11 +136,18 @@ internal static partial class GearClient
         }
     }
 
+    // Unpacking or buying rounds can change an existing stack without adding an item.
+    private static void StackChanged(RefreshItemEventArgs change)
+    {
+        if (change.Item is Ammo ammo && Supplies.Owned(ammo) && !IsUnlocked(ammo))
+            QueueRefresh(flushMail: true);
+    }
+
     private static void ItemAdded(AddItemEventArgs change)
     {
         if (change.Status != CommandStatus.Succeed || !OutOfRaid || !AcquisitionMayUnlock(change.Item)) return;
-        // Mail moves are predicted locally. Flea and trader deliveries arrive in confirmed profile changes.
-        QueueRefresh(InMailTransfer);
+        // Mail moves and unpacking can be predicted before the queued action reaches SPT.
+        QueueRefresh(change.Item is Ammo || InMailTransfer);
     }
 
     private static void QueueRefresh(bool flushMail)
@@ -371,7 +380,8 @@ internal static partial class GearClient
             if (NeedsSync()) throw new InvalidOperationException("Reload the profile to synchronize the inventory.");
         }
         _pendingDiscard = null;
-        NotificationManager.DisplayMessageNotification($"Discarded {receipt.RootIds.Length} items, skipped {receipt.Skipped}");
+        var count = receipt.RootIds.Length;
+        NotificationManager.DisplayMessageNotification(count == 1 ? "Discarded 1 item" : $"Discarded {count} items");
     }
 
     internal static Task<List<Item>?> One(string template) =>

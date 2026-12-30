@@ -36,7 +36,8 @@ public static class GearProtocol
             var line = requested[i];
             var previous = recorded[i];
             if (line.TemplateId != previous.TemplateId || line.Quantity != previous.Quantity ||
-                line.BareWeapon != previous.BareWeapon || !SameBuild(line.BuildParts, previous.BuildParts)) return false;
+                line.BareWeapon != previous.BareWeapon || line.CopyLoadFrom != previous.CopyLoadFrom ||
+                !SameBuild(line.BuildParts, previous.BuildParts)) return false;
         }
         return true;
     }
@@ -54,13 +55,14 @@ public static class GearProtocol
     // EFT simulates missing items as empty bodies. Supply the same bodies and loose shortages
     // together so assembly never has to strip factory furniture from a new weapon.
     public static List<SpawnLine> PresetSupplies(IEnumerable<(string TemplateId, int Quantity, bool Weapon)> missing,
-        ISet<string> unlocked)
+        ISet<string> unlocked, bool requireAll = false)
     {
         var lines = new SortedDictionary<string, SpawnLine>(StringComparer.Ordinal);
         foreach (var (id, quantity, weapon) in missing)
         {
-            if (unlocked.Contains(id) && quantity > 0)
-                AddSupply(lines, id, quantity, weapon);
+            if (quantity <= 0) continue;
+            if (unlocked.Contains(id)) AddSupply(lines, id, quantity, weapon);
+            else if (requireAll) return [];
         }
         return new List<SpawnLine>(lines.Values);
     }
@@ -87,6 +89,7 @@ public sealed class SpawnLine
     [JsonPropertyName("templateId")] public string TemplateId { get; set; } = "";
     [JsonPropertyName("quantity")] public int Quantity { get; set; }
     [JsonPropertyName("bareWeapon")] public bool BareWeapon { get; set; }
+    [JsonPropertyName("copyLoadFrom")] public string? CopyLoadFrom { get; set; }
     [JsonPropertyName("buildParts")] public WeaponBuildPart[]? BuildParts { get; set; }
 }
 
@@ -103,7 +106,6 @@ public sealed class DiscardReceipt
     [JsonPropertyName("requestId")] public string RequestId { get; set; } = "";
     [JsonPropertyName("rootIds")] public string[] RootIds { get; set; } = Array.Empty<string>();
     [JsonPropertyName("ammoIds")] public string[] AmmoIds { get; set; } = Array.Empty<string>();
-    [JsonPropertyName("skipped")] public int Skipped { get; set; }
 }
 
 public sealed class CatalogueResponse

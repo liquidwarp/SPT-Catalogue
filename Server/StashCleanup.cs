@@ -28,9 +28,8 @@ internal static class StashCleanup
         var staged = Copy(pmc);
         var roots = new List<string>();
         var ammoIds = new List<string>();
-        var skipped = 0;
 
-        bool Issuable(Item item) => ledger.Templates.Contains(item.Template.ToString()) && gear.CanIssue(item.Template);
+        bool Issuable(Item item) => gear.Unlocked(item.Template, ledger.Templates) && gear.CanIssue(item.Template);
         var pending = new Stack<Item>();
         bool CanDiscard(Item root, out List<Item>? ammo)
         {
@@ -46,7 +45,7 @@ internal static class StashCleanup
                     if (gear.IsLoadedAmmo(item, child))
                     {
                         if (children.Contains(child.Id.ToString())) return false;
-                        (ammo ??= []).Add(child);
+                        if (!Issuable(child)) (ammo ??= []).Add(child);
                     }
                     else if (!Issuable(child) && !gear.IsIssuedIntegralInsert(item, child))
                         return false;
@@ -60,13 +59,14 @@ internal static class StashCleanup
         var loaded = new Queue<(Item Root, List<Item> Ammo)>();
         void ScanStorage(Item container)
         {
-            var storage = new Stack<(Item Container, bool Locked)>();
-            storage.Push((container, container.Upd?.PinLockState == PinLockState.Locked));
+            var storage = new Stack<Item>();
+            storage.Push(container);
             while (storage.TryPop(out var entry))
-                foreach (var item in children[entry.Container.Id.ToString()])
+            {
+                if (entry.Upd?.PinLockState == PinLockState.Locked) continue;
+                foreach (var item in children[entry.Id.ToString()])
                 {
-                    var isCandidate = gear.IsGrid(entry.Container.Template, item.SlotId) && gear.Eligible(item.Template);
-                    if (isCandidate && !entry.Locked && CanDiscard(item, out var ammo))
+                    if (gear.IsGrid(entry.Template, item.SlotId) && CanDiscard(item, out var ammo))
                     {
                         if (ammo != null) loaded.Enqueue((item, ammo));
                         else
@@ -76,11 +76,10 @@ internal static class StashCleanup
                         }
                         continue;
                     }
-                    if (isCandidate) skipped++;
                     // Walking a fitted part can reach its grids without stripping the part itself.
-                    if (children.Contains(item.Id.ToString()))
-                        storage.Push((item, entry.Locked || item.Upd?.PinLockState == PinLockState.Locked));
+                    if (children.Contains(item.Id.ToString())) storage.Push(item);
                 }
+            }
         }
 
         ScanStorage(stash);
@@ -91,7 +90,6 @@ internal static class StashCleanup
             if (!TryUnload(trial, candidate.Ammo, gear, inventory, out var stacks))
             {
                 // Keep the loaded item and check any independent gear packed inside it.
-                skipped++;
                 ScanStorage(candidate.Root);
                 continue;
             }
@@ -100,7 +98,7 @@ internal static class StashCleanup
             ammoIds.AddRange(stacks.Select(stack => stack.Id.ToString()));
         }
         return (staged, new DiscardReceipt { Sequence = request.Sequence, RequestId = request.RequestId!,
-            RootIds = roots.ToArray(), AmmoIds = ammoIds.ToArray(), Skipped = skipped });
+            RootIds = roots.ToArray(), AmmoIds = ammoIds.ToArray() });
     }
 
     private static bool TryUnload(PmcData trial, List<Item> ammo, GearDefinitions gear, InventoryHelper inventory,

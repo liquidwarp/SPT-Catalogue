@@ -11,7 +11,7 @@ namespace Liquidwarp.Catalogue.Client;
 internal sealed class StashDiscardButton
 {
     private const string Title = "Discard unlocked gear";
-    private const string Confirmation = "This will discard all gear that you have unlocked and can spawn again for free on the equipment, modding and preset views. Are you sure?";
+    private const string Confirmation = "Discard unlocked gear, ammunition and consumables from the stash? Lock items you want to keep.";
     private static StashDiscardButton? _current;
     private static Sprite? _broom;
     private static bool _sending;

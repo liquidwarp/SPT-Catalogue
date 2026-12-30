@@ -91,6 +91,7 @@ $expectedMethods = [ordered]@{
         'System.Void CreateModdingItemView(EFT.InventoryLogic.SelectableItemContext,EFT.InventoryLogic.Item,EFT.InventoryLogic.ItemController,UnityEngine.Transform)'
     )
     'EFT.UI.ItemUiContext' = @(
+        'System.Boolean IsAvailable(EFT.InventoryLogic.Item)'
         'EFT.UI.DragAndDrop.ItemView CreateSlotItemView(EFT.InventoryLogic.Item,EFT.InventoryLogic.ItemContext,EFT.InventoryLogic.ItemController,EFT.InventoryLogic.IItemOwner,EFT.SkillManager)'
     )
     'EFT.UI.ItemContextInteractionsSwitcher' = @(
@@ -212,6 +213,16 @@ try {
     Assert-Code 'Item context menu queries UnlockWeaponModification' 0x1538ECB 'BA10000000'
     Assert-Call 'ShowContextMenu gets interactions for the right-clicked item' 0x15A8867 0x15A4170
     Assert-Call 'The inventory menu factory calls the patched base constructor' 0x15A4821 0x15291C0
+    Assert-Call 'Magazine submenu constructs LoadMagContextInteractions' 0x1529BC0 0x153BBA0
+    Assert-Call 'Container grids bind the inventory view' 0x1836345 0x183A3F0
+    Assert-Call 'GridView.Show disposes the preceding view lifetime' 0x183A5A8 0x1DCBE50
+    Assert-Call 'GridView.Close disposes the view lifetime' 0x183FD4C 0x1DCBE50
+    Assert-Call 'Weapon submenu constructs LoadMagContextInteractions' 0x1529C8C 0x153BBA0
+    Assert-Call 'Magazine preset window checks shortages' 0x199354F 0xCC5B30
+    Assert-Code 'Magazine preset window sets loadingInProgress before applying' 0x1993D32 '41C684246001000001'
+    Assert-Call 'Magazine preset window applies selection' 0x1993D63 0x159B3E0
+    Assert-Call 'Magazine context menu applies selection' 0x153CBF6 0x159B3E0
+    Assert-Call 'Magazine preset application rechecks ammunition' 0xCC9493 0xCC5B30
     Assert-Call 'Taskbar subscribes to bonus updates' 0x15C7FB7 0x253CB20
     Assert-Code 'Taskbar queries UnlockWeaponModification' 0x15C800E 'BA10000000'
     Assert-Call 'Taskbar checks the bonus' 0x15C8013 0x253E080
@@ -367,10 +378,21 @@ if ($ClientAssembly) {
         if ($guard.OpCode.Name -notmatch '^brfalse' -or $guard.Operand.Offset -le $issue.Offset) {
             throw 'A blocked slot must skip the issue request.'
         }
+        $supplyMenu = $plugin.GetType("$namespace.SupplyMenu")
+        $openGrid = $supplyMenu.Methods | Where-Object Name -ceq 'Open'
+        if ($openGrid.Body.Instructions.Operand.Name -cnotcontains 'get_CancellationToken' -or
+            $supplyMenu.NestedTypes.Methods.Body.Instructions.Operand.Name -cnotcontains 'get_IsCancellationRequested') {
+            throw 'Grid callbacks must check the lifetime captured when the supply menu opened.'
+        }
+        $shopping = $plugin.GetType("$namespace.MagazinePresets/Shopping").Methods | Where-Object Name -ceq 'Postfix'
+        if ($shopping.Body.Instructions.Operand.Name -cnotcontains 'get__loadingInProgress') {
+            throw 'Only filter magazine preset shortages during shopping, never during loading.'
+        }
         $presetCalls = [ordered]@{
             'PresetItems/Find' = @('Candidates', 'ToIl2CppList')
             'PresetItems/Transfer' = @('SortUserItems', 'SameBuild', 'Move')
             'EquipmentPresets' = @('TryApplyBuild', 'ApplyBuild')
+            'MagazinePresets' = @('FindMissingItems', 'PresetSupplies', 'Supply')
         }
         foreach ($entry in $presetCalls.GetEnumerator()) {
             $type = $plugin.GetType("$namespace.$($entry.Key)")
@@ -379,6 +401,13 @@ if ($ClientAssembly) {
             $calls = @($hook[0].Body.Instructions.Operand | Where-Object { $_ -is [Mono.Cecil.MethodReference] -and $_.Name -cin $entry.Value } | ForEach-Object Name)
             if (($calls -join ',') -cne ($entry.Value -join ',')) { throw "Unexpected $($entry.Key) hook calls: $calls" }
         }
+        # Equipment presets allow partial grants. Magazine presets must opt into all-or-nothing.
+        $magazine = $plugin.GetType("$namespace.MagazinePresets").Methods | Where-Object Name -ceq 'Prefix'
+        $plan = $magazine.Body.Instructions | Where-Object { $_.Operand.Name -ceq 'PresetSupplies' }
+        if ($plan.Previous.OpCode.Name -cne 'ldc.i4.1') {
+            throw 'Magazine presets must require every missing round to be unlocked before issuing supplies.'
+        }
+        Write-Output 'PASS  Magazine preset application checks all shortages before requesting rounds.'
     } finally {
         $plugin.Dispose()
     }
@@ -464,10 +493,35 @@ if ($ClientAssembly) {
                     throw 'The single gear switch must preserve the weapon preference unless a gear preference already exists.'
                 }
             }
+            $tradingKeys = [ordered]@{
+                'Prevent buying unlocked gear from traders' = 'Prevent buying unlocked items from traders'
+                'Prevent buying unlocked gear on the flea market' = 'Prevent buying unlocked items on the flea market'
+                'Prevent selling gear you can spawn to traders' = 'Prevent selling unlocked items to traders'
+                'Prevent listing gear you can spawn on the flea market' = 'Prevent listing unlocked items on the flea market'
+            }
+            foreach ($disabled in $tradingKeys.Keys) {
+                # Migrate one disabled switch at a time. A saved new key overrides its old value.
+                $saved = @('[Trading]', "$disabled = false")
+                foreach ($key in $tradingKeys.Keys) {
+                    if ($key -cne $disabled) { $saved += "$key = false", "$($tradingKeys[$key]) = true" }
+                }
+                [IO.File]::WriteAllLines($temp, [string[]]$saved)
+                $upgraded = $configType.GetConstructor([type[]]@([string], [bool])).Invoke([object[]]@($temp, $false))
+                $upgraded.SaveOnConfigSet = $false
+                $settings.GetMethod('Bind', $flags).Invoke($null, (, $upgraded))
+                $upgraded.Save()
+                $written = [IO.File]::ReadAllText($temp)
+                foreach ($key in $tradingKeys.Keys) {
+                    $name = $tradingKeys[$key]
+                    if ($written.Contains("$key =") -or $upgraded['Trading', $name].BoxedValue -ne ($key -cne $disabled)) {
+                        throw "Trading preference migration failed for $name."
+                    }
+                }
+            }
         } finally {
             [IO.File]::Delete($temp)
         }
-        Write-Output 'PASS  F12 defaults, debug drawers, equipped gear preference migration, stash/discard switches and insurance rules.'
+        Write-Output 'PASS  F12 defaults, debug drawers, equipped gear and trading preference migration, stash/discard switches and insurance rules.'
     } finally {
         $context.remove_Resolving($resolver)
         $context.Unload()

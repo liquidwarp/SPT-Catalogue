@@ -71,7 +71,7 @@ namespace Il2CppSystem.Collections.Generic
 namespace EFT.UI
 {
     // The window retains the button handlers even when it closes or fails to finish opening.
-    internal sealed class ItemUiContext
+    internal sealed partial class ItemUiContext
     {
         internal static ItemUiContext Instance { get; set; } = new();
         internal Action Ignore = null!;

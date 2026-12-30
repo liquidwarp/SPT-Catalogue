@@ -31,6 +31,49 @@ public sealed class IntegrationTests : ServerFixture
     }
 
     [Test]
+    public async Task CatalogueExcludesAmbiguousAmmoBoxesButKeepsSupportedBoxesForTheSameRound()
+    {
+        var ambiguous = ItemTpl.AMMOBOX_545X39_BT_120RND;
+        var supported = ItemTpl.AMMOBOX_545X39_BT_120RND_DAMAGED;
+        var original = Templates.Items[ambiguous];
+        var props = original.Properties!;
+        var slot = props.StackSlots!.Single();
+        var filters = slot.Properties!;
+        var filter = filters.Filters!.Single() with { Filter = [ItemTpl.AMMO_545X39_BT, ItemTpl.AMMO_545X39_T] };
+        try
+        {
+            Templates.Items[ambiguous] = original with { Properties = props with
+                { StackSlots = [slot with { Properties = filters with { Filters = [filter] } }] } };
+            await LoadGear();
+            Award(Ammo);
+            var catalogue = await ReadCatalogue();
+            Assert.That(catalogue.Templates, Does.Contain(supported.ToString()).And.Not.Contain(ambiguous.ToString()));
+            Assert.That((await Issue(1, (ambiguous, 1))).Warnings, Is.Not.Empty);
+        }
+        finally { Templates.Items[ambiguous] = original; }
+    }
+
+    [Test]
+    public async Task OlderCleanupReceiptKeepsItsReplayData()
+    {
+        var requestId = Guid.NewGuid().ToString("N");
+        var removed = new MongoId().ToString();
+        var returned = new MongoId().ToString();
+        Profile.SptData!.GetExtensionData()[MyModInfo.MOD_GUID] = JsonSerializer.SerializeToElement(new
+        {
+            schemaVersion = 1,
+            lastDiscard = new { sequence = 7, requestId, rootIds = new[] { removed }, ammoIds = new[] { returned }, skipped = 3 }
+        });
+
+        var receipt = (await Service.ReadReceipts(Session, default)).Discard!;
+        Assert.That(receipt.Sequence, Is.EqualTo(7));
+        Assert.That(receipt.RequestId, Is.EqualTo(requestId));
+        Assert.That(receipt.RootIds, Is.EqualTo(new[] { removed }));
+        Assert.That(receipt.AmmoIds, Is.EqualTo(new[] { returned }));
+        Assert.That(JsonSerializer.SerializeToElement(receipt).TryGetProperty("skipped", out _), Is.False);
+    }
+
+    [Test]
     public async Task HistoricalUnlockSurvivesAStockSaveWithoutCatalogue()
     {
         Profile.CharacterData!.ScavData = new() { Info = new() };
@@ -168,7 +211,7 @@ public sealed class IntegrationTests : ServerFixture
         Assert.That((await Send(stock, unlock.RootElement)).Warnings, Is.Empty);
         var all = await ReadCatalogue(before.Revision);
         Assert.That(all.Templates, Does.Contain(Optic));
-        Assert.That(all.Templates, Does.Not.Contain(Ammo));
+        Assert.That(all.Templates, Does.Contain(Ammo));
         Assert.That(UnlockLedger.Read(Profile).Templates, Does.Not.Contain("620109578d82e67e7911abf2")); // SP-81
         Assert.That(Items.Any(i => i.Template == Magazine), Is.False);
         var box = NewItem("5c127c4486f7745625356c13", Inventory.Stash!.Value, "hideout");

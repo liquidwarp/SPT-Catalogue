@@ -35,6 +35,8 @@ public sealed record SpawnBatch(SpawnReceipt Receipt, List<Item> Additions)
         if (lines.Any(l => !gear.CanIssue(l.TemplateId) || (l.BareWeapon && !gear.IsWeapon(l.TemplateId))))
             throw new SpawnRejected("This gear has no usable build for the request.");
 
+        if (lines.Any(l => gear.IsSupply(l.TemplateId) && !gear.Unlocked(l.TemplateId, ledger.Templates)))
+            throw new SpawnRejected("These supplies are still locked.");
         if (pmc.Inventory?.Items == null || !pmc.Inventory.Stash.HasValue)
             throw new SpawnRejected("This profile has no main stash.");
         var staged = pmc with { Inventory = pmc.Inventory with { Items = [.. pmc.Inventory.Items] } };
@@ -46,9 +48,20 @@ public sealed record SpawnBatch(SpawnReceipt Receipt, List<Item> Additions)
         // Grow only for successful placements. The stash grid bounds the number of copies.
         var roots = new List<string>();
         foreach (var line in lines)
-            for (int n = 0; n < line.Quantity; n++)
+        {
+            var load = line.CopyLoadFrom == null ? null : ReadLoad(line, pmc, ledger, gear);
+            var limit = gear.IsAmmo(line.TemplateId) ? gear.StackLimit(line.TemplateId) : 1;
+            if (limit <= 0) throw new SpawnRejected("Invalid ammunition stack limit.");
+            for (int remaining = line.Quantity; remaining > 0;)
             {
                 var tree = line.BuildParts == null ? gear.Create(line.TemplateId, line.BareWeapon) : gear.CreateEditorBuild(line, ledger.Templates);
+                if (load != null)
+                    foreach (var stack in load)
+                        tree.Add(new Item { Id = new MongoId(), Template = stack.Template, ParentId = tree[0].Id.ToString(),
+                            SlotId = stack.SlotId, Location = stack.Location, Upd = new() { StackObjectsCount = stack.Upd?.StackObjectsCount ?? 1 } });
+                var count = Math.Min(remaining, limit);
+                tree[0].Upd!.StackObjectsCount = count;
+                remaining -= count;
                 var expectedCount = additions.Count + tree.Count;
                 inventory.AddItemToStash(session,
                     new() { ItemWithModsToAdd = tree, FoundInRaid = foundInRaid, UseSortingTable = false }, staged, scratch);
@@ -56,6 +69,21 @@ public sealed record SpawnBatch(SpawnReceipt Receipt, List<Item> Additions)
                     throw new SpawnRejected("Not enough stash space.", BackendErrorCodes.NotEnoughSpace);
                 roots.Add(tree[0].Id.ToString());
             }
+        }
         return new(new() { Sequence = sequence, Lines = lines, RootIds = roots.ToArray() }, additions);
+    }
+
+    // Use the server's stack positions so mixed loads survive even when inventory order differs.
+    private static List<Item> ReadLoad(SpawnLine line, PmcData pmc, UnlockLedger ledger, GearDefinitions gear)
+    {
+        if (line.BuildParts != null || !gear.MatchesFilter(line.TemplateId, BaseClasses.MAGAZINE) ||
+            !ledger.Templates.Contains(line.TemplateId) ||
+            Discovery.Items(pmc.Inventory!, gear).FirstOrDefault(i => i.Id.ToString() == line.CopyLoadFrom) is not { } source ||
+            source.Template != line.TemplateId)
+            throw new SpawnRejected("The fitted magazine is unavailable.");
+        var rounds = pmc.Inventory!.Items!.Where(i => i.ParentId == line.CopyLoadFrom && gear.IsLoadedAmmo(source, i)).ToList();
+        if (rounds.Count == 0 || rounds.Any(i => !gear.CanIssue(i.Template) || !gear.Unlocked(i.Template, ledger.Templates)))
+            throw new SpawnRejected("This magazine needs unlocked ammunition.");
+        return rounds;
     }
 }

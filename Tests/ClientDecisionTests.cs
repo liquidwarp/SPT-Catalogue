@@ -6,6 +6,30 @@ namespace Liquidwarp.Catalogue.Tests;
 
 public sealed class ClientDecisionTests
 {
+    [Test]
+    public void ManualSuppliesUseThreeAmmoStacksOrOneItem()
+    {
+        Assert.That(SupplyMenu.ManualQuantity(new AmmoTemplate { StackMaxSize = 80 }), Is.EqualTo(240));
+        Assert.That(SupplyMenu.ManualQuantity(new AmmoTemplate { StackMaxSize = 1 }), Is.EqualTo(3));
+        Assert.That(SupplyMenu.ManualQuantity(new MedKitTemplate()), Is.EqualTo(1));
+        Assert.That(SupplyMenu.ManualQuantity(new ThrowWeapTemplate()), Is.EqualTo(1));
+    }
+
+    [Test]
+    public void SupplyCategoriesUseMedicalEffectsAndExcludeUnrecognizedItems()
+    {
+        static MedicalTemplate Treatment(params EDamageEffectType[] effects) =>
+            new() { DamageEffects = effects.ToDictionary(effect => effect, _ => true) };
+        Assert.That(SupplyMenu.CategoryFor(Treatment(EDamageEffectType.Fracture, EDamageEffectType.DestroyedPart)), Is.EqualTo("Surgery"));
+        Assert.That(SupplyMenu.CategoryFor(Treatment(EDamageEffectType.Fracture)), Is.EqualTo("Fractures"));
+        Assert.That(SupplyMenu.CategoryFor(Treatment(EDamageEffectType.HeavyBleeding)), Is.EqualTo("Bleeding"));
+        Assert.That(SupplyMenu.CategoryFor(new MedicalTemplate()), Is.EqualTo("Medical supplies"));
+        Assert.That(SupplyMenu.CategoryFor(new StimulatorTemplate()), Is.EqualTo("Injectors"));
+        Assert.That(SupplyMenu.CategoryFor(new FoodDrinkTemplate()), Is.EqualTo("Provisions"));
+        Assert.That(SupplyMenu.CategoryFor(new ThrowWeapTemplate()), Is.EqualTo("Throwables"));
+        Assert.That(SupplyMenu.CategoryFor(new ItemTemplate("other")), Is.Null);
+    }
+
     [TestCase("helmet", "You can't edit equipped armor", true)]
     [TestCase("helmet", "You can't edit equipped weapon", true)]
     [TestCase("armor", "You can't edit equipped armor", true)]

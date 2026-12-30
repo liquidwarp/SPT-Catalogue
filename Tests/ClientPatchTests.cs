@@ -46,12 +46,16 @@ public sealed class ClientPatchTests
                 ["EquippedGear.Menu"] = ("EFT.UI.ItemContextInteractionsSwitcher", "IsInteractive"),
                 ["EquippedGear.Modding"] = ("EFT.UI.WeaponModding.ModdingScreenSlotView", "Show"),
                 ["InsuranceEligibilityPatch"] = ("EFT.UI.ItemContextInteractionsSwitcher", "IsInteractive"),
-                ["SpareMagazines"] = ("EFT.UI.BaseInventoryItemContextInteractions", ".ctor")
+                ["SupplyMenu.GridMenu"] = ("EFT.UI.DragAndDrop.GridView", "Show"),
+                ["Ammunition.LoadMenu"] = ("EFT.UI.LoadMagContextInteractions", ".ctor"),
+                ["MagazinePresets"] = ("EFT.UI.ItemUiContext", "ApplyMagPreset"),
+                ["MagazinePresets.Shopping"] = ("EFT.Builds.MagPreset", "FindAmmo"),
+                ["InventoryActions"] = ("EFT.UI.BaseInventoryItemContextInteractions", ".ctor")
             };
             var targets = new HashSet<MethodBase>();
             var errors = new List<string>();
             var patches = plugin.GetTypes().Where(t => t.BaseType?.FullName == "SPTushonka.Reflection.Patching.ModulePatch").ToArray();
-            Assert.That(patches, Has.Length.EqualTo(50), "Some methods have separate patches for different features.");
+            Assert.That(patches, Has.Length.EqualTo(54), "Some methods have separate patches for different features.");
             foreach (var patch in patches)
             {
                 try
@@ -94,7 +98,7 @@ public sealed class ClientPatchTests
                 m.Name == "Select");
             Assert.That(liveSelect?.GetParameters().Select(p => p.Name), Is.EqualTo(new[] { "item", "slot", "simulate", "error" }),
                 "The Modding screen dispatches directly to the concrete selection override for hover and click.");
-            Assert.That(targets, Has.Count.EqualTo(46), "Update the runtime patch inventory when the number of EFT targets changes.");
+            Assert.That(targets, Has.Count.EqualTo(50), "Update the runtime patch inventory when the number of EFT targets changes.");
         }
         finally { context.Unload(); }
     }

@@ -12,6 +12,33 @@ public sealed class InventoryBadgeTests
     private const string Optic = "000000000000000000000003";
     private const string ModFamily = "5448fe124bdc2da5018b4567";
 
+    [TestCase(GearCategories.Ammo)]
+    [TestCase(GearCategories.AmmoBox)]
+    [TestCase(GearCategories.Grenade)]
+    [TestCase(GearCategories.Medicine)]
+    [TestCase(GearCategories.Provisions)]
+    public void SupplyBadgeAndPurchaseFollowTheCatalogue(string family)
+    {
+        var item = new Item(Optic) { Template = new ItemTemplate(Optic) { Parent = new ItemTemplate(family) } };
+        Assert.That(GearClient.NeedsUnlock(item), Is.True);
+        Assert.That(GearClient.IsOfferUnlocked(item), Is.False);
+        GearClient.Unlocked.Add(Optic);
+        Assert.That(GearClient.NeedsUnlock(item), Is.False);
+        Assert.That(GearClient.IsOfferUnlocked(item), Is.True);
+    }
+
+    [Test]
+    public void ChamberedAmmoIsDiscoverableWithoutBecomingAnAttachment()
+    {
+        var weapon = new Weapon(Rifle);
+        var round = new Ammo(Optic) { Template = new ItemTemplate(Optic) { Parent = new ItemTemplate(GearCategories.Ammo) } };
+        weapon.Chambers.Add(weapon.Fit("round", round));
+        GearClient.Unlocked.Add(Rifle);
+        Assert.That(GearClient.NeedsUnlock(weapon), Is.False);
+        Assert.That(GearClient.IsOfferUnlocked(weapon), Is.True);
+        Assert.That(GearClient.AcquisitionMayUnlock(weapon), Is.True);
+    }
+
     [TearDown]
     public void Reset()
     {

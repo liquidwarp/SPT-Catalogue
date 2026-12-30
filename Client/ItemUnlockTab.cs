@@ -223,7 +223,14 @@ public sealed class ItemUnlockTab(System.IntPtr pointer) : MonoBehaviour(pointer
         if (_tooltip is { CanBeCanceled: true } && state == _shown) return;
         _shown = state;
         _view.HideTooltip();
-        _tooltip = _context.Tooltip.Show(Hint(_shown.Unlocked, _shown.Attachments), offset: DefaultOffset, maxWidth: DefaultMaxWidth);
+        var hint = item switch
+        {
+            Ammo => $"Unlock by owning {item.StackMaxSize} unpacked rounds of this type.",
+            AmmoBox => "Unpack to count these rounds. Unlocking the ammunition also unlocks its boxes.",
+            Meds or FoodDrink => "Acquire one unused item to unlock it.",
+            _ => Hint(_shown.Unlocked, _shown.Attachments)
+        };
+        _tooltip = _context.Tooltip.Show(hint, offset: DefaultOffset, maxWidth: DefaultMaxWidth);
     }
 
     internal static string Hint(bool unlocked, int attachments)

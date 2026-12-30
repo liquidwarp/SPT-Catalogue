@@ -47,7 +47,7 @@ public sealed record UnlockLedger
         HashSet<string>? next = null;
         foreach (var tpl in candidates)
         {
-            if (definitions.EligibleTemplateId(tpl) is not { } id) continue;
+            if (definitions.EligibleTemplateId(tpl) is not { } id || definitions.IsAmmoBox(tpl)) continue;
             if ((next ?? Templates).Contains(id)) continue;
             next ??= new(Templates);
             next.Add(id);

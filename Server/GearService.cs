@@ -35,7 +35,7 @@ public sealed class GearService(ProfileHelper profiles, GearDefinitions gear, In
         var profile = profiles.GetFullProfile(id);
         var previous = ReadLedger(id, profile);
         var next = reset
-            ? new UnlockLedger().Discover(Discovery.Owned(pmc.Inventory), gear)
+            ? new UnlockLedger().Discover(Discovery.Owned(pmc.Inventory, gear), gear)
             : previous.Discover(gear.AllTemplates, gear);
         if (!previous.Templates.SetEquals(next.Templates))
         {
@@ -68,14 +68,14 @@ public sealed class GearService(ProfileHelper profiles, GearDefinitions gear, In
         gate.Wait();
         try
         {
-            if (changed)
-                foreach (var tpl in current.Templates)
-                {
-                    if (previous.Templates.Contains(tpl) || gear.ExaminedByDefault(tpl)) continue;
-                    // SPT shares examinations between characters. False is an unread handbook entry.
-                    profile.CharacterData?.PmcData?.Encyclopedia?.TryAdd(tpl, false);
-                    profile.CharacterData?.ScavData?.Encyclopedia?.TryAdd(tpl, false);
-                }
+            // Include inherited boxes on restore so profiles earned before this update catch up.
+            foreach (var tpl in gear.UnlockedTemplates(current.Templates))
+            {
+                if (previous.Templates.Contains(tpl) || gear.ExaminedByDefault(tpl)) continue;
+                // SPT shares examinations between characters. False is an unread handbook entry.
+                profile.CharacterData?.PmcData?.Encyclopedia?.TryAdd(tpl, false);
+                profile.CharacterData?.ScavData?.Encyclopedia?.TryAdd(tpl, false);
+            }
             current.Write(profile);
         }
         finally { gate.Release(); }
@@ -91,17 +91,10 @@ public sealed class GearService(ProfileHelper profiles, GearDefinitions gear, In
     private UnlockLedger DiscoverOwned(MongoId id, SptProfile profile, UnlockLedger previous)
     {
         var inventory = profile.CharacterData?.PmcData?.Inventory;
-        if (inventory?.Items == null) return previous;
-        // Direct grants can arrive between commands. Check every time, but build the parent
-        // index only when an eligible template could actually change the ledger.
-        foreach (var item in inventory.Items)
-        {
-            if (gear.EligibleTemplateId(item.Template) is not { } tpl || previous.Templates.Contains(tpl)) continue;
-            var updated = previous.Discover(Discovery.Owned(inventory), gear);
-            StoreLedger(id, profile, previous, updated);
-            return updated;
-        }
-        return previous;
+        if (inventory?.Items == null || !Discovery.MayUnlock(inventory, gear, previous.Templates)) return previous;
+        var updated = previous.Discover(Discovery.Owned(inventory, gear), gear);
+        StoreLedger(id, profile, previous, updated);
+        return updated;
     }
 
     public ValueTask<CatalogueResponse> ReadReceipts(MongoId id, CancellationToken ct) =>
@@ -132,9 +125,10 @@ public sealed class GearService(ProfileHelper profiles, GearDefinitions gear, In
             }
             var catalogue = new CatalogueResponse { Revision = state.Revision, Receipt = state.Receipt };
             if (knownRevision == catalogue.Revision) return catalogue;
+            var unlocked = gear.UnlockedTemplates(state.Templates).ToHashSet();
             if (profile.CharacterData?.PmcData?.Encyclopedia is { } encyclopedia)
-                catalogue.Examined = encyclopedia.Keys.Select(t => t.ToString()).Where(state.Templates.Contains).ToArray();
-            catalogue.Templates = state.Templates.Where(t => MongoId.IsValidMongoId(t) && gear.CanIssue(t))
+                catalogue.Examined = encyclopedia.Keys.Select(t => t.ToString()).Where(unlocked.Contains).ToArray();
+            catalogue.Templates = unlocked.Where(t => MongoId.IsValidMongoId(t) && gear.CanIssue(t))
                 .Order(StringComparer.Ordinal).ToArray();
             foreach (var tpl in catalogue.Templates)
                 if (gear.IsWeapon(tpl))
@@ -147,7 +141,7 @@ public sealed class GearService(ProfileHelper profiles, GearDefinitions gear, In
         finally { gate.Release(); }
     }
 
-    // Invoked inside EFT's serialized item-event batch. The client never supplies a profile or an item ID.
+    // Invoked inside EFT's serialized item-event batch. The server resolves the profile and any source magazine.
     public async ValueTask<ItemEventRouterResponse> Spawn(MongoId id, PmcData pmc, SpawnRequest request,
         ItemEventRouterResponse output, CancellationToken ct)
     {
