@@ -33,18 +33,16 @@ namespace EFT.InventoryLogic
         internal string weapClass => family;
     }
 
-    internal enum EDamageEffectType { DestroyedPart, Fracture, LightBleeding, HeavyBleeding }
     internal sealed class AmmoTemplate() : ItemTemplate("round");
     internal sealed class ThrowWeapTemplate() : ItemTemplate("grenade");
-    internal sealed class FoodDrinkTemplate() : ItemTemplate("food");
-    internal class MedsTemplate() : ItemTemplate("medicine");
+    internal class FoodDrinkTemplate(string id = "food") : ItemTemplate(id);
+    internal sealed class FoodTemplate : FoodDrinkTemplate;
+    internal sealed class DrinkTemplate() : FoodDrinkTemplate("drink");
+    internal class MedsTemplate(string id = "medicine") : ItemTemplate(id);
     internal sealed class MedKitTemplate : MedsTemplate;
-    internal sealed class DrugsTemplate : MedsTemplate;
+    internal sealed class DrugsTemplate(string id) : MedsTemplate(id);
     internal sealed class StimulatorTemplate : MedsTemplate;
-    internal sealed class MedicalTemplate : MedsTemplate
-    {
-        internal Dictionary<EDamageEffectType, bool>? DamageEffects { get; init; }
-    }
+    internal sealed class MedicalTemplate : MedsTemplate;
 
     internal class Item(string template, int count = 1)
     {
@@ -66,7 +64,11 @@ namespace EFT.InventoryLogic
     {
         internal Container Container => container;
     }
-    internal sealed class GridItemAddress(Grid grid) : ItemAddress(grid);
+    internal sealed class GridItemAddress(Grid grid, LocationInGrid location) : ItemAddress(grid)
+    {
+        internal Grid Grid => (Grid)Container;
+        internal LocationInGrid LocationInGrid => location;
+    }
     internal sealed class SlotItemAddress(Slot slot) : ItemAddress(slot)
     {
         internal Slot Slot => slot;
@@ -93,21 +95,21 @@ namespace EFT.InventoryLogic
         internal static readonly Dictionary<string, Type> TypeTable = [];
     }
 
-    internal readonly record struct Position(int X, int Y, bool Rotated);
-    internal sealed class Grid(Item parent, string id) : Container(parent, id)
+    internal enum ItemRotation { Horizontal, Vertical }
+    internal sealed record LocationInGrid(int x, int y, ItemRotation r);
+    internal sealed partial class Grid(Item parent, string id) : Container(parent, id)
     {
-        internal int Capacity { get; init; } = int.MaxValue;
-        internal GridItemAddress? FindLocationForItem(Item item) =>
-            ItemCollection.Count < Capacity ? new GridItemAddress(this) : null;
-        internal Dictionary<Item, Position> ItemCollection { get; } = [];
+        internal Dictionary<Item, LocationInGrid> ItemCollection { get; } = [];
         internal override IEnumerable<Item> Items => ItemCollection.Keys;
-        internal Item? GetItemAt(Position position) =>
-            Items.FirstOrDefault(i => ItemCollection[i].X == position.X && ItemCollection[i].Y == position.Y);
-        internal Position GetItemLocation(Item item) => ItemCollection[item];
+        internal Item? GetItemAt(LocationInGrid position) =>
+            Items.FirstOrDefault(i => ItemCollection[i].x == position.x && ItemCollection[i].y == position.y);
+        internal LocationInGrid GetItemLocation(Item item) => ItemCollection[item];
+        internal GridItemAddress CreateItemAddress(LocationInGrid position) => new(this, position);
         internal void Put(Item item, int x = 0, int y = 0, bool rotated = false)
         {
-            ItemCollection.Add(item, new(x, y, rotated));
-            item.CurrentAddress = new GridItemAddress(this);
+            var position = new LocationInGrid(x, y, rotated ? ItemRotation.Vertical : ItemRotation.Horizontal);
+            ItemCollection.Add(item, position);
+            item.CurrentAddress = CreateItemAddress(position);
         }
     }
     internal sealed class StackSlot(Item parent, Item[] rounds) : Container(parent, "cartridges")
@@ -230,7 +232,7 @@ namespace Liquidwarp.Catalogue.Client
     {
         internal static readonly HashSet<string> Unlocked = [];
         internal static int _revision;
-        internal static bool Ready => _revision >= 0;
+        internal static bool OutOfRaid { get; set; } = true;
         internal static bool ReadyFor(EFT.UI.EditBuildScreen screen) => true;
     }
 

@@ -14,7 +14,7 @@
         <Compile Include="..\Shared\SpawnSession.cs" />
         <Compile Include="..\Client\PreviewTagLayout.cs" />
         <Compile Include="..\Client\GearClient.Items.cs" />
-        <Compile Include="..\Client\SupplyMenu.Choices.cs" />
+        <Compile Include="..\Client\SupplyMenu.Choices.cs;..\Client\SupplyMenu.Presentation.cs;..\Client\SupplyColumns.cs" />
         <Compile Include="..\Client\Supplies.cs;..\Client\Ammunition.Loading.cs" />
         <Compile Include="..\Client\MissingItemsPrompt.cs" />
         <!-- Run the client decisions against small managed inventory fixtures, outside Unity. -->

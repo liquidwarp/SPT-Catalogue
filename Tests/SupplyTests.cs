@@ -17,6 +17,192 @@ public sealed class SupplyTests : ServerFixture
     private static readonly string Grenade = ItemTpl.GRENADE_F1_HAND;
 
     [Test]
+    public async Task TargetedStashGrantUsesClickedCellAndReplaysOnlyTheSameTarget()
+    {
+        Award(Salewa);
+        var target = new SupplyTarget(Inventory.Stash!.Value.ToString(), "hideout", 6, 18);
+        var line = new SpawnLine { TemplateId = Salewa, Quantity = 1, Target = target };
+        using var request = JsonDocument.Parse(GearProtocol.SpawnCommand(1, [line]));
+        var stock = Callbacks(new SpawnRouter(Service));
+        var first = await Send(stock, request.RootElement);
+        Assert.That(first.Warnings, Is.Empty);
+        var kit = first.ProfileChanges[Session].Items!.NewItems!.Single();
+        var location = (ItemLocation)kit.Location!.Value.Value;
+        Assert.That((location.X, location.Y, location.R), Is.EqualTo((6, 18, ItemRotation.Horizontal)));
+        Assert.That(kit.Upd!.MedKit!.HpResource, Is.EqualTo(Templates.Items[Salewa].Properties!.MaxHpResource));
+        Assert.That(UnlockLedger.Read(Profile).Receipt.Lines.Single().Target, Is.EqualTo(target));
+        var saved = Json.DeserializeFromFile<SptProfile>($"user/profiles/{Session}.json")!;
+        Assert.That(UnlockLedger.Read(saved).Receipt.Lines.Single().Target, Is.EqualTo(target));
+        var replay = await Send(stock, request.RootElement);
+        Assert.That(replay.ProfileChanges[Session].Items!.NewItems, Is.Empty);
+        line.Target = target with { X = 5 };
+        Assert.That((await Issue(new SpawnRequest { Sequence = 1, Lines = [line] })).Warnings, Is.Not.Empty);
+        Assert.That(Items.Count(i => i.Template == Salewa), Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task LargeSupplyFitsSelectedRigPocketEvenWithFullStashAndOccupiedSibling()
+    {
+        Award(Salewa);
+        ResizeStash(1, 1);
+        var rig = NewItem(ItemTpl.CHESTRIG_SCAV_VEST, Inventory.Equipment!.Value, "TacticalVest");
+        var sibling = NewItem(Salewa, rig.Id, "2") with { Location = new ItemLocationOrIndex(new ItemLocation { X = 0, Y = 0 }) };
+        Items.AddRange([NewStashItem(Grenade, 0, 0), rig, sibling]);
+        var line = new SpawnLine { TemplateId = Salewa, Quantity = 1, Target = new(rig.Id, "3", 0, 1) };
+        var response = await Issue(new SpawnRequest { Sequence = 1, Lines = [line] });
+        Assert.That(response.Warnings, Is.Empty);
+        var added = response.ProfileChanges[Session].Items!.NewItems!.Single();
+        Assert.That((added.ParentId, added.SlotId), Is.EqualTo((rig.Id.ToString(), "3")));
+        var position = (ItemLocation)added.Location!.Value.Value;
+        Assert.That((position.X, position.Y), Is.EqualTo((0, 0)));
+        Assert.That(sibling.SlotId, Is.EqualTo("2"));
+    }
+
+    [Test]
+    public async Task OversizedSupplyRejectsEvenWithStashSpaceAndNextClickCanReuseSequence()
+    {
+        Award(Salewa);
+        var rig = NewItem(ItemTpl.CHESTRIG_SCAV_VEST, Inventory.Equipment!.Value, "TacticalVest");
+        Items.Add(rig);
+        var line = new SpawnLine { TemplateId = Salewa, Quantity = 1, Target = new(rig.Id, "1", 0, 0) };
+        var stock = Callbacks(new SpawnRouter(Service));
+        using var request = JsonDocument.Parse(GearProtocol.SpawnCommand(1, [line]));
+        var response = await Send(stock, request.RootElement);
+        var error = response.Warnings!.Single();
+        Assert.That(error.Code, Is.EqualTo(BackendErrorCodes.NotEnoughSpace));
+        Assert.That(error.ErrorMessage, Is.EqualTo("Not enough space in the selected grid."));
+        Assert.That(Items.Any(i => i.Template == Salewa), Is.False);
+        Assert.That(UnlockLedger.Read(Profile).Receipt.Sequence, Is.Zero);
+
+        line.Target = new(rig.Id, "2", 0, 0);
+        var retry = await Issue(new SpawnRequest { Sequence = 1, Lines = [line] });
+        Assert.That(retry.Warnings, Is.Empty);
+        Assert.That(Items.Single(i => i.Template == Salewa).ParentId, Is.EqualTo(rig.Id.ToString()));
+    }
+
+    [Test]
+    public async Task FullTargetedStashRejectsWithoutChangingInventory()
+    {
+        Award(Grenade);
+        ResizeStash(1, 1);
+        Items.Add(NewStashItem(Grenade, 0, 0));
+        var target = new SupplyTarget(Inventory.Stash!.Value.ToString(), "hideout", 0, 0);
+        var before = Json.Serialize(Items);
+        var response = await Issue(new SpawnRequest { Sequence = 1, Lines = [new() { TemplateId = Grenade, Quantity = 1, Target = target }] });
+        Assert.That(response.Warnings!.Single().Code, Is.EqualTo(BackendErrorCodes.NotEnoughSpace));
+        Assert.That(Json.Serialize(Items), Is.EqualTo(before));
+        Assert.That(UnlockLedger.Read(Profile).Receipt.Sequence, Is.Zero);
+    }
+
+    [Test]
+    public void GridSearchPrefersTheClickThenCoverageThenNearbySpaceInEitherOrientation()
+    {
+        var map = new int[4, 5];
+        var rotated = SupplyPlacement.Find(map, 1, 2, 2, 3)!;
+        Assert.That((rotated.X, rotated.Y, rotated.R), Is.EqualTo((2, 3, ItemRotation.Vertical)));
+        var corner = SupplyPlacement.Find(map, 2, 2, 4, 3)!;
+        Assert.That((corner.X, corner.Y), Is.EqualTo((3, 2)));
+        map[2, 3] = 1;
+        var nearby = SupplyPlacement.Find(map, 2, 2, 4, 3)!;
+        Assert.That((nearby.X, nearby.Y), Is.EqualTo((3, 0)).Or.EqualTo((1, 2)));
+        int[,] onlyRotated = { { 1, 0, 1 }, { 1, 1, 1 }, { 0, 0, 0 } };
+        var last = SupplyPlacement.Find(onlyRotated, 1, 3, 1, 0)!;
+        Assert.That((last.X, last.Y, last.R), Is.EqualTo((0, 2, ItemRotation.Vertical)));
+        Assert.That(SupplyPlacement.Find(onlyRotated, 2, 2, 1, 0), Is.Null);
+    }
+
+    [Test]
+    public void AllThreeByThreeLayoutsFindTheNearestAvailableFootprint()
+    {
+        var map = new int[3, 3];
+        for (int mask = 0; mask < 512; mask++)
+        {
+            for (int i = 0; i < 9; i++) map[i / 3, i % 3] = (mask >> i) & 1;
+            foreach (var (w, h) in new[] { (1, 2), (1, 3), (2, 2), (2, 3) })
+            {
+                // Bit masks independently enumerate all legal positions and the cells they cover.
+                var footprints = new HashSet<int>();
+                foreach (var (width, height) in new[] { (w, h), (h, w) })
+                    for (int y = 0; y <= 3 - height; y++)
+                        for (int x = 0; x <= 3 - width; x++)
+                        {
+                            int bits = Footprint(x, y, width, height);
+                            if ((mask & bits) == 0) footprints.Add(bits);
+                        }
+                for (int click = 0; click < 9; click++)
+                {
+                    if ((mask & (1 << click)) != 0) continue;
+                    var result = SupplyPlacement.Find(map, w, h, click % 3, click / 3);
+                    if (result == null && footprints.Count == 0) continue;
+                    Assert.That(result, Is.Not.Null);
+                    var rotated = result!.R == ItemRotation.Vertical;
+                    int placed = Footprint(result.X!.Value, result.Y!.Value, rotated ? h : w, rotated ? w : h);
+                    Assert.That(footprints, Does.Contain(placed));
+                    // Measure against each occupied cell instead of the production rectangle calculation.
+                    (int Distance, int Corner) Score(int bits)
+                    {
+                        int nearest = int.MaxValue, corner = int.MaxValue;
+                        for (int cell = 0; cell < 9; cell++)
+                        {
+                            if ((bits & (1 << cell)) == 0) continue;
+                            int distance = Math.Abs(cell % 3 - click % 3) + Math.Abs(cell / 3 - click / 3);
+                            if (corner == int.MaxValue) corner = distance;
+                            nearest = Math.Min(nearest, distance);
+                        }
+                        return (nearest, corner);
+                    }
+                    Assert.That(Score(placed), Is.EqualTo(footprints.Min(Score)));
+                }
+            }
+        }
+
+        static int Footprint(int x, int y, int w, int h)
+        {
+            int bits = 0;
+            for (int row = y; row < y + h; row++) bits |= ((1 << w) - 1) << (row * 3 + x);
+            return bits;
+        }
+    }
+
+    [Test]
+    public async Task GridTargetRejectsAmmoGearAndBatchesBeforePlacingAnything()
+    {
+        Award(Ammo, Magazine, Grenade);
+        var target = new SupplyTarget(Inventory.Stash!.Value.ToString(), "hideout", 2, 1);
+        SpawnLine AtCell(string template, int count = 1) => new() { TemplateId = template, Quantity = count, Target = target };
+        SpawnLine[][] invalid =
+        [
+            [AtCell(Ammo)], [AtCell(Magazine)], [AtCell(Grenade, 2)],
+            [new() { TemplateId = Magazine, Quantity = 1 }, AtCell(Grenade)]
+        ];
+        foreach (var lines in invalid)
+        {
+            var response = await Issue(new SpawnRequest { Sequence = 1, Lines = lines });
+            Assert.That(response.Warnings!.Single().ErrorMessage, Does.Contain("single consumable"));
+            Assert.That(Items, Has.Count.EqualTo(1));
+            Assert.That(UnlockLedger.Read(Profile).Receipt.Sequence, Is.Zero);
+        }
+    }
+
+    [TestCase("restricted")]
+    [TestCase("locked")]
+    [TestCase("detached")]
+    public async Task UnavailableGridsCannotReceiveDirectGrants(string reason)
+    {
+        Award(Grenade);
+        var container = NewStashItem(reason == "restricted" ? ItemTpl.CONTAINER_MEDICINE_CASE : ItemTpl.BACKPACK_DUFFLE_BAG, 0, 0);
+        if (reason == "locked") container.Upd = new() { PinLockState = PinLockState.Locked };
+        if (reason == "detached") container.ParentId = new MongoId();
+        Items.Add(container);
+        var line = new SpawnLine { TemplateId = Grenade, Quantity = 1, Target = new(container.Id, "main", 0, 0) };
+        var result = await Issue(new SpawnRequest { Sequence = 1, Lines = [line] });
+        Assert.That(result.Warnings!.Single().ErrorMessage, Does.Contain("selected grid"));
+        Assert.That(result.ProfileChanges[Session].Items!.NewItems, Is.Empty);
+        Assert.That(Items.Any(i => i.Template == Grenade), Is.False);
+        Assert.That(UnlockLedger.Read(Profile).Receipt.Sequence, Is.Zero);
+    }
+
+    [Test]
     public async Task OnlyOwnedRoundsCountAndAChamberCanCompleteTheStack()
     {
         var rifle = NewItem(Rifle, Inventory.Equipment!.Value, "FirstPrimaryWeapon");
@@ -212,29 +398,94 @@ public sealed class SupplyTests : ServerFixture
         Assert.That(Items.Any(i => i.Template == Tracer), Is.False);
     }
 
-    [Test]
-    public async Task LoadedSparesRequireAllRoundsAndPreservePositions()
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task SpareMagazinesPreserveUnlockedStacksInLoadOrder(bool includeLocked)
     {
-        Award(Magazine, Ammo);
+        Award(Magazine, Ammo, Tracer);
         var mag = NewStashItem(Magazine, 0, 0);
-        Items.AddRange([mag, NewItem(Tracer, mag.Id, "cartridges") with { Location = new ItemLocationOrIndex(1) },
-            NewItem(Ammo, mag.Id, "cartridges") with { Location = new ItemLocationOrIndex(0),
-                Upd = new() { StackObjectsCount = 18, SpawnedInSession = true } }]);
+        Item Stack(string template, int position, int count) => NewItem(template, mag.Id, "cartridges") with
+        {
+            Location = new ItemLocationOrIndex(position), Upd = new() { StackObjectsCount = count, SpawnedInSession = true }
+        };
+        // Inventory order differs from cartridge order. Locked stacks leave both a leading and an internal gap.
+        Items.AddRange([mag, Stack(Tracer, includeLocked ? 3 : 1, 2), Stack(Ammo, includeLocked ? 1 : 0, 18)]);
+        if (includeLocked) Items.AddRange([Stack(ItemTpl.AMMO_545X39_BS, 0, 3), Stack(ItemTpl.AMMO_545X39_BP, 2, 1)]);
+        string? SourceLoad() => Json.Serialize(Items.Where(i => i.ParentId == mag.Id.ToString()).ToList());
+        var original = SourceLoad();
+        Assert.That(original, Is.Not.Null);
         var request = new SpawnRequest { Sequence = 1, Lines = [new() { TemplateId = Magazine, Quantity = 2, CopyLoadFrom = mag.Id }] };
-        Assert.That((await Issue(request)).Warnings, Is.Not.Empty);
-        Award(Tracer);
         Assert.That((await Issue(request)).Warnings, Is.Empty);
+        Assert.That(SourceLoad(), Is.EqualTo(original));
         var receipt = UnlockLedger.Read(Profile).Receipt;
         Assert.That(receipt.RootIds, Has.Length.EqualTo(2));
         foreach (var id in receipt.RootIds)
         {
             var load = Items.Where(i => i.ParentId == id).OrderBy(i => i.Location?.Value is int index ? index : -1).ToList();
+            Assert.That(load.Select(i => i.Location?.Value), Is.EqualTo(new[] { 0, 1 }));
             Assert.That(load.Select(i => i.Template.ToString()), Is.EqualTo(new[] { Ammo, Tracer }));
-            Assert.That(load.Select(i => i.Upd!.StackObjectsCount), Is.EqualTo(new[] { 18d, 1d }));
+            Assert.That(load.Select(i => i.Upd!.StackObjectsCount), Is.EqualTo(new[] { 18d, 2d }));
             // SPT strips the FiR field entirely for ammunition, even with FiR grants enabled.
             Assert.That(load.All(i => i.Upd!.SpawnedInSession == null), Is.True);
         }
         Assert.That((await Issue(1, (Magazine, 2))).Warnings, Is.Not.Empty);
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task EmptyOrFullyLockedLoadsGiveEmptySpares(bool loaded)
+    {
+        Award(Magazine);
+        var mag = NewStashItem(Magazine, 0, 0);
+        Items.Add(mag);
+        if (loaded) Items.Add(NewItem(Tracer, mag.Id, "cartridges"));
+        var request = new SpawnRequest { Sequence = 1, Lines = [new() { TemplateId = Magazine, Quantity = 2, CopyLoadFrom = mag.Id }] };
+        var response = await Issue(request);
+        Assert.That(response.Warnings, Is.Empty);
+        var additions = response.ProfileChanges[Session].Items!.NewItems!;
+        Assert.That(additions.Select(i => i.Template.ToString()), Is.EqualTo(new[] { Magazine, Magazine }));
+        Assert.That(Items.Count(i => i.ParentId == mag.Id.ToString()), Is.EqualTo(loaded ? 1 : 0));
+    }
+
+    [Test]
+    public async Task ModdedCartridgeSlotsAreCompactedIndependently()
+    {
+        var original = Templates.Items[Magazine];
+        var slot = original.Properties!.Cartridges!.First();
+        Templates.Items[Magazine] = original with { Properties = original.Properties with
+            { Cartridges = [slot with { Name = "left" }, slot with { Name = "right" }] } };
+        try
+        {
+            Award(Magazine, Ammo, Tracer);
+            var mag = NewStashItem(Magazine, 0, 0);
+            Item Stack(string tpl, string name, int index) =>
+                NewItem(tpl, mag.Id, name) with { Location = new ItemLocationOrIndex(index) };
+            Items.AddRange([mag, Stack(Tracer, "left", 2), Stack(Ammo, "right", 1), Stack(Ammo, "left", 1),
+                Stack(ItemTpl.AMMO_545X39_BP, "left", 0), Stack(ItemTpl.AMMO_545X39_BP, "right", 0)]);
+            var request = new SpawnRequest { Sequence = 1, Lines = [new() { TemplateId = Magazine, Quantity = 1, CopyLoadFrom = mag.Id }] };
+            var result = await Issue(request);
+            Assert.That(result.Warnings, Is.Empty);
+            var added = result.ProfileChanges[Session].Items!.NewItems!;
+            var copy = added.Single(i => i.Template == Magazine);
+            Assert.That(added.Where(i => i.ParentId == copy.Id.ToString())
+                .Select(i => (i.SlotId, i.Template.ToString(), i.Location?.Value)),
+                Is.EquivalentTo(new[] { ("left", Ammo, 0), ("left", Tracer, 1), ("right", Ammo, 0) }));
+        }
+        finally { Templates.Items[Magazine] = original; }
+    }
+
+    [Test]
+    public async Task CylinderCopiesKeepPhysicalChambers()
+    {
+        const string cylinder = "624c3074dbbd335e8e6becf3", round = "56d59d3ad2720bdb418b4577";
+        Award(cylinder, round);
+        var mag = NewStashItem(cylinder, 0, 0);
+        Items.AddRange([mag, NewItem(round, mag.Id, "camora_002")]);
+        var result = await Issue(new SpawnRequest { Sequence = 1, Lines = [new() { TemplateId = cylinder, Quantity = 1, CopyLoadFrom = mag.Id }] });
+        Assert.That(result.Warnings, Is.Empty);
+        var stack = result.ProfileChanges[Session].Items!.NewItems!.Single(i => i.Template == round);
+        Assert.That(stack.SlotId, Is.EqualTo("camora_002"));
+        Assert.That(stack.Location, Is.Null);
     }
 
     [Test]

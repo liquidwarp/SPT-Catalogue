@@ -5,7 +5,6 @@ using Comfort.Common;
 using EFT;
 using EFT.Communications;
 using EFT.InventoryLogic;
-using SPTushonka.Reflection.Il2Cpp;
 
 namespace Liquidwarp.Catalogue.Client;
 
@@ -23,32 +22,37 @@ internal static class Supplies
                 yield return template;
     }
 
-    internal static async Task Issue(string id, int count, Grid? grid, Func<bool> current)
+    internal static GridItemAddress? CellAt(Grid grid, float fromLeft, float fromTop)
     {
-        if (!current()) return;
-        var inventory = GearClient.Inventory!;
-        var stash = inventory.Inventory.Stash.Grid;
-        if (grid != null && !NativeIdentity.Same(grid, stash) &&
-            (PreviewRows.Get(id) is not { } model || grid.FindLocationForItem(model) == null))
+        // GridView.SetItemViewPosition uses 63 local units per cell. The extra border isn't a cell.
+        const float cellSize = 63f;
+        if (fromLeft < 0 || fromTop < 0 || fromLeft >= grid.GridWidth * cellSize || fromTop >= grid.GridHeight * cellSize)
+            return null;
+        var location = new LocationInGrid((int)(fromLeft / cellSize), (int)(fromTop / cellSize), ItemRotation.Horizontal);
+        return grid.GetItemAt(location) == null ? grid.CreateItemAddress(location) : null;
+    }
+
+    internal static async Task Issue(string id, int count, GridItemAddress? cell, Func<bool> current)
+    {
+        if (!GearClient.Ready || !current()) return;
+        bool toStash = cell == null || NativeIdentity.Same(cell.Grid, GearClient.Inventory!.Inventory.Stash.Grid);
+        var line = new SpawnLine { TemplateId = id, Quantity = count };
+        if (cell != null)
         {
-            GearClient.Warn("No suitable space in this container.");
-            return;
-        }
-        var items = await GearClient.Spawn([new() { TemplateId = id, Quantity = count }]);
-        if (items == null || !current()) return;
-        if (grid == null || NativeIdentity.Same(grid, stash))
-        {
-            NotificationManager.DisplayMessageNotification($"Spawned {count} × {items[0].LocalizedShortName()} in your stash.");
-            return;
-        }
-        foreach (var item in items)
-        {
-            if (!current() || !Owned(item) || grid.FindLocationForItem(item) is not { } address ||
-                (await inventory.TryRunNetworkTransaction(ItemManipulator.Move(item, address, inventory, simulate: true)).AsManaged()).Failed)
+            var grid = cell.Grid;
+            // Grid.AddInternal checks the active perk separately from the template filters,
+            // including for containers nested inside the secure container.
+            if (!toStash && (PreviewRows.Get(id) is not { } model || !grid.CheckCompatibility(model) ||
+                grid.TryGetSecureContainerPerkRestriction(model, out _)))
             {
-                GearClient.Warn("Remaining supplies are in your stash.");
+                GearClient.Warn("This container cannot accept the item.");
                 return;
             }
+            var location = cell.LocationInGrid;
+            line.Target = new(grid.ParentItem.Id, grid.ID, location.x, location.y);
         }
+        var items = await GearClient.Spawn([line]);
+        if (toStash && items is { Count: > 0 } && current())
+            NotificationManager.DisplayMessageNotification($"Spawned {count} × {items[0].LocalizedShortName()} in your stash.");
     }
 }

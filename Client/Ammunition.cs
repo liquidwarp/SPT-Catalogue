@@ -39,9 +39,9 @@ internal static partial class Ammunition
                 if (template is not AmmoTemplate || PreviewRows.Get(template.StringId) is not Ammo ammo ||
                     !magazine.CheckCompatibility(ammo)) continue;
                 var id = template.StringId;
+                SupplyMenu.AddChoice(__instance._dynamicInteractions, MyModInfo.MOD_GUID + id,
+                    "Spawn · " + ammo.LocalizedName(), () => GearClient.Run(Fill(magazine, ammo)));
                 __instance._hasCompatibleAmmo = true;
-                __instance.AddDynamicInteraction(MyModInfo.MOD_GUID + id, "Spawn · " + ammo.LocalizedName(),
-                    (Action)(() => GearClient.Run(Fill(magazine, ammo))));
             }
         }
     }

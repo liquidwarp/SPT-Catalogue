@@ -27,24 +27,19 @@ internal sealed class InventoryActions : ModulePatch
             __instance.Item is not Weapon weapon || !Supplies.Owned(weapon)) return;
         __instance.AddDynamicInteraction(MyModInfo.MOD_GUID + ".ammo", "Spawn ammunition",
             (Action)(() => GearClient.Run(Ammunition.Open(weapon))));
-        SpareMagazines.AddActions(__instance, weapon);
+        SpareMagazines.AddAction(__instance, weapon);
     }
 }
 
 internal static class SpareMagazines
 {
-    internal static void AddActions(BaseInventoryItemContextInteractions menu, Weapon weapon)
+    internal static void AddAction(BaseInventoryItemContextInteractions menu, Weapon weapon)
     {
         if (UnlockedMagazine(weapon) is not { } magazine) return;
         var template = magazine.StringTemplateId;
-        menu.AddDynamicInteraction(MyModInfo.MOD_GUID + ".spareMagazines", "Spawn spare magazines",
-            (Action)(() => GearClient.Run(SpawnCopies(weapon, template, null))), ResourcesCache.Pop<Sprite>("Characteristics/Icons/UnloadAmmo"));
-        if (magazine.Count == 0 || magazine is CylinderMagazine) return;
-        foreach (var round in magazine.Cartridges.Items)
-            if (!GearClient.IsUnlocked(round)) return;
         var source = magazine.Id;
-        menu.AddDynamicInteraction(MyModInfo.MOD_GUID + ".loadedSpares", "Spawn loaded spare magazines",
-            (Action)(() => GearClient.Run(SpawnCopies(weapon, template, source))));
+        menu.AddDynamicInteraction(MyModInfo.MOD_GUID + ".spareMagazines", "Spawn spare magazines",
+            (Action)(() => GearClient.Run(SpawnCopies(weapon, template, source))), ResourcesCache.Pop<Sprite>("Characteristics/Icons/UnloadAmmo"));
     }
 
     private static Magazine? UnlockedMagazine(Weapon weapon)
@@ -58,10 +53,10 @@ internal static class SpareMagazines
         return GearClient.IsUnlocked(magazine) ? magazine : null;
     }
 
-    private static async Task SpawnCopies(Weapon weapon, string template, string? source)
+    private static async Task SpawnCopies(Weapon weapon, string template, string source)
     {
         if (UnlockedMagazine(weapon) is not { } magazine || magazine.StringTemplateId != template ||
-            (source != null && magazine.Id != source))
+            magazine.Id != source)
         {
             GearClient.Warn("Spare magazines are unavailable. Reopen the weapon menu.");
             return;

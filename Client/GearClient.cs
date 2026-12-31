@@ -44,7 +44,6 @@ internal static partial class GearClient
     private static DiscardReceipt? _pendingDiscard;
     private static Task? _loading;
     internal static Task CurrentRead => _loading ?? Task.CompletedTask;
-    internal static bool Ready => _revision >= 0 && OutOfRaid;
     internal static bool OutOfRaid => !(Singleton<AbstractGame>.Instantiated && Singleton<AbstractGame>.Instance.InRaid);
     internal static bool ReadyFor(InventoryController? inventory) => inventory != null && Ready && NativeIdentity.Same(Inventory, inventory);
 
@@ -302,14 +301,15 @@ internal static partial class GearClient
             var receipt = await _requests.Issue(lines, Unlocked, Send, async () => (await Fetch(GearProtocol.Receipt)).Receipt);
             if (!Current()) return null;
             var found = new Dictionary<string, Item>();
-            foreach (var item in inventory.Inventory.GetPlayerItems(EPlayerItems.Stash))
+            var scope = lines is [{ Target: not null }] ? EPlayerItems.Stash | EPlayerItems.Equipment : EPlayerItems.Stash;
+            foreach (var item in inventory.Inventory.GetPlayerItems(scope))
                 found[item.Id] = item;
             var roots = new List<Item>(receipt.RootIds.Length);
             foreach (var id in receipt.RootIds)
             {
                 if (!found.TryGetValue(id, out var item))
                 {
-                    Warn("Gear was issued to your stash. Reopen the profile to synchronize inventory.");
+                    Warn("Gear was issued. Reopen the profile to synchronize inventory.");
                     return null;
                 }
                 roots.Add(item);

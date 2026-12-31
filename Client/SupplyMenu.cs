@@ -2,20 +2,28 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Threading.Tasks;
+using Comfort.Common;
 using EFT;
 using EFT.InventoryLogic;
 using EFT.UI;
 using EFT.UI.DragAndDrop;
 using HarmonyLib;
+using SPTushonka.GameClasses;
 using SPTushonka.Reflection.Patching;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using Grid = EFT.InventoryLogic.Grid;
+using MenuKey = EFT.UI.BaseEmptyContextInteractions.EEmptyEnum;
+using Native = Il2CppSystem.Collections.Generic;
 
 namespace Liquidwarp.Catalogue.Client;
 
 internal static partial class SupplyMenu
 {
+    // Interop retains injected subclasses of EFT classes. Reuse the menus and clear their callbacks on close.
+    private static SupplyCategories? _categories;
+    private static SupplyInteractions? _interactions;
+
     private sealed class GridMenu : ModulePatch
     {
         protected override MethodBase GetTargetMethod() => AccessTools.DeclaredMethod(typeof(GridView), nameof(GridView.Show));
@@ -37,76 +45,129 @@ internal static partial class SupplyMenu
         Supplies.Owned(parent) && (NativeIdentity.Same(parent, GearClient.Inventory!.Inventory.Stash) ||
             parent.IsChildOf(GearClient.Inventory.Inventory.Equipment) || parent.IsChildOf(GearClient.Inventory.Inventory.Stash));
 
-    internal static void Open(GridView view, Vector2 position)
+    internal static void Open(GridView view, PointerEventData click)
     {
         var grid = view.Grid;
+        var position = click.position;
+        var rect = view.RectTransform;
+        if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(rect, position, click.pressEventCamera, out var local))
+            return;
+        var bounds = rect.rect;
+        if (Supplies.CellAt(grid, local.x - bounds.xMin, bounds.yMax - local.y) is not { } cell) return;
         var lifetime = view.UI.CancellationToken;
         bool Current() => !lifetime.IsCancellationRequested && view != null && view.isActiveAndEnabled &&
             Available(view) && NativeIdentity.Same(grid, view.Grid);
-        Show(position, [new("Spawn supplies", () => ShowCategories(position, grid, Current))], Current);
-    }
-
-    private static void ShowCategories(Vector2 position, Grid grid, Func<bool> current)
-    {
-        if (!current()) return;
-        var groups = new Dictionary<string, List<Row>>();
-        var calibers = new Dictionary<string, List<Row>>();
-        foreach (var template in Supplies.Templates())
+        if (!Current()) return;
+        var nodes = ItemUiContext.Instance.Handbook?.AllNodes;
+        string? ParentOf(string id) => nodes != null && nodes.TryGetValue(id, out var node) ? node?.Data?.ParentId : null;
+        var groups = Categories(Supplies.Templates(), ParentOf);
+        if (groups.Count == 0) { GearClient.Warn("No matching supplies unlocked."); return; }
+        var popup = ItemUiContext.Instance.ContextMenu;
+        var menu = _categories ??= new SupplyCategories(null);
+        Present(popup, submenu: false, () =>
         {
-            if (template is AmmoTemplate ammo)
-                Add(calibers, ammo.Caliber.Localized(), Choice(template, grid, current));
-            else if (CategoryFor(template) is { } category)
-                Add(groups, category, Choice(template, grid, current));
+            PopulateCategories(menu, groups, cell, position, Current);
+            popup.Show<MenuKey>(position, menu, menu.Names);
+        }, ClearMenus);
+    }
+
+    private static void PopulateCategories(SupplyCategories menu, SortedDictionary<Category, List<ItemTemplate>> groups,
+        GridItemAddress cell, Vector2 position, Func<bool> current)
+    {
+        foreach (var category in groups.Keys)
+        {
+            var key = (MenuKey)category;
+            menu.Keys.Add(key);
+            var id = HandbookIds[category];
+            var label = id.Localized();
+            if (string.IsNullOrEmpty(label) || label == id)
+                label = category == Category.InjuryTreatment ? "Injury treatment" : category.ToString();
+            menu.Names.Add(key, "Spawn · " + label);
         }
-        if (calibers.Count > 0) groups["Ammunition"] = Submenus(position, calibers, current);
-        Show(position, Submenus(position, groups, current), current);
+        menu.Hover = (key, wrapper) =>
+        {
+            if (!current() || !groups.TryGetValue((Category)key, out var choices)) return;
+            var rows = new List<Row>(choices.Count);
+            foreach (var template in choices) rows.Add(Choice(template, cell, current));
+            Show(position, rows, current, wrapper);
+        };
     }
 
-    private static void Add(Dictionary<string, List<Row>> groups, string category, Row row)
-    {
-        if (!groups.TryGetValue(category, out var choices)) groups.Add(category, choices = new());
-        choices.Add(row);
-    }
-
-    private static List<Row> Submenus(Vector2 position, Dictionary<string, List<Row>> groups, Func<bool> current)
-    {
-        var rows = new List<Row>();
-        foreach (var (name, choices) in groups)
-            rows.Add(new(name, () => Show(position, choices, current)));
-        return rows;
-    }
-
-    internal sealed record Row(string Label, Action Select);
-
-    internal static Row Choice(ItemTemplate template, Grid? grid, Func<bool> current)
+    internal static Row Choice(ItemTemplate template, GridItemAddress? cell, Func<bool> current)
     {
         var id = template.StringId;
         var count = ManualQuantity(template);
         var label = template.NameLocalizationKey.Localized();
         if (count > 1) label += $" ×{count}";
-        return new(label, () => GearClient.Run(Supplies.Issue(id, count, grid, current)));
+        return new(id, label, () => GearClient.Run(AfterClose()));
+
+        async Task AfterClose()
+        {
+            await Task.Yield();
+            await Supplies.Issue(id, count, cell, current);
+        }
     }
 
-    internal static void Show(Vector2 position, List<Row> rows, Func<bool> current, int start = 0)
+    internal static void Show(Vector2 position, List<Row> rows, Func<bool> current, ISubInteractionsWrapper? parent = null)
     {
         if (!current()) return;
         if (rows.Count == 0) { GearClient.Warn("No matching supplies unlocked."); return; }
-        const int pageSize = 12;
-        if (start == 0) rows.Sort(static (a, b) => string.Compare(a.Label, b.Label, StringComparison.CurrentCultureIgnoreCase));
-        var menu = new EmptyContextInteractions();
-        void Add(string key, Row row) => menu.AddDynamicInteraction(MyModInfo.MOD_GUID + key, row.Label,
-            (Action)(() => GearClient.Run(AfterClose(row.Select))));
-        if (start > 0) Add("previous", new("‹ Previous", () => Show(position, rows, current, start - pageSize)));
-        for (int i = start; i < Math.Min(rows.Count, start + pageSize); i++) Add(i.ToString(), rows[i]);
-        if (start + pageSize < rows.Count) Add("next", new("Next ›", () => Show(position, rows, current, start + pageSize)));
-        ItemUiContext.Instance.ContextMenu.Show<EItemInfoButton>(position, menu);
+        var popup = ItemUiContext.Instance.ContextMenu;
+        var menu = _interactions ??= new SupplyInteractions(null);
+        Present(popup, parent != null, () =>
+        {
+            PopulateChoices(menu._dynamicInteractions, rows);
+            var previous = _showing;
+            _showing = (popup, parent != null, rows.Count);
+            try
+            {
+                if (parent != null) parent.SetSubInteractions<MenuKey>(menu);
+                else popup.Show<MenuKey>(position, menu);
+            }
+            finally { _showing = previous; }
+        }, ClearMenus);
     }
 
-    private static async Task AfterClose(Action select)
+    private static void ClearMenus()
     {
-        await Task.Yield();
-        if (GearClient.Ready) select();
+        _categories?.Clear();
+        _interactions?._dynamicInteractions.Clear();
     }
+}
+
+// EFT uses SubInteractions to draw the arrow and calls CreateSubInteractions on hover.
+// Use the game's empty enum as local keys with explicit captions, leaving the inventory actions untouched.
+[GameClass]
+public sealed partial class SupplyCategories : ContextInteractions<MenuKey>
+{
+    public partial SupplyCategories(ItemUiContext? uiContext);
+
+    internal readonly Native.List<MenuKey> Keys = new();
+    internal readonly Native.Dictionary<MenuKey, string> Names = new();
+    internal Action<MenuKey, ISubInteractionsWrapper>? Hover;
+
+    public override Native.IEnumerable<MenuKey> AllInteractions => Keys;
+    public override Native.IEnumerable<MenuKey> SubInteractions => Keys;
+    public override bool HasIcons => false;
+    public override bool IsActive(MenuKey button) => Hover != null;
+    public override IResult IsInteractive(MenuKey button) => SuccessfulResult.New;
+    public override void ExecuteInteractionInternal(MenuKey interaction) { }
+    public override void CreateSubInteractions(MenuKey parentInteraction, ISubInteractionsWrapper subInteractionsWrapper) =>
+        Hover?.Invoke(parentInteraction, subInteractionsWrapper);
+
+    internal void Clear()
+    {
+        Hover = null;
+        Keys.Clear();
+        Names.Clear();
+    }
+}
+
+// EmptyContextInteractions always reports HasInteractions=false. This base checks the dynamic rows.
+[GameClass]
+public sealed partial class SupplyInteractions : BaseEmptyContextInteractions
+{
+    public partial SupplyInteractions(ItemUiContext? uiContext);
 }
 
 // Grid views are pooled. Resolve the current binding at click time and retain no inventory on the component.
@@ -116,6 +177,6 @@ public sealed class SupplyClick(IntPtr pointer) : MonoBehaviour(pointer), IPoint
     {
         if (eventData.button != PointerEventData.InputButton.Right || eventData.dragging) return;
         var view = GetComponent<GridView>();
-        if (SupplyMenu.Available(view)) SupplyMenu.Open(view, eventData.position);
+        if (SupplyMenu.Available(view)) SupplyMenu.Open(view, eventData);
     }
 }

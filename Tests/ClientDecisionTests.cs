@@ -1,11 +1,52 @@
+using System.Text.Json;
 using EFT.InventoryLogic;
 using Liquidwarp.Catalogue.Client;
 using NUnit.Framework;
+using Category = Liquidwarp.Catalogue.Client.SupplyMenu.Category;
+using ItemTpl = SPTarkov.Server.Core.Models.Enums.ItemTpl;
 
 namespace Liquidwarp.Catalogue.Tests;
 
 public sealed class ClientDecisionTests
 {
+    [TestCase(1, 1)]
+    [TestCase(12, 12)]
+    [TestCase(13, 7, 6)]
+    [TestCase(16, 8, 8)]
+    [TestCase(21, 11, 10)]
+    [TestCase(22, 11, 11)]
+    [TestCase(24, 12, 12)]
+    [TestCase(25, 9, 8, 8)]
+    [TestCase(26, 9, 9, 8)]
+    [TestCase(37, 10, 9, 9, 9)]
+    public void SupplyColumnsPutExtraRowsOnTheLeft(int count, params int[] expected)
+    {
+        var columns = new SupplyColumns(count);
+        var heights = Enumerable.Range(0, columns.Count).Select(columns.Rows);
+        Assert.That(heights, Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void SupplyColumnsCoverEveryItemAndRespectTheRowLimit()
+    {
+        Assert.That(new SupplyColumns(0).Count, Is.Zero);
+        for (int count = 1; count <= 512; count++)
+        {
+            var columns = new SupplyColumns(count);
+            var heights = Enumerable.Range(0, columns.Count).Select(columns.Rows).ToArray();
+            Assert.That(heights.Sum(), Is.EqualTo(count));
+            Assert.That(heights.Max(), Is.LessThanOrEqualTo(12));
+            Assert.That(heights.Max() - heights.Min(), Is.LessThanOrEqualTo(1));
+        }
+    }
+
+    [TestCase(400, 250, 900, 600, 1f)]
+    [TestCase(800, 250, 408, 600, 0.5f)]
+    [TestCase(400, 600, 900, 308, 0.5f)]
+    [TestCase(800, 600, 408, 158, 0.25f)]
+    public void ColumnScaleFitsBothAxesWithoutEnlarging(int width, int height, int room, int screenHeight, float expected) =>
+        Assert.That(SupplyColumns.ScaleToFit(width, height, room, screenHeight), Is.EqualTo(expected));
+
     [Test]
     public void ManualSuppliesUseThreeAmmoStacksOrOneItem()
     {
@@ -16,18 +57,47 @@ public sealed class ClientDecisionTests
     }
 
     [Test]
-    public void SupplyCategoriesUseMedicalEffectsAndExcludeUnrecognizedItems()
+    public void HandbookSeparatesBalmsFromPillsAndProvidesAllSevenCaptions()
     {
-        static MedicalTemplate Treatment(params EDamageEffectType[] effects) =>
-            new() { DamageEffects = effects.ToDictionary(effect => effect, _ => true) };
-        Assert.That(SupplyMenu.CategoryFor(Treatment(EDamageEffectType.Fracture, EDamageEffectType.DestroyedPart)), Is.EqualTo("Surgery"));
-        Assert.That(SupplyMenu.CategoryFor(Treatment(EDamageEffectType.Fracture)), Is.EqualTo("Fractures"));
-        Assert.That(SupplyMenu.CategoryFor(Treatment(EDamageEffectType.HeavyBleeding)), Is.EqualTo("Bleeding"));
-        Assert.That(SupplyMenu.CategoryFor(new MedicalTemplate()), Is.EqualTo("Medical supplies"));
-        Assert.That(SupplyMenu.CategoryFor(new StimulatorTemplate()), Is.EqualTo("Injectors"));
-        Assert.That(SupplyMenu.CategoryFor(new FoodDrinkTemplate()), Is.EqualTo("Provisions"));
-        Assert.That(SupplyMenu.CategoryFor(new ThrowWeapTemplate()), Is.EqualTo("Throwables"));
-        Assert.That(SupplyMenu.CategoryFor(new ItemTemplate("other")), Is.Null);
+        var db = Path.Combine(Environment.GetEnvironmentVariable("CATALOGUE_TEST_SPT_PATH")!, "SPT_Runtime/SPT_Data/database");
+        using var handbook = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(db, "templates/handbook.json")));
+        using var english = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(db, "locales/global/en.json")));
+        var parents = handbook.RootElement.GetProperty("Items").EnumerateArray()
+            .ToDictionary(i => i.GetProperty("Id").GetString()!, i => i.GetProperty("ParentId").GetString());
+        var balm = new DrugsTemplate(ItemTpl.DRUGS_GOLDEN_STAR_BALM);
+        var vaseline = new DrugsTemplate(ItemTpl.DRUGS_VASELINE_BALM);
+        var pills = new DrugsTemplate(ItemTpl.DRUGS_IBUPROFEN_PAINKILLERS);
+        var groups = SupplyMenu.Categories([balm, vaseline, pills], id => parents.GetValueOrDefault(id));
+        Assert.That(groups[Category.InjuryTreatment], Is.EqualTo(new[] { balm, vaseline }));
+        Assert.That(groups[Category.Pills], Is.EqualTo(new[] { pills }));
+        Assert.That(Enum.GetValues<Category>().Select(c => english.RootElement.GetProperty(SupplyMenu.HandbookIds[c]).GetString()),
+            Is.EqualTo(new[] { "Medkits", "Injury treatment", "Pills", "Injectors", "Food", "Drinks", "Throwables" }));
+    }
+
+    [Test]
+    public void SupplyCategoriesFollowSubcategoriesAndFallBackForMissingOrUnusableEntries()
+    {
+        var balm = new DrugsTemplate("balm");
+        Assert.That(SupplyMenu.CategoryFor(balm, id => id == "balm" ? "custom" : SupplyMenu.HandbookIds[Category.InjuryTreatment]),
+            Is.EqualTo(Category.InjuryTreatment));
+        Assert.That(SupplyMenu.CategoryFor(balm, id => id), Is.EqualTo(Category.Pills));
+        Assert.That(SupplyMenu.CategoryFor(new MedKitTemplate(), _ => null), Is.EqualTo(Category.Medkits));
+        Assert.That(SupplyMenu.CategoryFor(new MedicalTemplate(), _ => null), Is.EqualTo(Category.InjuryTreatment));
+        Assert.That(SupplyMenu.CategoryFor(new DrinkTemplate(), id => id == "drink" ? "unknown" : null), Is.EqualTo(Category.Drinks));
+        Assert.That(SupplyMenu.CategoryFor(new StimulatorTemplate(), _ => null), Is.EqualTo(Category.Injectors));
+        Assert.That(SupplyMenu.CategoryFor(new ItemTemplate("other"), _ => null), Is.Null);
+    }
+
+    [Test]
+    public void EmptyGridShowsOnlyPopulatedCategoriesInOrderAndOmitsAmmunition()
+    {
+        var food = new FoodTemplate();
+        var water = new DrinkTemplate();
+        var groups = SupplyMenu.Categories([water, new AmmoTemplate(), food, new MedKitTemplate(), new ThrowWeapTemplate()], _ => null);
+        Assert.That(groups.Keys, Is.EqualTo(new[] { Category.Medkits, Category.Food, Category.Drinks, Category.Throwables }));
+        Assert.That(groups[Category.Food], Is.EqualTo(new[] { food }));
+        Assert.That(groups[Category.Drinks], Is.EqualTo(new[] { water }));
+        Assert.That(SupplyMenu.Categories([new AmmoTemplate()], _ => SupplyMenu.HandbookIds[Category.Food]), Is.Empty);
     }
 
     [TestCase("helmet", "You can't edit equipped armor", true)]
@@ -138,6 +208,18 @@ public sealed class ClientDecisionTests
         var changed = atClick != atDelivery;
         Assert.That(await click, Is.EqualTo(changed ? StashUseResult.InStash : StashUseResult.Applied));
         Assert.That(fitted, Is.EqualTo(changed ? "mount with optic" : "new mount"));
+    }
+
+    [TestCase("Not enough space in the selected grid.")]
+    [TestCase("")]
+    public void GridFailureShowsPlacementErrorEvenWithoutBackendText(string error)
+    {
+        var session = new SpawnSession();
+        SpawnLine[] request = [new() { TemplateId = "part", Quantity = 1, Target = new("rig", "pocket", 0, 0) }];
+        var notice = Assert.ThrowsAsync<SpawnNotice>(async () => await session.Issue(request, Unlocked,
+            (_, _) => Task.FromResult(error), () => Task.FromResult(new SpawnReceipt())));
+        Assert.That(notice!.Message, Does.Contain("selected grid").And.Not.Contain("stash"));
+        if (error.Length > 0) Assert.That(notice.Message, Is.EqualTo(error));
     }
 
     [Test]

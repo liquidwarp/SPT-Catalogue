@@ -30,7 +30,7 @@ public sealed class SpawnSession
                 var landed = recovered.Sequence > _lastSequence;
                 _lastSequence = recovered.Sequence;
                 _uncertain = false;
-                if (landed) throw new SpawnNotice("Your previous request reached the stash. Reopen the profile if the items are missing.");
+                if (landed) throw new SpawnNotice("Your previous request reached your inventory. Reopen the profile if the items are missing.");
             }
 
             // The catalogue may have changed since the player opened the picker.
@@ -53,7 +53,12 @@ public sealed class SpawnSession
             if (receipt.Sequence >= sequence && (receipt.Sequence != sequence || !GearProtocol.SameRequest(lines, receipt.Lines)))
                 throw new SpawnNotice("The receipt belongs to another gear request. Check your stash before trying again.");
             if (receipt.Sequence != sequence)
-                throw new SpawnNotice(string.IsNullOrEmpty(error) ? "Gear was not issued. Check the space in your stash and try again." : error);
+            {
+                if (!string.IsNullOrEmpty(error)) throw new SpawnNotice(error);
+                throw new SpawnNotice(lines is [{ Target: not null }]
+                    ? "Could not place the item in the selected grid."
+                    : "Gear was not issued. Check the space in your stash and try again.");
+            }
             return receipt;
         }
         finally { _busy = false; }

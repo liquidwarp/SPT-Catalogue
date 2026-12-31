@@ -215,8 +215,19 @@ try {
     Assert-Call 'The inventory menu factory calls the patched base constructor' 0x15A4821 0x15291C0
     Assert-Call 'Magazine submenu constructs LoadMagContextInteractions' 0x1529BC0 0x153BBA0
     Assert-Call 'Container grids bind the inventory view' 0x1836345 0x183A3F0
+    Assert-Code 'GridView.SetItemViewPosition uses 63 units per column' 0x183DC58 '6B46103F'
+    Assert-Code 'GridView.SetItemViewPosition uses -63 units per row' 0x183DC66 '6B4614C1'
+    Assert-Code 'Handbook.Init includes unknown items in the full tree' 0x11BF975 '4533C0488B5658'
+    Assert-Call 'Handbook.Init builds AllNodes' 0x11BF97F 0x11C2260
+    Assert-Code 'SimpleContextMenu.ShowMenu returns early when HasInteractions is false' 0x2C8C2BB '488B82C8010000488B92D0010000FFD084C00F84EE020000'
+    Assert-Code 'ContextInteractions.HasSubInteractions reads the virtual SubInteractions list' 0x408A7D8 '488B8278010000488D7C2430488B9280010000FFD0'
+    Assert-Call 'SetSubInteractions disposes the previous submenu binding' 0x2BA3D3D 0x1DCBE50
+    Assert-Code 'ShowMenu calls the virtual CorrectPosition after populating buttons' 0x2C8C5B1 '498B80380200004D8B8040020000FFD0'
+    Assert-Call 'SimpleContextMenu.CorrectPosition rebuilds the layout' 0x163AD99 0x5903A90
     Assert-Call 'GridView.Show disposes the preceding view lifetime' 0x183A5A8 0x1DCBE50
     Assert-Call 'GridView.Close disposes the view lifetime' 0x183FD4C 0x1DCBE50
+    Assert-Call 'Grid.AddInternal checks the secure-container perk separately' 0x107B53D 0x107EF10
+    Assert-Code 'Dynamic menu buttons read the caption from the interaction' 0x1569043 '4D8B7D18'
     Assert-Call 'Weapon submenu constructs LoadMagContextInteractions' 0x1529C8C 0x153BBA0
     Assert-Call 'Magazine preset window checks shortages' 0x199354F 0xCC5B30
     Assert-Code 'Magazine preset window sets loadingInProgress before applying' 0x1993D32 '41C684246001000001'
@@ -379,7 +390,33 @@ if ($ClientAssembly) {
             throw 'A blocked slot must skip the issue request.'
         }
         $supplyMenu = $plugin.GetType("$namespace.SupplyMenu")
+        $choices = $supplyMenu.Methods | Where-Object Name -ceq 'Show'
+        $interactions = $plugin.GetType("$namespace.SupplyInteractions")
+        if ($interactions.BaseType.FullName -cne 'EFT.UI.BaseEmptyContextInteractions' -or
+            $choices.Body.Instructions.Operand.DeclaringType.FullName -cnotcontains $interactions.FullName) {
+            throw 'Supply choices need a menu whose HasInteractions checks dynamic rows.'
+        }
         $openGrid = $supplyMenu.Methods | Where-Object Name -ceq 'Open'
+        if ($openGrid.Body.Instructions.Operand.Name -cnotcontains 'ScreenPointToLocalPointInRectangle' -or
+            $openGrid.Body.Instructions.Operand.Name -cnotcontains 'CellAt') {
+            throw 'Capture the clicked cell in local grid coordinates before opening the menu.'
+        }
+        $categories = $plugin.GetType("$namespace.SupplyCategories")
+        foreach ($method in 'get_AllInteractions','get_SubInteractions','CreateSubInteractions') {
+            $override = $categories.Methods | Where-Object Name -ceq $method
+            if (!$override.IsVirtual -or $override.IsNewSlot) { throw "Supply menu must override $method for native hover." }
+        }
+        $callbacks = $supplyMenu.NestedTypes.Methods.Body.Instructions.Operand.Name
+        if ($openGrid.Body.Instructions.Operand.Name -cnotcontains 'Categories' -or
+            $callbacks -cnotcontains 'SetSubInteractions' -or $callbacks -cnotcontains 'PopulateChoices' -or
+            $openGrid.Body.Instructions.Operand.Name -cnotcontains 'ClearMenus') {
+            throw 'The grid menu must open item submenus on hover and clear category callbacks on close.'
+        }
+        $loadMenu = $plugin.GetType("$namespace.Ammunition/LoadMenu").Methods | Where-Object Name -ceq 'Postfix'
+        if ($loadMenu.Body.Instructions.Operand.Name -cnotcontains 'AddChoice' -or
+            $loadMenu.Body.Instructions.Operand.Name -ccontains 'AddDynamicInteraction') {
+            throw 'Spawned rounds must use template-based keys alongside owned ammunition.'
+        }
         if ($openGrid.Body.Instructions.Operand.Name -cnotcontains 'get_CancellationToken' -or
             $supplyMenu.NestedTypes.Methods.Body.Instructions.Operand.Name -cnotcontains 'get_IsCancellationRequested') {
             throw 'Grid callbacks must check the lifetime captured when the supply menu opened.'

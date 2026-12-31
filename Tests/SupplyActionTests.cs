@@ -35,6 +35,7 @@ public sealed class SupplyActionTests
         GearClient.OnSpawn = null!;
         GearClient.Warning = null;
         GearClient.Unlocked.Clear();
+        GearClient.OutOfRaid = true;
         GearClient._revision = 0;
         PreviewRows.Previews.Clear();
         Singleton<ItemFactory>.Instance.ItemTemplates.Clear();
@@ -43,7 +44,7 @@ public sealed class SupplyActionTests
 
     private Ammo Stack(int count) => new("ball", count)
     {
-        Owner = _inventory, CurrentAddress = new GridItemAddress(_inventory.Stash.Grid)
+        Owner = _inventory, CurrentAddress = _inventory.Stash.Grid.CreateItemAddress(new(0, 0, ItemRotation.Horizontal))
     };
 
     [Test]
@@ -146,54 +147,87 @@ public sealed class SupplyActionTests
     }
 
     [Test]
-    public async Task StashDeliveryReportsTheRoundTotalWithoutMovingStacks()
+    public async Task RaidStartBlocksMenusAndPendingSupplyActions()
+    {
+        var cell = Supplies.CellAt(_inventory.Stash.Grid, 0, 0);
+        var weapon = new Weapon("rifle") { Owner = _inventory };
+        var magazine = new Magazine { Owner = _inventory };
+        Assert.That(Supplies.Owned(weapon), Is.True);
+        GearClient.OutOfRaid = false;
+        _delivery.SetResult(null);
+        Assert.That(Supplies.Owned(weapon), Is.False);
+        Assert.That(Supplies.Owned(magazine), Is.False);
+        SupplyMenu.Present(new(), false, () => Assert.Fail("Opened a supply menu in raid"), () => { });
+        await Supplies.Issue("kit", 1, cell, () => true);
+        await Supplies.Issue("ball", 240, null, () => true);
+        await Ammunition.Fill(magazine, Stack(1));
+        Assert.That(_requests, Is.Empty);
+    }
+
+    [TestCase("perk")]
+    [TestCase("filter")]
+    [TestCase("missing preview")]
+    public async Task IneligibleContainerShowsErrorWithoutSendingAStashRequest(string reason)
+    {
+        var grid = new Grid(new CompoundItem("secure"), "main")
+        {
+            PerkRestricted = reason == "perk", Restricted = reason == "filter"
+        };
+        if (reason != "missing preview") PreviewRows.Previews["kit"] = new Item("kit");
+        _delivery.SetResult(null);
+        await Supplies.Issue("kit", 1, Supplies.CellAt(grid, 0, 0), () => true);
+        Assert.That(_requests, Is.Empty);
+        Assert.That(GearClient.Warning, Does.Contain("cannot accept"));
+        Assert.That(NotificationManager.LastMessage, Is.Null);
+    }
+
+    [Test]
+    public async Task WeaponAmmunitionKeepsOrdinaryStashPlacement()
     {
         _delivery.SetResult([Stack(80), Stack(80), Stack(80)]);
-        await Supplies.Issue("ball", 240, _inventory.Stash.Grid, () => true);
+        await Supplies.Issue("ball", 240, null, () => true);
         Assert.That(_requests.Single().Quantity, Is.EqualTo(240));
-        Assert.That(_inventory.Moves, Is.Empty);
+        Assert.That(_requests.Single().Target, Is.Null);
         Assert.That(NotificationManager.LastMessage, Does.Contain("240"));
     }
 
     [Test]
-    public async Task FullGridRejectsBeforeSpawning()
+    public void CellCoordinatesExcludeBordersAndOccupiedCells()
     {
-        PreviewRows.Previews["ball"] = new Ammo("ball");
-        var full = new Grid(new CompoundItem("rig"), "main") { Capacity = 0 };
-        _delivery.SetResult(null);
-        await Supplies.Issue("ball", 240, full, () => true);
-        Assert.That(_requests, Is.Empty);
-        Assert.That(GearClient.Warning, Does.Contain("space"));
+        var grid = _inventory.Stash.Grid;
+        Assert.That(Supplies.CellAt(grid, 0, 0)!.LocationInGrid, Is.EqualTo(new LocationInGrid(0, 0, ItemRotation.Horizontal)));
+        Assert.That(Supplies.CellAt(grid, 62.9f, 63)!.LocationInGrid, Is.EqualTo(new LocationInGrid(0, 1, ItemRotation.Horizontal)));
+        Assert.That(Supplies.CellAt(grid, 629, 1889)!.LocationInGrid, Is.EqualTo(new LocationInGrid(9, 29, ItemRotation.Horizontal)));
+        Assert.That(Supplies.CellAt(grid, -1, 0), Is.Null);
+        Assert.That(Supplies.CellAt(grid, 630, 0), Is.Null);
+        Assert.That(Supplies.CellAt(grid, 0, 1890), Is.Null);
+        grid.Put(new Item("blocker"), 2, 3);
+        Assert.That(Supplies.CellAt(grid, 130, 200), Is.Null);
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task RequestCapturesOriginalGridAndCell(bool stash)
+    {
+        var grid = stash ? _inventory.Stash.Grid : new CompoundItem("rig").AddGrid("pocket");
+        PreviewRows.Previews["kit"] = new Item("kit");
+        var current = true;
+        var issue = Supplies.Issue("kit", 1, Supplies.CellAt(grid, 134, 200), () => current);
+        Assert.That(_requests.Single().Target, Is.EqualTo(new SupplyTarget(grid.ParentItem.Id, grid.ID, 2, 3)));
+        current = false;
+        _delivery.SetResult([new Item("kit")]);
+        await issue;
+        Assert.That(NotificationManager.LastMessage, Is.Null);
     }
 
     [Test]
-    public async Task ClosingGridDuringDeliveryLeavesEverythingInStash()
+    public async Task RejectedGridRequestDoesNotRetryOrReportSuccess()
     {
-        PreviewRows.Previews["ball"] = new Ammo("ball");
         var grid = new CompoundItem("rig").AddGrid();
-        var current = true;
-        var issue = Supplies.Issue("ball", 240, grid, () => current);
-        Assert.That(_requests.Single().Quantity, Is.EqualTo(240));
-        current = false;
-        _delivery.SetResult([Stack(80), Stack(80), Stack(80)]);
-        await issue;
-        Assert.That(_inventory.Moves, Is.Empty);
-    }
-
-    [TestCase(false)]
-    [TestCase(true)]
-    public async Task ContainerStopsAtFirstFailedMoveOrFullGrid(bool reject)
-    {
-        PreviewRows.Previews["ball"] = new Ammo("ball");
-        var grid = new Grid(new CompoundItem("rig"), "main") { Capacity = 2 };
-        var first = Stack(80);
-        var second = Stack(80);
-        _delivery.SetResult([first, second, Stack(80)]);
-        _inventory.Reject = reject;
-        await Supplies.Issue("ball", 240, grid, () => true);
-        Assert.That(_requests, Has.Count.EqualTo(1));
-        Assert.That(_inventory.Moves, Has.Count.EqualTo(reject ? 1 : 2));
-        Assert.That(grid.Items, Is.EqualTo(reject ? Array.Empty<Item>() : new Item[] { first, second }));
-        Assert.That(GearClient.Warning, Does.Contain("stash"));
+        PreviewRows.Previews["kit"] = new Item("kit");
+        _delivery.SetResult(null);
+        await Supplies.Issue("kit", 1, Supplies.CellAt(grid, 0, 0), () => true);
+        Assert.That(_requests.Single().Target, Is.Not.Null);
+        Assert.That(NotificationManager.LastMessage, Is.Null);
     }
 }

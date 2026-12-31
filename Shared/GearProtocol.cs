@@ -36,7 +36,7 @@ public static class GearProtocol
             var line = requested[i];
             var previous = recorded[i];
             if (line.TemplateId != previous.TemplateId || line.Quantity != previous.Quantity ||
-                line.BareWeapon != previous.BareWeapon || line.CopyLoadFrom != previous.CopyLoadFrom ||
+                line.BareWeapon != previous.BareWeapon || line.CopyLoadFrom != previous.CopyLoadFrom || line.Target != previous.Target ||
                 !SameBuild(line.BuildParts, previous.BuildParts)) return false;
         }
         return true;
@@ -84,10 +84,18 @@ public static class GearProtocol
     }
 }
 
+public sealed record SupplyTarget(
+    [property: JsonPropertyName("parentId")] string ParentId,
+    [property: JsonPropertyName("slotId")] string SlotId,
+    [property: JsonPropertyName("x")] int X,
+    [property: JsonPropertyName("y")] int Y);
+
 public sealed class SpawnLine
 {
     [JsonPropertyName("templateId")] public string TemplateId { get; set; } = "";
     [JsonPropertyName("quantity")] public int Quantity { get; set; }
+    [JsonPropertyName("target"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SupplyTarget? Target { get; set; }
     [JsonPropertyName("bareWeapon")] public bool BareWeapon { get; set; }
     [JsonPropertyName("copyLoadFrom")] public string? CopyLoadFrom { get; set; }
     [JsonPropertyName("buildParts")] public WeaponBuildPart[]? BuildParts { get; set; }

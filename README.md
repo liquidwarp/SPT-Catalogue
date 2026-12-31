@@ -27,9 +27,10 @@ Supporting changes, individually configurable:
 - Stash quick equip selector shows a `Spawn` label on items you have unlocked and can equip directly from there.
 - Items that are not yet unlocked, including all their attachments, have a gold `+` on the left side of their icon. Hover it for details.
 - The blue broom below Lock discards unlocked stash gear and supplies. Use Lock to keep specific items.
-- Right-click a weapon and choose `Spawn ammunition` for three full stacks of a compatible round. Choose `Spawn spare magazines` for empty copies or `Spawn loaded spare magazines` to copy the fitted magazine’s current load.
+- Right-click a weapon and choose `Spawn ammunition` for three full stacks of a compatible round.
+- Choose `Spawn spare magazines` on a weapon to copy its fitted magazine; skipping still locked rounds.
 - Right-click a magazine and choose a `Spawn` entry under `Load ammo` to fill its remaining capacity.
-- Right-click empty stash or equipment grid space and choose `Spawn supplies`. Pick a category and an unlocked item.
+- Right-click empty stash or equipment grid space to spawn supplies (consumables, grenades).
 
 ## Debug
 

@@ -79,8 +79,13 @@ public sealed class GearDefinitions(TemplateTable templates, GlobalTable globals
     public bool CanIssue(MongoId id) => Eligible(id) && Recipe(id).Length > 0;
     internal bool ExaminedByDefault(MongoId id) => templates.Items[id].Properties?.ExaminedByDefault == true;
     public bool IsWeapon(MongoId id) => MatchesFilter(id, BaseClasses.WEAPON);
-    internal bool IsGrid(MongoId parent, string? slot) => slot != null &&
-        templates.Items.TryGetValue(parent, out var item) && item.Properties?.Grids?.Any(g => g?.Name == slot) == true;
+    internal Grid? FindGrid(MongoId parent, string? slot) => slot != null && templates.Items.TryGetValue(parent, out var item)
+        ? item.Properties?.Grids?.FirstOrDefault(g => g?.Name == slot) : null;
+    internal bool IsGrid(MongoId parent, string? slot) => FindGrid(parent, slot) != null;
+
+    internal bool IsCartridgeSlot(MongoId magazine, string? slot) =>
+        slot != null && templates.Items.TryGetValue(magazine, out var item) &&
+        item.Properties?.Cartridges?.Any(s => s?.Name == slot) == true;
 
     internal bool IsLoadedAmmo(Item parent, Item child)
     {
@@ -88,7 +93,7 @@ public sealed class GearDefinitions(TemplateTable templates, GlobalTable globals
             !templates.Items.TryGetValue(parent.Template, out var item) || item.Properties is not { } props) return false;
         if (props.Chambers?.Any(slot => slot?.Name == child.SlotId) == true) return true;
         if (!MatchesFilter(parent.Template, BaseClasses.MAGAZINE)) return false;
-        return props.Cartridges?.Any(slot => slot?.Name == child.SlotId) == true ||
+        return IsCartridgeSlot(parent.Template, child.SlotId) ||
             (MatchesFilter(parent.Template, BaseClasses.CYLINDER_MAGAZINE) &&
              props.Slots?.Any(slot => slot?.Name == child.SlotId) == true);
     }

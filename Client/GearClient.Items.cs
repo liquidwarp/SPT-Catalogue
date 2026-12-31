@@ -5,6 +5,8 @@ namespace Liquidwarp.Catalogue.Client;
 
 internal static partial class GearClient
 {
+    internal static bool Ready => _revision >= 0 && OutOfRaid;
+
     // Reading StringTemplateId copies a native string. Share the immutable ID and eligibility
     // across copies of a model, but always consult the current profile's unlocks.
     private sealed class TemplateInfo(string id)
