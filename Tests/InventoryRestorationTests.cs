@@ -54,6 +54,7 @@ public sealed class InventoryRestorationTests : ServerFixture
     {
         var partial = NewStashItem(Salewa, 0, 0) with { Upd = new() { MedKit = new() { HpResource = 10 } } };
         Items.Add(partial);
+        AddFullStacks(Salewa, Settings.UnlockThresholds.ConsumableStacks - 1);
         var before = await Service.ReadCatalogue(Session, null, default);
         Assert.That(before.Templates, Does.Not.Contain(Salewa));
         Items.Add(NewStashItem(Salewa, 2, 0));
@@ -86,6 +87,7 @@ public sealed class InventoryRestorationTests : ServerFixture
             { Upd = new() { Resource = new() { Value = remaining, UnitsConsumed = consumed } } };
         var other = NewStashItem(Water, 1, 0) with { Upd = new() { FoodDrink = new() { HpPercent = 8 } } };
         Items.AddRange([fence, other]);
+        AddFullStacks(Water, Settings.UnlockThresholds.ConsumableStacks - 1);
         var before = Json.Serialize(Items);
         Service.RestoreProfile(Session);
         Assert.That(UnlockLedger.Read(Profile).Templates, Does.Not.Contain(Water));
@@ -416,6 +418,7 @@ public sealed class InventoryRestorationTests : ServerFixture
             File.WriteAllText(path, """{"restoreUnlockedItems":false}""");
             Settings.Apply(path);
         }
+        Award(Water);
         var water = NewStashItem(Water, 0, 0);
         Items.Add(water);
         Pmc.Health!.Hydration = new() { Current = 100, Maximum = 100 };
@@ -499,6 +502,7 @@ public sealed class InventoryRestorationTests : ServerFixture
     [Test]
     public async Task DeliveryRestoresOnlyReportedCopiesWithoutDuplicateUpdates()
     {
+        Award(Salewa);
         var kit = NewStashItem(Salewa, 0, 0) with { Upd = new() { MedKit = new() { HpResource = 10 } } };
         var untouched = NewStashItem(Salewa, 9, 0) with { Upd = new() { MedKit = new() { HpResource = 20 } } };
         Items.AddRange([kit, untouched]);

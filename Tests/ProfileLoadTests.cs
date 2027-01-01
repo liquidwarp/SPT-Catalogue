@@ -162,7 +162,7 @@ public sealed class ProfileLoadTests : ServerFixture
     [Test]
     public async Task FinalPmcResultRestoresOwnedItemsBeforeTheRaidSave()
     {
-        Award(Salewa, Ammo);
+        Award(Salewa, Ammo, Water);
         var rifle = NewItem(Rifle, Inventory.Equipment!.Value, "FirstPrimaryWeapon") with
         {
             Upd = new() { Repairable = new() { Durability = 24, MaxDurability = 65 },
@@ -175,7 +175,7 @@ public sealed class ProfileLoadTests : ServerFixture
         var surgery = NewItem(Cms, rig.Id, "3") with { Upd = new() { MedKit = new() { HpResource = 2 } } };
         var drink = NewStashItem(Water, 5, 0) with { Upd = new() { FoodDrink = new() { HpPercent = 11 } } };
         var unowned = NewItem(Salewa, new MongoId()) with { Upd = new() { MedKit = new() { HpResource = 9 } } };
-        Items.AddRange([rifle, magazine, rounds, rig, med, surgery, drink, NewStashItem(Water, 6, 0), unowned]);
+        Items.AddRange([rifle, magazine, rounds, rig, med, surgery, drink, unowned]);
         var ids = Items.Select(i => i.Id).ToArray();
 
         await Settings.OnLoadAsync();

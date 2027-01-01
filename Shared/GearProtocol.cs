@@ -119,6 +119,7 @@ public sealed class DiscardReceipt
 public sealed class CatalogueResponse
 {
     [JsonPropertyName("categories")] public CategorySettings Categories { get; set; } = new();
+    [JsonPropertyName("unlockThresholds")] public UnlockThresholds UnlockThresholds { get; set; } = new();
     [JsonPropertyName("revision")] public int Revision { get; set; }
     [JsonPropertyName("templates")] public string[] Templates { get; set; } = Array.Empty<string>();
     [JsonPropertyName("examined")] public string[] Examined { get; set; } = Array.Empty<string>();

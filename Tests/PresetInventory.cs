@@ -199,6 +199,9 @@ namespace EFT.InventoryLogic
         internal List<Slot> MissingVitalParts { get; } = [];
     }
     internal class Mod(string template) : CompoundItem(template);
+    internal sealed class Meds(string template) : Item(template);
+    internal sealed class ThrowWeap(string template) : Item(template);
+    internal sealed class FoodDrink(string template) : Item(template);
     internal sealed class Launcher() : Mod("launcher"), IWeapon
     {
         public Il2CppReferenceArray<Slot> Chambers { get; } = [];

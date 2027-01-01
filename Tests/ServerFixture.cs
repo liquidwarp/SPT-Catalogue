@@ -157,6 +157,13 @@ public abstract class ServerFixture
     protected Item NewStashItem(string tpl, int x, int y) =>
         NewItem(tpl, Inventory.Stash!.Value, "hideout") with { Location = new ItemLocationOrIndex(new ItemLocation { X = x, Y = y }) };
 
+    protected void AddFullStacks(string template, int stacks, int row = 3)
+    {
+        var size = Gear.StackLimit(template);
+        for (var i = 0; i < stacks; i++)
+            Items.Add(NewStashItem(template, i, row) with { Upd = new() { StackObjectsCount = size } });
+    }
+
     protected void ResizeStash(int width, int height)
     {
         var original = Templates.Items[StashTpl];

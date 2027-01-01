@@ -94,20 +94,20 @@ public static class Discovery
 
     private static IEnumerable<MongoId> QualifyingTemplates(IEnumerable<Item> items, GearDefinitions gear)
     {
-        Dictionary<MongoId, double>? rounds = null;
+        Dictionary<MongoId, double>? counts = null;
         foreach (var item in items)
         {
             var tpl = item.Template;
             if (!gear.Eligible(tpl)) continue;
-            if (gear.IsAmmo(tpl))
+            if (gear.IsSupply(tpl))
             {
+                if (!gear.IsAmmo(tpl) && !gear.IsFull(item)) continue;
                 var count = item.Upd?.StackObjectsCount ?? 1;
                 if (count <= 0) continue;
-                rounds ??= new();
-                rounds[tpl] = rounds.GetValueOrDefault(tpl) + count;
-                if (rounds[tpl] < gear.StackLimit(tpl)) continue;
+                counts ??= new();
+                counts[tpl] = counts.GetValueOrDefault(tpl) + count;
+                if (counts[tpl] < gear.RequiredUnits(tpl)) continue;
             }
-            else if (gear.IsSupply(tpl) && !gear.IsFull(item)) continue;
             yield return tpl;
         }
     }

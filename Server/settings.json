@@ -2,6 +2,10 @@
   "disableTraderCurrencyRequirements": true,
   "restoreUnlockedItems": true,
   "spawnedGearFoundInRaid": false,
+  "unlockThresholds": {
+    "ammoStacks": 5,
+    "consumableStacks": 5
+  },
   "categories": {
     "gear": true,
     "ammunition": true,

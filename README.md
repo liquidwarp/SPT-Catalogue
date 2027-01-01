@@ -5,9 +5,9 @@
 *A note on balance: I prefer the customization and gunplay elements of the game. This is an attempt to streamline item management while still keeping interest in extracting alive and having new gear to look forward to. It does significantly alter the economy of the base game.*
 
 - **Obtained gear and attachments are unlocked permanently**, whether extracted with or bought from a trader.
-- **Unlock ammunition** by owning one full stack’s worth of the same round at once. Unpack ammo boxes first.
-- **Unlock consumables (medicine, food, drinks)** by obtaining one unused copy.
-- **Unlock grenades** by obtaining one copy.
+- **Unlock ammunition** by owning five full stacks worth of the same round at once. Unpack ammo boxes first.
+- **Unlock consumables (medicine, food, drinks)** by owning five unused items at once.
+- **Unlock grenades** by owning five at once.
 - **Seamlessly spawn and equip any unlocked items** in the stash quick equip selector, modding, build and preset views.
 
 ... or go `F12 > Debug > Unlock all eligible` and play _Battlefield 2015: Tarkov_.

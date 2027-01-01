@@ -24,12 +24,16 @@ public sealed class ServerSettings(TradersTable traders, ModHelper mods) : IOnLo
 
         [JsonPropertyName("categories")]
         public CategorySettings Categories { get; init; } = new();
+
+        [JsonPropertyName("unlockThresholds")]
+        public UnlockThresholds UnlockThresholds { get; init; } = new();
     }
 
     internal bool RestoreUnlockedItems { get; private set; } = true;
     internal bool SpawnedGearFoundInRaid { get; private set; }
     internal GearCategories Families { get; private set; } = new(new CategorySettings());
     internal CategorySettings Categories => Families.Settings;
+    internal UnlockThresholds UnlockThresholds { get; private set; } = new();
 
     public Task OnLoadAsync(CancellationToken ct = default)
     {
@@ -46,6 +50,9 @@ public sealed class ServerSettings(TradersTable traders, ModHelper mods) : IOnLo
             using var file = File.OpenRead(path);
             settings = JsonSerializer.Deserialize<Options>(file) ?? throw new JsonException("Expected a settings object.");
             if (settings.Categories == null) throw new JsonException("Expected a categories object.");
+            if (settings.UnlockThresholds == null) throw new JsonException("Expected an unlockThresholds object.");
+            if (settings.UnlockThresholds.AmmoStacks < 1) throw new JsonException("unlockThresholds.ammoStacks must be positive.");
+            if (settings.UnlockThresholds.ConsumableStacks < 1) throw new JsonException("unlockThresholds.consumableStacks must be positive.");
         }
         catch (JsonException ex)
         {
@@ -53,6 +60,7 @@ public sealed class ServerSettings(TradersTable traders, ModHelper mods) : IOnLo
         }
 
         Families = new(settings.Categories);
+        UnlockThresholds = settings.UnlockThresholds;
         RestoreUnlockedItems = settings.RestoreUnlockedItems;
         SpawnedGearFoundInRaid = settings.SpawnedGearFoundInRaid;
         if (!settings.DisableTraderCurrencyRequirements) return;

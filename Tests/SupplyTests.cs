@@ -203,8 +203,9 @@ public sealed class SupplyTests : ServerFixture
     }
 
     [Test]
-    public async Task OnlyOwnedRoundsCountAndAChamberCanCompleteTheStack()
+    public async Task OnlyOwnedRoundsCountAndAChamberCanCompleteTheFifthStack()
     {
+        AddFullStacks(Ammo, 4);
         var rifle = NewItem(Rifle, Inventory.Equipment!.Value, "FirstPrimaryWeapon");
         var loose = NewStashItem(Ammo, 0, 0) with { Upd = new() { StackObjectsCount = Gear.StackLimit(Ammo) - 1 } };
         var pending = NewItem(Ammo, new MongoId(), "main");
@@ -226,7 +227,10 @@ public sealed class SupplyTests : ServerFixture
     {
         string shell = ItemTpl.AMMO_40X46_M386;
         Assert.That(Gear.StackLimit(shell), Is.EqualTo(1));
-        Items.Add(NewStashItem(shell, 0, 0));
+        AddFullStacks(shell, Settings.UnlockThresholds.AmmoStacks - 1);
+        Service.Observe(Session);
+        Assert.That(UnlockLedger.Read(Profile).Templates, Does.Not.Contain(shell));
+        Items.Add(NewStashItem(shell, 2, 0));
         Service.Observe(Session);
         var response = await Issue(1, (shell, 3));
         Assert.That(response.Warnings, Is.Empty);
@@ -238,6 +242,7 @@ public sealed class SupplyTests : ServerFixture
     [Test]
     public async Task InPlaceStackGrowthUnlocksOnceAndResetUsesTheCurrentQuantity()
     {
+        AddFullStacks(Ammo, Settings.UnlockThresholds.AmmoStacks - 1);
         var loose = NewStashItem(Ammo, 0, 0) with { Upd = new() { StackObjectsCount = Gear.StackLimit(Ammo) - 1 } };
         Items.Add(loose);
         var before = await Service.ReadCatalogue(Session, null, default);
@@ -260,10 +265,11 @@ public sealed class SupplyTests : ServerFixture
         [ItemTpl.MEDICAL_CMS_SURGICAL_KIT, ItemTpl.DRUGS_IBUPROFEN_PAINKILLERS, ItemTpl.MEDICAL_ARMY_BANDAGE];
 
     [TestCaseSource(nameof(MultiUseMedicine))]
-    public async Task MultiUseMedicineRequiresAllUsesInOneCopy(string template)
+    public async Task MultiUseMedicineRequiresAllUsesInEachCopy(string template)
     {
         var max = Templates.Items[template].Properties!.MaxHpResource!.Value;
         var partial = NewStashItem(template, 0, 0) with { Upd = new() { MedKit = new() { HpResource = max - 1 } } };
+        AddFullStacks(template, Settings.UnlockThresholds.ConsumableStacks - 1);
         Items.AddRange([partial, NewStashItem(template, 2, 0) with { Upd = new() { MedKit = new() { HpResource = 1 } } }]);
         Service.Observe(Session);
         Assert.That(UnlockLedger.Read(Profile).Templates, Does.Not.Contain(template));
@@ -288,7 +294,7 @@ public sealed class SupplyTests : ServerFixture
             Profile.SptData = Json.Deserialize<SptProfile>(Json.Serialize(Profile))!.SptData;
         }
         else
-            Items.Add(NewStashItem(Ammo, 0, 0) with { Upd = new() { StackObjectsCount = Gear.StackLimit(Ammo) } });
+            AddFullStacks(Ammo, Settings.UnlockThresholds.AmmoStacks);
 
         var catalogue = await Service.ReadCatalogue(Session, null, default);
         Assert.That(catalogue.Templates, Does.Contain(damagedBox));
@@ -317,6 +323,9 @@ public sealed class SupplyTests : ServerFixture
     [Test]
     public async Task UnpackedStackThresholdUsesOneSnapshotAndBoxesFollowTheRound()
     {
+        var path = $"{Session}.json";
+        File.WriteAllText(path, """{"unlockThresholds":{"ammoStacks":1}}""");
+        Settings.Apply(path);
         var limit = Gear.StackLimit(Ammo);
         var box = NewStashItem(Box, 0, 0);
         var sealedRounds = NewItem(Ammo, box.Id, "cartridges") with { Upd = new() { StackObjectsCount = limit } };
@@ -345,15 +354,46 @@ public sealed class SupplyTests : ServerFixture
     }
 
     [Test]
-    public async Task FirstFullSupplyUnlocksWithoutChangingExistingCopiesDuringDiscovery()
+    public async Task StackableDrinksRequireTwentyFivePristineUnitsAcrossAnyStacks()
+    {
+        var original = Templates.Items[Water];
+        Templates.Items[Water] = original with { Properties = original.Properties! with { StackMaxSize = 5 } };
+        try
+        {
+            Item Stack(int x, int count) => NewStashItem(Water, x, 0) with { Upd = new() { StackObjectsCount = count } };
+            var growing = Stack(3, 1);
+            var used = Stack(4, 5);
+            used.Upd!.FoodDrink = new() { HpPercent = 59 };
+            AddFullStacks(Water, 2);
+            Items.AddRange([Stack(0, 5), Stack(1, 4), Stack(2, 4), growing, used, Stack(5, 0)]);
+            Service.Observe(Session);
+            var before = await Service.ReadCatalogue(Session, null, default);
+            Assert.That(before.Templates, Does.Not.Contain(Water));
+
+            growing.Upd!.StackObjectsCount++;
+            var after = await Service.ReadCatalogue(Session, before.Revision, default);
+            Assert.That(after.Templates, Does.Contain(Water));
+            Assert.That(used.Upd.FoodDrink.HpPercent, Is.EqualTo(59));
+        }
+        finally
+        {
+            Templates.Items[Water] = original;
+        }
+    }
+
+    [Test]
+    public async Task FifthFullSupplyUnlocksWithoutChangingExistingCopiesDuringDiscovery()
     {
         var med = NewStashItem(Salewa, 0, 0) with { Upd = new() { MedKit = new() { HpResource = 399 } } };
         var drink = NewStashItem(Water, 2, 0) with { Upd = new() { FoodDrink = new() { HpPercent = 59 } } };
-        Items.AddRange([med, drink, NewStashItem(Grenade, 3, 0)]);
+        Items.AddRange([med, drink]);
+        AddFullStacks(Grenade, 4, row: 7);
+        AddFullStacks(Salewa, 4);
+        AddFullStacks(Water, 4, row: 5);
         var before = await Service.ReadCatalogue(Session, null, default);
-        Assert.That(before.Templates, Does.Contain(Grenade).And.Not.Contain(Salewa).And.Not.Contain(Water));
+        Assert.That(before.Templates, Does.Not.Contain(Grenade).And.Not.Contain(Salewa).And.Not.Contain(Water));
 
-        Items.AddRange([NewStashItem(Salewa, 5, 0), NewStashItem(Water, 6, 0) with
+        Items.AddRange([NewStashItem(Grenade, 3, 0), NewStashItem(Salewa, 5, 0), NewStashItem(Water, 6, 0) with
             { Upd = new() { FoodDrink = new() { HpPercent = 60 } } }]);
         Service.Observe(Session);
         var result = await Issue(1, (Water, 1), (Salewa, 1), (Grenade, 1));

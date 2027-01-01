@@ -136,10 +136,11 @@ internal static partial class GearClient
         }
     }
 
-    // Unpacking or buying rounds can change an existing stack without adding an item.
+    // Unpacking or buying supplies can grow an existing stack without adding an item.
     private static void StackChanged(RefreshItemEventArgs change)
     {
-        if (Categories.Ammunition && change.Item is Ammo ammo && Supplies.Owned(ammo) && !IsUnlocked(ammo))
+        var item = change.Item;
+        if (TracksStack(item) && Supplies.Owned(item) && !IsUnlocked(item))
             QueueRefresh(flushMail: true);
     }
 
@@ -147,7 +148,7 @@ internal static partial class GearClient
     {
         if (change.Status != CommandStatus.Succeed || !OutOfRaid || !AcquisitionMayUnlock(change.Item)) return;
         // Mail moves and unpacking can be predicted before the queued action reaches SPT.
-        QueueRefresh(change.Item is Ammo || InMailTransfer);
+        QueueRefresh(TracksStack(change.Item) || InMailTransfer);
     }
 
     private static void QueueRefresh(bool flushMail)

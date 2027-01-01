@@ -95,6 +95,9 @@ public sealed partial class GearDefinitions(TemplateTable templates, GlobalTable
 
     internal int StackLimit(MongoId template) => templates.Items[template].Properties?.StackMaxSize ?? 0;
 
+    internal long RequiredUnits(MongoId template) =>
+        settings.UnlockThresholds.RequiredUnits(StackLimit(template), MatchesFilter(template, GearCategories.Ammunition));
+
     internal bool IsIssuedIntegralInsert(Item parent, Item child)
     {
         if (!MatchesFilter(child.Template, BaseClasses.BUILT_IN_INSERTS)) return false;

@@ -196,7 +196,11 @@ public sealed class GearService(ProfileHelper profiles, GearDefinitions gear, In
                 StoreLedger(id, profile, state, updated);
                 state = updated;
             }
-            var catalogue = new CatalogueResponse { Revision = state.Revision, Receipt = state.Receipt, Categories = settings.Categories };
+            var catalogue = new CatalogueResponse
+            {
+                Revision = state.Revision, Receipt = state.Receipt, Categories = settings.Categories,
+                UnlockThresholds = settings.UnlockThresholds
+            };
             if (knownRevision == catalogue.Revision) return catalogue;
             var unlocked = gear.UnlockedTemplates(state.Templates).ToHashSet();
             if (profile.CharacterData?.PmcData?.Encyclopedia is { } encyclopedia)

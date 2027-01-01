@@ -8,6 +8,14 @@ using TemplateId = SPTarkov.Server.Core.Models.Common.MongoId;
 
 namespace Liquidwarp.Catalogue;
 
+public sealed record UnlockThresholds
+{
+    [JsonPropertyName("ammoStacks")] public int AmmoStacks { get; init; } = 5;
+    [JsonPropertyName("consumableStacks")] public int ConsumableStacks { get; init; } = 5;
+
+    internal long RequiredUnits(int stackSize, bool ammunition) => (long)stackSize * (ammunition ? AmmoStacks : ConsumableStacks);
+}
+
 public sealed record CategorySettings
 {
     [JsonPropertyName("gear")] public bool Gear { get; init; } = true;
@@ -24,7 +32,7 @@ internal sealed class GearCategories
     internal const string Grenade = "543be6564bdc2df4348b4568";
     internal const string Medicine = "543be5664bdc2dd4348b4569";
     internal const string Provisions = "543be6674bdc2df1348b4569";
-    private static readonly HashSet<TemplateId> Ammunition = [Ammo, AmmoBox, Grenade];
+    internal static readonly HashSet<TemplateId> Ammunition = [Ammo, AmmoBox, Grenade];
     private static readonly HashSet<TemplateId> Consumables = [Medicine, Provisions];
     internal static readonly HashSet<TemplateId> Supplies = [.. Ammunition, .. Consumables];
 

@@ -35,6 +35,10 @@ public sealed class TraderLoyaltyTests : ServerFixture
     [TestCase("""{"disableTraderCurrencyRequirements":"false"}""")]
     [TestCase("""{"restoreUnlockedItems":"true"}""")]
     [TestCase("""{"categories":null}""")]
+    [TestCase("""{"unlockThresholds":null}""")]
+    [TestCase("""{"unlockThresholds":{"ammoStacks":0}}""")]
+    [TestCase("""{"unlockThresholds":{"consumableStacks":-1}}""")]
+    [TestCase("""{"unlockThresholds":{"consumableStacks":1.5}}""")]
     [TestCase("""{"categories":{"gear":"false"}}""")]
     public void MalformedSettingsThrowWithFilePath(string json)
     {

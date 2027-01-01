@@ -10,6 +10,7 @@ internal static partial class GearClient
     internal static bool Ready => _revision >= 0 && OutOfRaid;
     private static GearCategories _families = new(new CategorySettings());
     internal static CategorySettings Categories => _families.Settings;
+    private static UnlockThresholds _unlockThresholds = new();
     internal static bool HasEnabledCategories => _families.Enabled.Count > 0;
     internal static bool CanChangeCatalogue(bool reset) => Ready && (reset || HasEnabledCategories);
 
@@ -21,6 +22,7 @@ internal static partial class GearClient
             data = await Fetch(GearProtocol.Catalogue);
         if (!NativeIdentity.Same(session, _session) || _requests == null) return;
         _requests.Resume(data.Receipt.Sequence);
+        _unlockThresholds = data.UnlockThresholds;
         if (_revision == data.Revision && Categories == data.Categories) return;
         var pmc = session.Profile;
         var scav = session.ProfileOfPet;
@@ -132,6 +134,17 @@ internal static partial class GearClient
         var info = Info(template);
         return !Unlocked.Contains(info.Id) && info.Covers(template);
     }
+
+    internal static long RequiredUnits(Item item) =>
+        _unlockThresholds.RequiredUnits(item.StackMaxSize, item is Ammo or ThrowWeap);
+
+    internal static bool TracksStack(Item? item) => item switch
+    {
+        Ammo => Categories.Ammunition,
+        ThrowWeap => Categories.Ammunition && item.StackMaxSize > 1,
+        Meds or FoodDrink => Categories.Consumables && item.StackMaxSize > 1,
+        _ => false
+    };
 
     internal static bool AcquisitionMayUnlock(Item? item)
     {

@@ -28,6 +28,58 @@ public sealed class InventoryBadgeTests
     }
 
     [Test]
+    public async Task ThresholdsRefreshEvenWhenUnlocksStayTheSame()
+    {
+        GearClient._revision = 7;
+        var ammo = new Ammo(Optic) { StackMaxSize = 60 };
+        var grenade = new ThrowWeap(Rifle) { StackMaxSize = 3 };
+        var drink = new FoodDrink(Mount) { StackMaxSize = 5 };
+        var reply = new CatalogueResponse
+        {
+            Revision = 7, UnlockThresholds = new() { AmmoStacks = 2, ConsumableStacks = 4 }
+        };
+        GearClient.OnFetch = _ => Task.FromResult(reply);
+        try
+        {
+            await GearClient.RefreshSnapshot();
+            Assert.That(GearClient.RequiredUnits(ammo), Is.EqualTo(120));
+            Assert.That(GearClient.RequiredUnits(grenade), Is.EqualTo(6));
+            Assert.That(GearClient.RequiredUnits(drink), Is.EqualTo(20));
+
+            reply.UnlockThresholds = new();
+            await GearClient.RefreshSnapshot();
+            Assert.That(GearClient.RequiredUnits(ammo), Is.EqualTo(300));
+            Assert.That(GearClient.RequiredUnits(grenade), Is.EqualTo(15));
+            Assert.That(GearClient.RequiredUnits(drink), Is.EqualTo(25));
+        }
+        finally
+        {
+            GearClient.OnFetch = null!;
+        }
+    }
+
+    [Test]
+    public void StackRefreshTracksEnabledRoundsAndStackableSupplies()
+    {
+        var ammo = new Ammo(Optic);
+        var drink = new FoodDrink(Mount) { StackMaxSize = 5 };
+        var meds = new Meds(Rifle) { StackMaxSize = 2 };
+        var grenade = new ThrowWeap(Rifle) { StackMaxSize = 3 };
+        Assert.That(GearClient.TracksStack(ammo), Is.True);
+        Assert.That(GearClient.TracksStack(drink), Is.True);
+        Assert.That(GearClient.TracksStack(meds), Is.True);
+        Assert.That(GearClient.TracksStack(new Meds(Rifle)), Is.False);
+        GearClient.ApplyCategories(new() { Consumables = false });
+        Assert.That(GearClient.TracksStack(drink), Is.False);
+        Assert.That(GearClient.TracksStack(grenade), Is.True);
+        Assert.That(GearClient.TracksStack(ammo), Is.True);
+        GearClient.ApplyCategories(new() { Ammunition = false });
+        Assert.That(GearClient.TracksStack(ammo), Is.False);
+        Assert.That(GearClient.TracksStack(grenade), Is.False);
+        Assert.That(GearClient.TracksStack(meds), Is.True);
+    }
+
+    [Test]
     public async Task FailedCategoryRefreshKeepsTheLastSnapshotUntilRetry()
     {
         GearClient._revision = 7;

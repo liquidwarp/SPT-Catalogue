@@ -27,10 +27,39 @@ public sealed class CategoryTests : ServerFixture
     {
         await Settings.OnLoadAsync();
         Assert.That(Settings.Categories, Is.EqualTo(new CategorySettings()));
+        Assert.That(Settings.UnlockThresholds, Is.EqualTo(new UnlockThresholds { AmmoStacks = 5, ConsumableStacks = 5 }));
         await Configure("""{"restoreUnlockedItems":false}""");
         Assert.That(Settings.Categories, Is.EqualTo(new CategorySettings()));
+        Assert.That(Settings.UnlockThresholds, Is.EqualTo(new UnlockThresholds { AmmoStacks = 5, ConsumableStacks = 5 }));
         await Configure("""{"categories":{"ammunition":false}}""");
         Assert.That(Settings.Categories, Is.EqualTo(new CategorySettings { Ammunition = false }));
+    }
+
+    [Test]
+    public async Task CustomThresholdsApplyIndependentlyAndReachTheClient()
+    {
+        await Configure("""{"unlockThresholds":{"ammoStacks":2,"consumableStacks":4}}""");
+        var limit = Gear.StackLimit(Ammo);
+        Items.AddRange([
+            NewStashItem(Ammo, 0, 0) with { Upd = new() { StackObjectsCount = limit } },
+            NewStashItem(Ammo, 1, 0) with { Upd = new() { StackObjectsCount = limit - 1 } },
+            NewStashItem(Kit, 2, 0), NewStashItem(Kit, 3, 0), NewStashItem(Kit, 4, 0),
+            NewStashItem(Water, 5, 0), NewStashItem(Grenade, 6, 0)
+        ]);
+        var before = await Service.ReadCatalogue(Session, null, default);
+        Assert.That(before.Templates, Is.Empty);
+        Items.AddRange([NewStashItem(Ammo, 7, 0), NewStashItem(Kit, 8, 0), NewStashItem(Grenade, 9, 0)]);
+        var router = new CatalogueRouter(Json, Http, Service);
+        var response = await router.HandleStaticAsync(GearProtocol.Catalogue, null, Session, "");
+        using var reply = JsonDocument.Parse((string)response);
+        var catalogue = reply.RootElement.GetProperty("data").Deserialize<CatalogueResponse>()!;
+        Assert.That(catalogue.UnlockThresholds, Is.EqualTo(new UnlockThresholds { AmmoStacks = 2, ConsumableStacks = 4 }));
+        Assert.That(catalogue.Templates, Does.Contain(Ammo).And.Contain(Grenade).And.Contain(Kit).And.Not.Contain(Water));
+
+        await Configure("""{"unlockThresholds":{"consumableStacks":1}}""");
+        var changed = await Service.ReadCatalogue(Session, null, default);
+        Assert.That(changed.UnlockThresholds, Is.EqualTo(new UnlockThresholds { AmmoStacks = 5, ConsumableStacks = 1 }));
+        Assert.That(changed.Templates, Does.Contain(Water).And.Contain(Ammo));
     }
 
     [Test]
@@ -93,6 +122,8 @@ public sealed class CategoryTests : ServerFixture
         await Configure("""{"categories":{"gear":false}}""");
         var rig = NewStashItem(Rig, 0, 0);
         Items.AddRange([rig, NewItem(Kit, rig.Id, "1"), NewItem(Grenade, rig.Id, "2")]);
+        AddFullStacks(Kit, Settings.UnlockThresholds.ConsumableStacks - 1);
+        AddFullStacks(Grenade, Settings.UnlockThresholds.AmmoStacks - 1, row: 5);
         var first = await Service.ReadCatalogue(Session, null, default);
         Assert.That(first.Templates, Is.EquivalentTo(new[] { Water, Kit, Grenade }));
         Assert.That(UnlockLedger.Read(Profile).Templates, Does.Not.Contain(Rig));

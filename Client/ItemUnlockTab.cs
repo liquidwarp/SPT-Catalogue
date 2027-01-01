@@ -225,9 +225,22 @@ public sealed class ItemUnlockTab(System.IntPtr pointer) : MonoBehaviour(pointer
         _view.HideTooltip();
         var hint = item switch
         {
-            Ammo => $"Unlock by owning {item.StackMaxSize} unpacked rounds of this type.",
+            Ammo => GearClient.RequiredUnits(item) switch
+            {
+                1 => "Unlock by owning one unpacked round.",
+                var rounds => $"Unlock by owning {rounds} unpacked rounds."
+            },
             AmmoBox => "Unpack to count these rounds. Unlocking the ammunition also unlocks its boxes.",
-            Meds or FoodDrink => "Acquire one unused item to unlock it.",
+            ThrowWeap => GearClient.RequiredUnits(item) switch
+            {
+                1 => "Unlock by owning one.",
+                var grenades => $"Unlock by owning {grenades} at once."
+            },
+            Meds or FoodDrink => GearClient.RequiredUnits(item) switch
+            {
+                1 => "Unlock by owning one unused copy.",
+                var copies => $"Unlock by owning {copies} unused copies at once."
+            },
             _ => Hint(_shown.Unlocked, _shown.Attachments)
         };
         _tooltip = _context.Tooltip.Show(hint, offset: DefaultOffset, maxWidth: DefaultMaxWidth);
