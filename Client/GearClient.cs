@@ -35,8 +35,8 @@ internal static partial class GearClient
     private static bool _readQueued;
     private static bool _flushMail;
     private static Task? _debugChange;
-    internal static IEftSession? DebugSession =>
-        Ready && _session?.Profile != null && (_debugChange == null || _debugChange.IsCompleted) &&
+    internal static IEftSession? DebugSession(bool reset) =>
+        CanChangeCatalogue(reset) && _session?.Profile != null && (_debugChange == null || _debugChange.IsCompleted) &&
         Singleton<ClientApplication<IEftSession>>.Instantiated &&
         NativeIdentity.Same(_session, Singleton<ClientApplication<IEftSession>>.Instance.GetClientBackEndSession()) ? _session : null;
     private static int _revision = -1;
@@ -62,6 +62,7 @@ internal static partial class GearClient
             _revision = -1;
             _requests = new SpawnSession();
             _pendingDiscard = null;
+            ApplyCategories(new());
             Unlocked.Clear();
             WeaponBuilds.Clear();
             PreviewRows.Reset();
@@ -138,7 +139,7 @@ internal static partial class GearClient
     // Unpacking or buying rounds can change an existing stack without adding an item.
     private static void StackChanged(RefreshItemEventArgs change)
     {
-        if (change.Item is Ammo ammo && Supplies.Owned(ammo) && !IsUnlocked(ammo))
+        if (Categories.Ammunition && change.Item is Ammo ammo && Supplies.Owned(ammo) && !IsUnlocked(ammo))
             QueueRefresh(flushMail: true);
     }
 
@@ -167,7 +168,7 @@ internal static partial class GearClient
 
     internal static void ChangeCatalogue(IEftSession session, bool reset)
     {
-        if (session == null || !NativeIdentity.Same(session, DebugSession)) return;
+        if (session == null || !NativeIdentity.Same(session, DebugSession(reset))) return;
         _loading = _debugChange = ChangeCatalogueAsync(session, reset, CurrentRead);
     }
 
@@ -228,26 +229,6 @@ internal static partial class GearClient
         {
             Plugin.Log.LogWarning($"Could not refresh unlocked gear: {ex.Message}");
         }
-    }
-
-    private static async Task ReadAndApply(IEftSession session)
-    {
-        var data = await Fetch(GearProtocol.Catalogue, _revision);
-        if (!NativeIdentity.Same(session, _session) || _requests == null) return;
-        _requests.Resume(data.Receipt.Sequence);
-        if (_revision == data.Revision) return;
-        var pmc = session.Profile;
-        var scav = session.ProfileOfPet;
-        foreach (MongoID id in data.Examined)
-        {
-            if (pmc != null && !pmc.Examined(id)) pmc.LearnInEncyclopedia(id);
-            if (scav != null && !scav.Examined(id)) scav.LearnInEncyclopedia(id);
-        }
-        Unlocked.Clear();
-        foreach (var id in data.Templates) Unlocked.Add(id);
-        WeaponBuilds = data.WeaponBuilds;
-        _revision = data.Revision;
-        Updated?.Invoke();
     }
 
     private static async Task<CatalogueResponse> Fetch(string path, int knownRevision = -1)

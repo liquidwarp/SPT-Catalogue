@@ -25,7 +25,7 @@ internal sealed class MagazinePresets : ModulePatch
         [PatchPostfix]
         private static void Postfix(Native.IEnumerable<Magazine> magazines, Native.Dictionary<MongoID, int> missingItems)
         {
-            if (!GearClient.Ready || missingItems == null || missingItems.Count == 0) return;
+            if (!GearClient.Categories.Ammunition || !GearClient.Ready || missingItems == null || missingItems.Count == 0) return;
             var context = ItemUiContext.Instance;
             if (context == null) return;
             var window = context._magPresetWindow;
@@ -48,7 +48,7 @@ internal sealed class MagazinePresets : ModulePatch
     private static bool Prefix(ItemUiContext __instance, MagPreset preset, Native.IReadOnlyCollection<Magazine> magazines,
         ref NativeTask __result)
     {
-        if (_resuming || !GearClient.ReadyFor(__instance._inventoryController)) return true;
+        if (_resuming || !GearClient.Categories.Ammunition || !GearClient.ReadyFor(__instance._inventoryController)) return true;
         var selected = new Native.List<Magazine>();
         foreach (var magazine in magazines)
         {

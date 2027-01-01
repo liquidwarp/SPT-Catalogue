@@ -11,6 +11,27 @@ namespace Il2CppInterop.Runtime.InteropTypes.Arrays
     }
 }
 
+namespace EFT
+{
+    internal record MongoID(string Id)
+    {
+        public static implicit operator MongoID(string id) => new(id);
+    }
+
+    internal sealed class Profile
+    {
+        private readonly HashSet<MongoID> _examined = [];
+        internal bool Examined(MongoID id) => _examined.Contains(id);
+        internal void LearnInEncyclopedia(MongoID id) => _examined.Add(id);
+    }
+
+    internal sealed class IEftSession
+    {
+        internal Profile Profile { get; } = new();
+        internal Profile ProfileOfPet { get; } = new();
+    }
+}
+
 namespace EFT.InventoryLogic
 {
     internal enum EItemInfoButton { Modding, EditBuild, Insure }
@@ -56,6 +77,13 @@ namespace EFT.InventoryLogic
         internal int StackObjectsCount => count;
         internal int StackMaxSize { get; init; } = 1;
         internal ItemAddress? CurrentAddress { get; set; }
+        internal IEnumerable<Item> GetAllItems()
+        {
+            yield return this;
+            if (this is ContainerCollection collection)
+                foreach (var child in collection.GetAllItemsFromCollection())
+                    foreach (var item in child.GetAllItems()) yield return item;
+        }
         internal bool IsChildOf(Item root) => CurrentAddress?.Container.ParentItem is { } parent &&
             (parent == root || parent.IsChildOf(root));
     }
@@ -232,6 +260,13 @@ namespace Liquidwarp.Catalogue.Client
     {
         internal static readonly HashSet<string> Unlocked = [];
         internal static int _revision;
+        internal static Dictionary<string, WeaponBuildPart[]> WeaponBuilds = [];
+        private static readonly EFT.IEftSession _session = new();
+        private static readonly SpawnSession _requests = new();
+        internal static event Action? Updated;
+        internal static Func<int, Task<CatalogueResponse>> OnFetch = null!;
+        private static Task<CatalogueResponse> Fetch(string path, int revision = -1) => OnFetch(revision);
+        internal static Task RefreshSnapshot() => ReadAndApply(_session);
         internal static bool OutOfRaid { get; set; } = true;
         internal static bool ReadyFor(EFT.UI.EditBuildScreen screen) => true;
     }

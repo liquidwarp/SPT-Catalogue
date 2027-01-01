@@ -28,6 +28,73 @@ public sealed class InventoryBadgeTests
     }
 
     [Test]
+    public async Task FailedCategoryRefreshKeepsTheLastSnapshotUntilRetry()
+    {
+        GearClient._revision = 7;
+        GearClient.Unlocked.Add(Optic);
+        var categories = new CategorySettings { Gear = false };
+        var fail = true;
+        var reads = new List<int>();
+        GearClient.OnFetch = revision =>
+        {
+            reads.Add(revision);
+            if (revision < 0 && fail) throw new IOException("Full read failed");
+            return Task.FromResult(new CatalogueResponse
+            {
+                Revision = 7, Categories = categories, Templates = revision < 0 ? [Rifle] : []
+            });
+        };
+
+        var updates = 0;
+        void Updated() => updates++;
+        GearClient.Updated += Updated;
+        try
+        {
+            Assert.ThrowsAsync<IOException>(GearClient.RefreshSnapshot);
+            Assert.That(GearClient.Ready, Is.True);
+            Assert.That(GearClient.Categories.Gear, Is.True);
+            Assert.That(GearClient.Unlocked, Is.EquivalentTo(new[] { Optic }));
+            Assert.That(updates, Is.Zero);
+
+            fail = false;
+            await GearClient.RefreshSnapshot();
+            await GearClient.RefreshSnapshot();
+            Assert.That(reads, Is.EqualTo(new[] { 7, -1, 7, -1, 7 }));
+            Assert.That(GearClient.Categories, Is.EqualTo(categories));
+            Assert.That(GearClient.Unlocked, Is.EquivalentTo(new[] { Rifle }));
+            Assert.That(updates, Is.EqualTo(1));
+        }
+        finally
+        {
+            GearClient.Updated -= Updated;
+            GearClient.OnFetch = null!;
+        }
+    }
+
+    [Test]
+    public void PendingPurchasesWaitOnlyForCoveredOffersAfterTheFirstRead()
+    {
+        var mount = new Mod(Mount) { Template = new ItemTemplate(Mount) { Parent = new ItemTemplate(ModFamily) } };
+        var round = new Ammo(Optic) { Template = new ItemTemplate(Optic) { Parent = new ItemTemplate(GearCategories.Ammo) } };
+        var kit = new Item(Rifle) { Template = new ItemTemplate(Rifle) { Parent = new ItemTemplate(GearCategories.Medicine) } };
+        GearClient._revision = -1;
+        Assert.That(GearClient.PurchaseNeedsRefresh(mount, readPending: true), Is.True);
+        Assert.That(GearClient.PurchaseNeedsRefresh(mount, readPending: false), Is.False);
+
+        GearClient.ApplyCategories(new() { Gear = false, Consumables = false });
+        GearClient._revision = 0;
+        Assert.That(GearClient.PurchaseNeedsRefresh(mount, readPending: true), Is.False);
+        Assert.That(GearClient.PurchaseNeedsRefresh(kit, readPending: true), Is.False);
+        Assert.That(GearClient.PurchaseNeedsRefresh(round, readPending: true), Is.True);
+        Assert.That(GearClient.PurchaseNeedsRefresh(round, readPending: false), Is.False);
+        GearClient.Unlocked.Add(Optic);
+        Assert.That(GearClient.IsOfferUnlocked(round), Is.True);
+
+        GearClient.ApplyCategories(new() { Gear = false, Ammunition = false, Consumables = false });
+        Assert.That(GearClient.PurchaseNeedsRefresh(round, readPending: true), Is.False);
+    }
+
+    [Test]
     public void ChamberedAmmoIsDiscoverableWithoutBecomingAnAttachment()
     {
         var weapon = new Weapon(Rifle);
@@ -42,8 +109,45 @@ public sealed class InventoryBadgeTests
     [TearDown]
     public void Reset()
     {
+        GearClient.ApplyCategories(new());
         GearClient.Unlocked.Clear();
         GearClient._revision = 0;
+    }
+
+    [Test]
+    public void CategoryChangesRefreshCachedBadgesAndProtectRemovedTrees()
+    {
+        var mount = new Mod(Mount) { Template = new ItemTemplate(Mount) { Parent = new ItemTemplate(ModFamily) } };
+        var round = new Ammo(Optic) { Template = new ItemTemplate(Optic) { Parent = new ItemTemplate(GearCategories.Ammo) } };
+        var kit = new Item(Rifle) { Template = new ItemTemplate(Rifle) { Parent = new ItemTemplate(GearCategories.Medicine) } };
+        Assert.That(GearClient.NeedsUnlock(mount), Is.True);
+        GearClient.ApplyCategories(new() { Gear = false });
+        Assert.That(GearClient.NeedsUnlock(mount), Is.False);
+        Assert.That(GearClient.CanDiscardPart(mount), Is.False);
+        Assert.That(GearClient.AcquisitionMayUnlock(round), Is.True);
+        Assert.That(GearClient.NeedsUnlock(kit), Is.True);
+
+        GearClient.ApplyCategories(new() { Ammunition = false, Consumables = false });
+        Assert.That(GearClient.NeedsUnlock(mount), Is.True);
+        Assert.That(GearClient.CanDiscardPart(mount), Is.True);
+        Assert.That(GearClient.AcquisitionMayUnlock(round), Is.False);
+        Assert.That(GearClient.NeedsUnlock(kit), Is.False);
+        mount.Fit("round", round);
+        Assert.That(GearClient.CanDiscardPart(mount), Is.False);
+        GearClient.ApplyCategories(new() { Gear = false, Ammunition = false, Consumables = false });
+        Assert.That(GearClient.HasEnabledCategories, Is.False);
+        Assert.That(GearClient.AcquisitionMayUnlock(mount), Is.False);
+    }
+
+    [Test]
+    public void ResetRemainsAvailableWithEveryCategoryDisabledOnceTheCatalogueLoads()
+    {
+        GearClient.ApplyCategories(new() { Gear = false, Ammunition = false, Consumables = false });
+        GearClient._revision = -1;
+        Assert.That(GearClient.CanChangeCatalogue(reset: true), Is.False);
+        GearClient._revision = 0;
+        Assert.That(GearClient.CanChangeCatalogue(reset: true), Is.True);
+        Assert.That(GearClient.CanChangeCatalogue(reset: false), Is.False);
     }
 
     [Test]

@@ -76,10 +76,11 @@ internal static class Settings
         {
             // Bind also runs outside Unity. Create native objects on first draw and reuse them across GUI events.
             var options = _noOptions ??= new(0);
-            var session = GearClient.DebugSession;
+            var session = GearClient.DebugSession(reset);
             if (session == null)
             {
-                _confirm = null;
+                // A disabled Unlock all button must leave Reset's confirmation open.
+                if (_confirm?.Entry == entry) _confirm = null;
                 var enabled = GUI.enabled;
                 GUI.enabled = false;
                 GUILayout.Button(disabled ??= new GUIContent(name, "Available with an active catalogue out of raid."), options);

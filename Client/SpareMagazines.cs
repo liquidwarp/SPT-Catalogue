@@ -25,8 +25,9 @@ internal sealed class InventoryActions : ModulePatch
         // EFT inlines the inventory menu's derived constructor. The matching menu also calls this base constructor.
         if (__instance.TryCast<InventoryItemContextInteractions>() == null ||
             __instance.Item is not Weapon weapon || !Supplies.Owned(weapon)) return;
-        __instance.AddDynamicInteraction(MyModInfo.MOD_GUID + ".ammo", "Spawn ammunition",
-            (Action)(() => GearClient.Run(Ammunition.Open(weapon))));
+        if (GearClient.Categories.Ammunition)
+            __instance.AddDynamicInteraction(MyModInfo.MOD_GUID + ".ammo", "Spawn ammunition",
+                (Action)(() => GearClient.Run(Ammunition.Open(weapon))));
         SpareMagazines.AddAction(__instance, weapon);
     }
 }

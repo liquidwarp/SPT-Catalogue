@@ -12,8 +12,9 @@
 
 ... or go `F12 > Debug > Unlock all eligible` and play _Battlefield 2015: Tarkov_.
 
-Supporting changes, individually configurable:
+Supporting changes, individually configurable either in server's `settings.json` or the client F12 menu:
 
+- Unlocked gear and consumables repair and refill automatically.
 - Trading settings can block buying, selling and listing unlocked items, including ammo and consumables.
 - Trader loyalty level currency requirements are disabled, so you level by reputation alone.
 - Insurance is unavailable and its pre-raid screen skipped.

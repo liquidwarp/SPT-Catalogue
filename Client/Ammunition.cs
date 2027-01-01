@@ -33,7 +33,7 @@ internal static partial class Ammunition
         [PatchPostfix]
         private static void Postfix(LoadMagContextInteractions __instance, Magazine magazine)
         {
-            if (!CanLoad(magazine)) return;
+            if (!GearClient.Categories.Ammunition || !CanLoad(magazine)) return;
             foreach (var template in Supplies.Templates())
             {
                 if (template is not AmmoTemplate || PreviewRows.Get(template.StringId) is not Ammo ammo ||

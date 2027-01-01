@@ -57,7 +57,8 @@ internal sealed class TraderPurchases
         Settings.PreventBuying.Value && _current?._catalogueRead != null &&
         _current._screen.TradeMode == ETradeMode.Purchase ? _current : null;
 
-    private bool CanBuy(Item? item) => item != null && _catalogueRead is { IsCompleted: true } && !GearClient.IsOfferUnlocked(item);
+    private bool CanBuy(Item? item) => item != null && _catalogueRead != null &&
+        !GearClient.PurchaseNeedsRefresh(item, !_catalogueRead.IsCompleted) && !GearClient.IsOfferUnlocked(item);
 
     internal static void WaitForAcquisition(Task read)
     {

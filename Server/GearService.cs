@@ -1,9 +1,11 @@
 using System.Collections.Concurrent;
 using HarmonyLib;
+using SPTarkov.Common.Models.Logging;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Helpers.Profile;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common;
+using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Eft.ItemEvent;
 using SPTarkov.Server.Core.Models.Eft.Profile;
 using SPTarkov.Server.Core.Servers;
@@ -13,7 +15,7 @@ namespace Liquidwarp.Catalogue.Server;
 
 [Injectable(InjectionType.Singleton)]
 public sealed class GearService(ProfileHelper profiles, GearDefinitions gear, InventoryHelper inventory, SaveServer saves,
-    HttpResponseUtil http, ServerSettings settings)
+    HttpResponseUtil http, ServerSettings settings, ISptLogger<GearService> logger)
 {
     private readonly ConcurrentDictionary<MongoId, SemaphoreSlim> _gates = new();
     private readonly ConcurrentDictionary<MongoId, byte> _pendingSaves = new();
@@ -25,6 +27,8 @@ public sealed class GearService(ProfileHelper profiles, GearDefinitions gear, In
 
     public SemaphoreSlim Gate(MongoId id) => _gates.GetOrAdd(id, _ => new(1, 1));
     private SemaphoreSlim SaveLock(MongoId id) => SaveLocks(saves).GetOrAdd(id, _ => new(1, 1));
+
+    internal bool RestorationEnabled => settings.RestoreUnlockedItems;
 
     // Called inside the same serialized inventory batch as spawn and ordinary ownership discovery.
     internal async ValueTask<ItemEventRouterResponse> ChangeCatalogue(MongoId id, PmcData pmc, bool reset,
@@ -81,11 +85,80 @@ public sealed class GearService(ProfileHelper profiles, GearDefinitions gear, In
         finally { gate.Release(); }
     }
 
+    // Observe every acquisition, even if a later command in the batch removes it.
     public void Observe(MongoId id)
     {
-        var profile = profiles.GetFullProfile(id);
-        if (profile?.CharacterData?.PmcData?.Inventory?.Items != null)
-            DiscoverOwned(id, profile, ReadLedger(id, profile));
+        try
+        {
+            var profile = profiles.GetFullProfile(id);
+            if (profile?.CharacterData?.PmcData?.Inventory?.Items != null)
+                DiscoverOwned(id, profile, ReadLedger(id, profile));
+        }
+        catch (Exception ex) { logger.Error($"Gear discovery failed: {ex}"); }
+    }
+
+    // Login and final PMC results discover ownership before changing condition.
+    internal void RestoreProfile(MongoId id, SptProfile? profile = null)
+    {
+        if (!RestorationEnabled) return;
+        try
+        {
+            if (profile == null && !saves.ProfileExists(id)) return;
+            profile ??= profiles.GetFullProfile(id);
+            if (PmcInventory(profile) is not { } inventory) return;
+            var ledger = DiscoverOwned(id, profile, ReadLedger(id, profile));
+            RestoreItems(id, inventory, ledger.Templates, null);
+        }
+        catch (Exception ex) { logger.Error($"Profile restoration failed: {ex}"); }
+    }
+
+    // Each command already ran discovery. Only correct items that survived the entire batch.
+    internal void RestoreBatch(MongoId id, ItemChanges changes, HashSet<MongoId>? affected)
+    {
+        if (!RestorationEnabled) return;
+        try
+        {
+            foreach (var item in changes.NewItems!) (affected ??= []).Add(item.Id);
+            foreach (var item in changes.ChangedItems!) (affected ??= []).Add(item.Id);
+            if (affected == null) return;
+            foreach (var item in changes.DeletedItems) affected.Remove(item.Id);
+            if (affected.Count == 0) return;
+            var profile = profiles.GetFullProfile(id);
+            if (PmcInventory(profile) is not { } inventory) return;
+            var restored = RestoreItems(id, inventory, UnlockLedger.Read(profile).Templates, affected);
+            if (restored != null) MergeRestoredItems(changes, restored);
+        }
+        catch (Exception ex) { logger.Error($"Inventory restoration failed: {ex}"); }
+    }
+
+    private static BotBaseInventory? PmcInventory(SptProfile profile)
+    {
+        if (profile.ProfileInfo is { IsWiped: true } or { InvalidOrUnloadableProfile: true }) return null;
+        var inventory = profile.CharacterData?.PmcData?.Inventory;
+        return inventory?.Items == null ? null : inventory;
+    }
+
+    private Dictionary<MongoId, Item>? RestoreItems(MongoId id, BotBaseInventory inventory, HashSet<string> earned,
+        HashSet<MongoId>? affected)
+    {
+        if (!gear.MayRestore(inventory.Items!, earned, affected)) return null;
+
+        var saveLock = SaveLock(id);
+        saveLock.Wait();
+        try { return gear.RestoreUnlocked(inventory, earned, affected); }
+        finally { saveLock.Release(); }
+    }
+
+    private static void MergeRestoredItems(ItemChanges changes, Dictionary<MongoId, Item> restored)
+    {
+        // Replace stale copies and send each correction once. EFT already knows about
+        // predicted moves and partial uses, so those need a change entry, not a new item.
+        var added = changes.NewItems!;
+        var changed = changes.ChangedItems!;
+        changed.RemoveAll(item => restored.ContainsKey(item.Id));
+        for (var i = 0; i < added.Count; i++)
+            if (restored.Remove(added[i].Id, out var item)) added[i] = item;
+        changed.AddRange(restored.Values);
     }
 
     private UnlockLedger DiscoverOwned(MongoId id, SptProfile profile, UnlockLedger previous)
@@ -123,12 +196,12 @@ public sealed class GearService(ProfileHelper profiles, GearDefinitions gear, In
                 StoreLedger(id, profile, state, updated);
                 state = updated;
             }
-            var catalogue = new CatalogueResponse { Revision = state.Revision, Receipt = state.Receipt };
+            var catalogue = new CatalogueResponse { Revision = state.Revision, Receipt = state.Receipt, Categories = settings.Categories };
             if (knownRevision == catalogue.Revision) return catalogue;
             var unlocked = gear.UnlockedTemplates(state.Templates).ToHashSet();
             if (profile.CharacterData?.PmcData?.Encyclopedia is { } encyclopedia)
                 catalogue.Examined = encyclopedia.Keys.Select(t => t.ToString()).Where(unlocked.Contains).ToArray();
-            catalogue.Templates = unlocked.Where(t => MongoId.IsValidMongoId(t) && gear.CanIssue(t))
+            catalogue.Templates = unlocked.Where(t => gear.CanIssue(t))
                 .Order(StringComparer.Ordinal).ToArray();
             foreach (var tpl in catalogue.Templates)
                 if (gear.IsWeapon(tpl))

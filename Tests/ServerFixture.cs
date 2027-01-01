@@ -135,9 +135,9 @@ public abstract class ServerFixture
 
     protected async Task<GearDefinitions> LoadGear()
     {
-        Gear = new(Templates, Globals, TradersDb, ItemHelper);
+        Gear = new(Templates, Globals, TradersDb, ItemHelper, Settings);
         await Gear.OnLoadAsync();
-        Service = new(Profiles, Gear, Placement, Saves, Http, Settings);
+        Service = new(Profiles, Gear, Placement, Saves, Http, Settings, TestLog.For<GearService>());
         return Gear;
     }
 

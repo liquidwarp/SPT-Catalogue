@@ -18,6 +18,7 @@ public sealed class TraderLoyaltyTests : ServerFixture
     {
         var registration = typeof(ServerSettings).GetCustomAttribute<Injectable>();
         Assert.That(registration?.TypePriority, Is.GreaterThan(OnLoadOrder.PostLoad));
+        Assert.That(registration?.TypePriority, Is.LessThan(typeof(GearDefinitions).GetCustomAttribute<Injectable>()!.TypePriority));
     }
 
     [Test]
@@ -32,6 +33,9 @@ public sealed class TraderLoyaltyTests : ServerFixture
     [TestCase("null")]
     [TestCase("[]")]
     [TestCase("""{"disableTraderCurrencyRequirements":"false"}""")]
+    [TestCase("""{"restoreUnlockedItems":"true"}""")]
+    [TestCase("""{"categories":null}""")]
+    [TestCase("""{"categories":{"gear":"false"}}""")]
     public void MalformedSettingsThrowWithFilePath(string json)
     {
         var path = Path.Combine(Environment.CurrentDirectory, Session + ".json");

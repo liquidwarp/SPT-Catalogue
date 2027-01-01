@@ -1,4 +1,10 @@
 {
   "disableTraderCurrencyRequirements": true,
-  "spawnedGearFoundInRaid": false
+  "restoreUnlockedItems": true,
+  "spawnedGearFoundInRaid": false,
+  "categories": {
+    "gear": true,
+    "ammunition": true,
+    "consumables": true
+  }
 }

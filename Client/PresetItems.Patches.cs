@@ -20,7 +20,7 @@ internal static partial class PresetItems
         [PatchPostfix]
         private static void Postfix(Item presetItem, CompoundItem stashItem, SortingTable sortingTable, ref Il2CppSystem.Collections.Generic.IEnumerable<Item> __result)
         {
-            if (stashItem is Stash && GearClient.OutOfRaid)
+            if (ShouldMatch(presetItem, stashItem))
                 __result = Candidates(presetItem, __result, stashItem, sortingTable).ToIl2CppList();
         }
     }
@@ -34,8 +34,8 @@ internal static partial class PresetItems
         private static bool Prefix(Item presetItem, Il2CppSystem.Collections.Generic.IEnumerable<Item> foundItems, ItemAddress toAddress,
             CompoundItem transferSource, InventoryController inventoryController, ref Option<Il2CppSystem.Collections.Generic.IEnumerable<IOperationResult>> __result)
         {
-            if (!(transferSource is Stash) || !(presetItem is ContainerCollection) || presetItem.StackMaxSize != 1 ||
-                !GearClient.OutOfRaid) return true;
+            if (presetItem is not ContainerCollection || presetItem.StackMaxSize != 1 ||
+                !ShouldMatch(presetItem, transferSource)) return true;
             // EFT otherwise unpacks even matching items with a repairable or consumable component.
             foreach (var item in ItemManipulator.SortUserItems(presetItem, foundItems))
             {

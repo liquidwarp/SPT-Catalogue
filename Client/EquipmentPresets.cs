@@ -58,7 +58,7 @@ internal sealed class EquipmentPresets : ModulePatch
             if (__instance._currentBuild.BuildType == EEquipmentBuildType.Storage || !GearClient.OutOfRaid) return;
             if (Bound.Add(__instance.UI)) Bind(__instance, __instance._realInventoryController, __instance._equipmentTabs, __instance.UI);
             // SetCurrentBuild has already set the Equip icon and disabled the button on simulation errors.
-            if (!GearClient.ReadyFor(__instance._realInventoryController) ||
+            if (!GearClient.HasEnabledCategories || !GearClient.ReadyFor(__instance._realInventoryController) ||
                 !__instance._equipButton.Interactable || notFoundItems.TryCast<Il2CppSystem.Collections.Generic.ICollection<Item>>() is { Count: 0 }) return;
 
             var remaining = new Il2CppSystem.Collections.Generic.List<Item>();
@@ -73,7 +73,8 @@ internal sealed class EquipmentPresets : ModulePatch
     private static bool Prefix(EquipmentBuildsScreen __instance)
     {
         // The mannequin's storage action transfers from its own equipment, not the stash.
-        if (!GearClient.OutOfRaid || __instance._currentBuild == null || __instance._currentBuild.BuildType == EEquipmentBuildType.Storage)
+        if (!GearClient.HasEnabledCategories || !GearClient.OutOfRaid ||
+            __instance._currentBuild == null || __instance._currentBuild.BuildType == EEquipmentBuildType.Storage)
             return true;
         if (_equipping || __instance._isApplying) return false;
         if (!__instance.TryApplyBuild(out var missing, out _)) return false;

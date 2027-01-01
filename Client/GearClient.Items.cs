@@ -1,4 +1,6 @@
 using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
+using EFT;
 using EFT.InventoryLogic;
 
 namespace Liquidwarp.Catalogue.Client;
@@ -6,6 +8,41 @@ namespace Liquidwarp.Catalogue.Client;
 internal static partial class GearClient
 {
     internal static bool Ready => _revision >= 0 && OutOfRaid;
+    private static GearCategories _families = new(new CategorySettings());
+    internal static CategorySettings Categories => _families.Settings;
+    internal static bool HasEnabledCategories => _families.Enabled.Count > 0;
+    internal static bool CanChangeCatalogue(bool reset) => Ready && (reset || HasEnabledCategories);
+
+    private static async Task ReadAndApply(IEftSession session)
+    {
+        var data = await Fetch(GearProtocol.Catalogue, _revision);
+        // Keep the last usable snapshot until the replacement arrives, even if the full read fails.
+        if (NativeIdentity.Same(session, _session) && _revision == data.Revision && Categories != data.Categories)
+            data = await Fetch(GearProtocol.Catalogue);
+        if (!NativeIdentity.Same(session, _session) || _requests == null) return;
+        _requests.Resume(data.Receipt.Sequence);
+        if (_revision == data.Revision && Categories == data.Categories) return;
+        var pmc = session.Profile;
+        var scav = session.ProfileOfPet;
+        foreach (MongoID id in data.Examined)
+        {
+            if (pmc != null && !pmc.Examined(id)) pmc.LearnInEncyclopedia(id);
+            if (scav != null && !scav.Examined(id)) scav.LearnInEncyclopedia(id);
+        }
+        ApplyCategories(data.Categories);
+        Unlocked.Clear();
+        foreach (var id in data.Templates) Unlocked.Add(id);
+        WeaponBuilds = data.WeaponBuilds;
+        _revision = data.Revision;
+        Updated?.Invoke();
+    }
+
+    internal static void ApplyCategories(CategorySettings settings)
+    {
+        if (settings == Categories) return;
+        _families = new(settings);
+        Templates.Clear();
+    }
 
     // Reading StringTemplateId copies a native string. Share the immutable ID and eligibility
     // across copies of a model, but always consult the current profile's unlocks.
@@ -33,7 +70,7 @@ internal static partial class GearClient
             {
                 var category = depth == 0 ? id : parent.StringId;
                 if (GearCategories.Exclusions.Contains(category)) return false;
-                included |= GearCategories.Families.Contains(category) || GearCategories.Supplies.Contains(category);
+                included |= _families.Enabled.Contains(category);
             }
         }
         return included;
@@ -45,10 +82,24 @@ internal static partial class GearClient
         return Info(template).Covers(template);
     }
 
+    internal static bool CanDiscardPart(Item part)
+    {
+        if (!Ready || !Categories.Gear || part is Magazine { Count: > 0 }) return false;
+        if (Categories.Ammunition && Categories.Consumables) return true;
+        // Removing a mount also removes everything fitted to it.
+        foreach (var item in part.GetAllItems())
+            if (!CoversTemplate(item)) return false;
+        return true;
+    }
+
     internal static bool IsUnlocked(Item? item) =>
         item?.Template is { } template && Unlocked.Contains(Info(template).Id);
 
     internal static bool IsOfferUnlocked(Item? item) => Ready && IsUnlocked(item) && LockedAttachments(item, firstOnly: true) == 0;
+
+    // Until the first snapshot arrives we don't know which categories the server covers.
+    internal static bool PurchaseNeedsRefresh(Item? item, bool readPending) =>
+        readPending && (_revision < 0 || item == null || CoversTemplate(item));
 
     // The menu snapshot also belongs to this PMC during Scav raids. An empty snapshot is valid.
     internal static bool NeedsUnlock(Item? item) =>

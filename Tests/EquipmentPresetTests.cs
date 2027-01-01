@@ -16,6 +16,7 @@ public sealed class EquipmentPresetTests
     public void Reset()
     {
         PresetItems.NewBodies = null;
+        GearClient.ApplyCategories(new());
         GearClient.Unlocked.Clear();
         PreviewRows.Previews.Clear();
         _stash.Containers.Clear();
@@ -34,6 +35,30 @@ public sealed class EquipmentPresetTests
         gun.Fit("forestock", new Mod(grip));
         gun.Fit("stock", new Mod("factory-stock"));
         return gun;
+    }
+
+    [Test]
+    public void PresetMatchingLeavesDisabledEntriesToEftEvenInMixedLoadouts()
+    {
+        const string weapon = "000000000000000000000001", ammo = "000000000000000000000002";
+        var gun = new Weapon(weapon)
+        {
+            Template = new WeaponTemplate(weapon, "shotgun") { Parent = new ItemTemplate("5422acb9af1c889c16000029") }
+        };
+        var round = new Ammo(ammo) { Template = new ItemTemplate(ammo) { Parent = new ItemTemplate(GearCategories.Ammo) } };
+        gun.Fit("chamber", round);
+        Assert.That(PresetItems.ShouldMatch(gun, _stash), Is.True);
+        Assert.That(PresetItems.ShouldMatch(gun, new InventoryEquipment()), Is.False);
+
+        GearClient.ApplyCategories(new() { Gear = false });
+        Assert.That(PresetItems.ShouldMatch(gun, _stash), Is.False);
+        Assert.That(PresetItems.ShouldMatch(round, _stash), Is.True);
+        GearClient.ApplyCategories(new() { Ammunition = false });
+        Assert.That(PresetItems.ShouldMatch(gun, _stash), Is.True);
+        Assert.That(PresetItems.ShouldMatch(round, _stash), Is.False);
+        GearClient.ApplyCategories(new() { Gear = false, Ammunition = false, Consumables = false });
+        Assert.That(PresetItems.ShouldMatch(gun, _stash), Is.False);
+        Assert.That(PresetItems.ShouldMatch(round, _stash), Is.False);
     }
 
     [Test]

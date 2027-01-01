@@ -301,6 +301,13 @@ if ($ClientAssembly) {
             throw 'Badge hover must supply native nullable values for tooltip offset and maxWidth.'
         }
         $traderUi = $plugin.GetType("$namespace.TraderPurchases")
+        $traderCheck = $traderUi.Methods | Where-Object Name -ceq 'CanBuy'
+        $fleaCheck = $plugin.GetType("$namespace.FleaPurchases").Methods | Where-Object Name -ceq 'CanPurchase'
+        foreach ($check in $traderCheck, $fleaCheck) {
+            if ($check.Body.Instructions.Operand.Name -cnotcontains 'PurchaseNeedsRefresh') {
+                throw "Missing per-offer catalogue refresh check in $($check.FullName)."
+            }
+        }
         $offerHover = $traderUi.NestedTypes | Where-Object Name -ceq 'OfferTooltip'
         if ($offerHover.Methods.Body.Instructions.Operand.Name -ccontains 'Show') {
             throw 'The blocked offer hint should update the tooltip EFT already opened.'
@@ -426,8 +433,8 @@ if ($ClientAssembly) {
             throw 'Only filter magazine preset shortages during shopping, never during loading.'
         }
         $presetCalls = [ordered]@{
-            'PresetItems/Find' = @('Candidates', 'ToIl2CppList')
-            'PresetItems/Transfer' = @('SortUserItems', 'SameBuild', 'Move')
+            'PresetItems/Find' = @('ShouldMatch', 'Candidates', 'ToIl2CppList')
+            'PresetItems/Transfer' = @('ShouldMatch', 'SortUserItems', 'SameBuild', 'Move')
             'EquipmentPresets' = @('TryApplyBuild', 'ApplyBuild')
             'MagazinePresets' = @('FindMissingItems', 'PresetSupplies', 'Supply')
         }

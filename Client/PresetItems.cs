@@ -9,6 +9,10 @@ internal static partial class PresetItems
     // Only set around synchronous EFT planning. A receipt assigns each new body to one preset item.
     [ThreadStatic] internal static Dictionary<Item, string>? NewBodies;
 
+    // Preview and transfer must agree on which entries EFT can refit from owned items.
+    internal static bool ShouldMatch(Item plan, CompoundItem source) =>
+        source is Stash && GearClient.Ready && GearClient.CoversTemplate(plan);
+
     // "Equip available" can omit a build whose ammunition or other contents still need buying.
     // Supplying its receiver or its loose parts would create another incomplete copy on every retry.
     internal static List<Item> Supplies(InventoryEquipment plan, List<Item> missing)

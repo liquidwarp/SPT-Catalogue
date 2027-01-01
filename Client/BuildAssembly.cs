@@ -76,7 +76,7 @@ internal sealed class BuildAssembly : ModulePatch
     {
         __state = _nativeClick;
         _nativeClick = default;
-        if (!GearClient.OutOfRaid || __instance.Item is not Weapon plan) return true;
+        if (!GearClient.Categories.Gear || !GearClient.OutOfRaid || __instance.Item is not Weapon plan) return true;
         var target = __instance._itemBody as Weapon;
         if (target == null && !StandaloneBuild.CanSupplyBody(__instance, plan)) return true;
         if (_assembling) return false;
@@ -229,7 +229,7 @@ internal sealed class DiscardUnfittedParts : ModulePatch
     private static void Prefix(Weapon itemBody, InventoryController inventoryController, out List<Mod>? __state)
     {
         __state = null;
-        if (!Settings.DiscardParts.Value || !GearClient.OutOfRaid ||
+        if (!Settings.DiscardParts.Value || !GearClient.Ready || !GearClient.Categories.Gear ||
             EftScreenManager.Instance.CurrentScreenController.TryCast<EditBuildScreen.EditBuildScreenController>() is not { } editor ||
             editor.Closed || !NativeIdentity.Same(editor.Item, itemBody) || !NativeIdentity.Same(editor.InventoryController, inventoryController)) return;
 
@@ -248,6 +248,7 @@ internal sealed class DiscardUnfittedParts : ModulePatch
     private static async Task<bool> DiscardAfter(Il2CppSystem.Threading.Tasks.Task<bool> assembly, InventoryController inventory, List<Mod> fitted)
     {
         if (!await assembly.AsManaged()) return false;
+        if (!GearClient.Ready || !GearClient.Categories.Gear) return true;
         try
         {
             var stash = inventory.Inventory.Stash.Grid;
@@ -283,7 +284,7 @@ internal sealed class MissingBuildItemsPatch : ModulePatch
     [PatchPostfix]
     private static void Postfix(EditBuildScreen __instance, ref Il2CppSystem.Collections.Generic.List<Item> __result)
     {
-        if (!GearClient.Ready || __result == null || !(__instance._itemBody is Weapon target)) return;
+        if (!GearClient.Categories.Gear || !GearClient.Ready || __result == null || !(__instance._itemBody is Weapon target)) return;
         // EFT can count the same physical attachment as installed and available. Correct earned shortages
         // by quantity and preserve the native result (and any other provider's entries) for locked parts.
         var counts = new Dictionary<string, int>();

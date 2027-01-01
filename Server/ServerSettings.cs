@@ -7,7 +7,8 @@ using SPTarkov.Server.Core.Models.Spt.Tables;
 
 namespace Liquidwarp.Catalogue.Server;
 
-[Injectable(InjectionType.Singleton, TypePriority = int.MaxValue)]
+// GearDefinitions caches eligibility while building recipes at int.MaxValue.
+[Injectable(InjectionType.Singleton, TypePriority = int.MaxValue - 1)]
 public sealed class ServerSettings(TradersTable traders, ModHelper mods) : IOnLoad
 {
     private sealed record Options
@@ -15,11 +16,20 @@ public sealed class ServerSettings(TradersTable traders, ModHelper mods) : IOnLo
         [JsonPropertyName("disableTraderCurrencyRequirements")]
         public bool DisableTraderCurrencyRequirements { get; init; } = true;
 
+        [JsonPropertyName("restoreUnlockedItems")]
+        public bool RestoreUnlockedItems { get; init; } = true;
+
         [JsonPropertyName("spawnedGearFoundInRaid")]
         public bool SpawnedGearFoundInRaid { get; init; } = false;
+
+        [JsonPropertyName("categories")]
+        public CategorySettings Categories { get; init; } = new();
     }
 
+    internal bool RestoreUnlockedItems { get; private set; } = true;
     internal bool SpawnedGearFoundInRaid { get; private set; }
+    internal GearCategories Families { get; private set; } = new(new CategorySettings());
+    internal CategorySettings Categories => Families.Settings;
 
     public Task OnLoadAsync(CancellationToken ct = default)
     {
@@ -35,12 +45,15 @@ public sealed class ServerSettings(TradersTable traders, ModHelper mods) : IOnLo
         {
             using var file = File.OpenRead(path);
             settings = JsonSerializer.Deserialize<Options>(file) ?? throw new JsonException("Expected a settings object.");
+            if (settings.Categories == null) throw new JsonException("Expected a categories object.");
         }
         catch (JsonException ex)
         {
             throw new InvalidDataException($"Invalid Catalogue settings in '{path}'. {ex.Message}", ex);
         }
 
+        Families = new(settings.Categories);
+        RestoreUnlockedItems = settings.RestoreUnlockedItems;
         SpawnedGearFoundInRaid = settings.SpawnedGearFoundInRaid;
         if (!settings.DisableTraderCurrencyRequirements) return;
         foreach (var trader in traders.Values)

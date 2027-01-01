@@ -40,6 +40,7 @@ internal static partial class SupplyMenu
     }
 
     internal static bool Available(GridView view) => view != null && !view._nonInteractable &&
+        (GearClient.Categories.Consumables || GearClient.Categories.Ammunition) &&
         view.SourceContext?.ViewType == EItemViewType.Inventory &&
         GearClient.ReadyFor(view._itemController as InventoryController) && view.Grid?.ParentItem is { } parent &&
         Supplies.Owned(parent) && (NativeIdentity.Same(parent, GearClient.Inventory!.Inventory.Stash) ||

@@ -1,3 +1,4 @@
+using SPTarkov.Server.Core.Extensions;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Enums.Hideout;
@@ -19,19 +20,51 @@ public static class Discovery
         return roots;
     }
 
-    internal static IEnumerable<Item> Items(BotBaseInventory inventory, GearDefinitions gear)
+    internal static IEnumerable<Item> Items(BotBaseInventory inventory, GearDefinitions gear) =>
+        ItemsWithParents(inventory, gear).Select(entry => entry.Item);
+
+    // A partial use usually affects one item. Follow its parents without indexing the entire stash.
+    private static (Item Item, Item? Parent)? FindOwned(BotBaseInventory inventory, GearDefinitions gear, MongoId id)
     {
+        var items = inventory.Items!;
+        var item = items.Find(i => i.Id == id);
+        if (item == null || gear.IsAmmoBox(item.Template)) return null;
+        var roots = Roots(inventory);
+        if (roots.Contains(id.ToString())) return null;
+        var seen = new HashSet<MongoId> { id };
+        Item? parent = null;
+        var current = item;
+        while (current.ParentId is { } owner)
+        {
+            if (roots.Contains(owner)) return (item, parent);
+            if (!owner.TryParseMongoId(out var parentId) || !seen.Add(parentId)) return null;
+            current = items.Find(i => i.Id == parentId);
+            if (current == null || gear.IsAmmoBox(current.Template)) return null;
+            parent ??= current;
+        }
+        return null;
+    }
+
+    internal static IEnumerable<(Item Item, Item? Parent)> ItemsWithParents(BotBaseInventory inventory, GearDefinitions gear,
+        HashSet<MongoId>? affected = null)
+    {
+        if (affected is { Count: 1 })
+        {
+            if (FindOwned(inventory, gear, affected.First()) is { } entry) yield return entry;
+            yield break;
+        }
         var roots = Roots(inventory);
         var children = inventory.Items!.ToLookup(i => i.ParentId);
-        var pending = new Stack<string>(roots);
+        var pending = new Stack<(string Id, Item? Item)>();
+        foreach (var root in roots) pending.Push((root, null));
         while (pending.TryPop(out var parent))
-            foreach (var item in children[parent])
+            foreach (var item in children[parent.Id])
             {
                 var id = item.Id.ToString();
                 if (!roots.Add(id)) continue;
                 if (gear.IsAmmoBox(item.Template)) continue;
-                yield return item;
-                pending.Push(id);
+                if (affected == null || affected.Contains(item.Id)) yield return (item, parent.Item);
+                pending.Push((id, item));
             }
     }
 

@@ -217,7 +217,7 @@ internal sealed class ReplaceModdingPartPatch : ModulePatch
         if (previous == null || NativeIdentity.Same(item, previous)) return true;
 
         var controller = live.InventoryController;
-        var keep = !Settings.DiscardParts.Value || previous.TryCast<Magazine>() is { Count: > 0 };
+        var keep = !Settings.DiscardParts.Value || !GearClient.CanDiscardPart(previous);
         if (item == null)
         {
             if (keep) return true;
@@ -266,7 +266,7 @@ internal sealed class ReplaceModdingPartPatch : ModulePatch
         // A delayed callback must never discard a part the player has since moved or reinstalled.
         if (!expected.Equals(part.CurrentAddress)) return;
         // The player may have loaded an empty magazine while the inventory queue was busy.
-        if (part.TryCast<Magazine>() is { Count: > 0 })
+        if (!GearClient.CanDiscardPart(part))
         {
             var stash = controller.Inventory.Stash.Grid;
             if (NativeIdentity.Same(expected.Container, stash)) return;
@@ -274,7 +274,7 @@ internal sealed class ReplaceModdingPartPatch : ModulePatch
             OperationResult move = cell == null ? new NoFreeSpaceError(part)
                 : ItemManipulator.Move(part, cell, controller, simulate: true);
             var stored = await controller.TryRunNetworkTransaction(move).AsManaged();
-            if (stored.Failed) GearClient.Warn($"Could not move the loaded magazine to your stash: {stored.Error}");
+            if (stored.Failed) GearClient.Warn($"Could not move the removed part to your stash: {stored.Error}");
             return;
         }
         await SubmitDiscard(controller, ItemManipulator.Discard(part, controller, simulate: true));
@@ -308,7 +308,7 @@ internal sealed class ReplaceModdingPartPatch : ModulePatch
                 !selector.Select(item, slot, simulate: false, out _)) return false;
             screen.WeaponUpdate();
             return true;
-        }, discardParts: previous == null ? null : static () => Settings.DiscardParts.Value);
+        });
         if (outcome == StashUseResult.InStash) GearClient.Warn("The part could not be installed. It is in your stash.");
     }
 }

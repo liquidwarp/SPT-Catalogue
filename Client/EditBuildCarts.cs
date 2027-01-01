@@ -56,7 +56,7 @@ internal sealed partial class EditBuildCarts : ModulePatch
     [PatchPostfix]
     private static void Postfix(ModdingSelectableItemView __instance, Item item, ModdingSelectableItemContext sourceContext)
     {
-        if (sourceContext.ModdingSelectionContext.TryCast<EditBuildScreen>() is not { } screen || sourceContext.Slot == null ||
+        if (!GearClient.Categories.Gear || sourceContext.ModdingSelectionContext.TryCast<EditBuildScreen>() is not { } screen || sourceContext.Slot == null ||
             item is not Mod mod || !GearClient.ReadyFor(screen.InventoryController) || screen.Item is not Weapon plan) return;
         var batch = _draw.Batch;
         if (batch == null || !NativeIdentity.Same(batch.Screen, screen))
@@ -69,7 +69,7 @@ internal sealed partial class EditBuildCarts : ModulePatch
 
     internal static void RefreshVisible(EditBuildScreen screen)
     {
-        if (screen.Item is not Weapon plan) return;
+        if (!GearClient.Categories.Gear || screen.Item is not Weapon plan) return;
         var batch = new Batch(screen, plan);
         foreach (var view in screen.GetComponentsInChildren<ModdingSelectableItemView>())
         {

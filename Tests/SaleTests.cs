@@ -27,7 +27,7 @@ namespace Liquidwarp.Catalogue.Tests;
 public sealed class SaleTests : ServerFixture
 {
     [SetUp]
-    public Task PatchEvents() => new Mod(Service, TestLog.For<Mod>()).OnLoadAsync();
+    public Task PatchEvents() => new Mod(Service).OnLoadAsync();
 
     [TearDown]
     public void UnpatchEvents() => new Harmony(MyModInfo.MOD_GUID).UnpatchSelf();

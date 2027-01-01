@@ -105,14 +105,16 @@ internal sealed class FleaPurchases : ModulePatch
     private static bool CanPurchase(IEnumerable<IExchangeable> offers)
     {
         if (!Settings.PreventFleaBuying.Value) return true;
-        if (!GearClient.CurrentRead.IsCompleted)
-        {
-            GearClient.Warn("Updating the gear catalogue. Try the purchase again.");
-            return false;
-        }
+        var readPending = !GearClient.CurrentRead.IsCompleted;
         foreach (var offer in offers)
         {
-            if (!GearClient.IsOfferUnlocked(offer.Item)) continue;
+            var item = offer.Item;
+            if (GearClient.PurchaseNeedsRefresh(item, readPending))
+            {
+                GearClient.Warn("Updating the gear catalogue. Try the purchase again.");
+                return false;
+            }
+            if (!GearClient.IsOfferUnlocked(item)) continue;
             var listing = offer.TryCast<Offer>() is { } fleaOffer ? $"Offer #{fleaOffer.IntId}" : "The selected offer";
             GearClient.Warn($"{listing} contains gear you can already spawn. Remove the offer to continue.");
             return false;

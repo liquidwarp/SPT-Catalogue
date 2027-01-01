@@ -260,7 +260,7 @@ public sealed class IntegrationTests : ServerFixture
     [Test]
     public async Task StockEventQueueObservesClaimThenDiscardAndSerializesAConcurrentReplay()
     {
-        var mod = new Mod(Service, TestLog.For<Mod>());
+        var mod = new Mod(Service);
         try
         {
             await mod.OnLoadAsync();

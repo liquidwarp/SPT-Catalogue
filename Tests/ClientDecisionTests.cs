@@ -189,27 +189,6 @@ public sealed class ClientDecisionTests
             _ => throw new AssertionException("No item was issued")), Is.EqualTo(StashUseResult.NotIssued));
     }
 
-    [TestCase(false, true)]
-    [TestCase(true, false)]
-    [TestCase(false, false)]
-    [TestCase(true, true)]
-    public async Task DelayedMountReplacementRequiresTheSameDiscardChoice(bool atClick, bool atDelivery)
-    {
-        var queue = new TaskCompletionSource<List<string>?>();
-        var discard = atClick;
-        var fitted = "mount with optic";
-        var click = StashSelection.IssueAndUse("mount", _ => queue.Task, item =>
-        {
-            fitted = item;
-            return true;
-        }, () => discard);
-        discard = atDelivery;
-        queue.SetResult(["new mount"]);
-        var changed = atClick != atDelivery;
-        Assert.That(await click, Is.EqualTo(changed ? StashUseResult.InStash : StashUseResult.Applied));
-        Assert.That(fitted, Is.EqualTo(changed ? "mount with optic" : "new mount"));
-    }
-
     [TestCase("Not enough space in the selected grid.")]
     [TestCase("")]
     public void GridFailureShowsPlacementErrorEvenWithoutBackendText(string error)

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 #if CATALOGUE_CLIENT
 using TemplateId = System.String;
 #else
@@ -7,7 +8,14 @@ using TemplateId = SPTarkov.Server.Core.Models.Common.MongoId;
 
 namespace Liquidwarp.Catalogue;
 
-internal static class GearCategories
+public sealed record CategorySettings
+{
+    [JsonPropertyName("gear")] public bool Gear { get; init; } = true;
+    [JsonPropertyName("ammunition")] public bool Ammunition { get; init; } = true;
+    [JsonPropertyName("consumables")] public bool Consumables { get; init; } = true;
+}
+
+internal sealed class GearCategories
 {
     internal const int MaxDepth = 64;
     internal const string SpecialWeaponClass = "specialWeapon";
@@ -16,9 +24,11 @@ internal static class GearCategories
     internal const string Grenade = "543be6564bdc2df4348b4568";
     internal const string Medicine = "543be5664bdc2dd4348b4569";
     internal const string Provisions = "543be6674bdc2df1348b4569";
-    internal static readonly HashSet<TemplateId> Supplies = [Ammo, AmmoBox, Grenade, Medicine, Provisions];
+    private static readonly HashSet<TemplateId> Ammunition = [Ammo, AmmoBox, Grenade];
+    private static readonly HashSet<TemplateId> Consumables = [Medicine, Provisions];
+    internal static readonly HashSet<TemplateId> Supplies = [.. Ammunition, .. Consumables];
 
-    internal static readonly HashSet<TemplateId> Families =
+    private static readonly HashSet<TemplateId> Gear =
     [
         "5422acb9af1c889c16000029", // Weapon
         "5447e1d04bdc2dff2f8b4567", // Knife
@@ -40,4 +50,15 @@ internal static class GearCategories
     [
         "65649eb40bf0ed77b8044453" // Built-in inserts
     ];
+
+    internal readonly CategorySettings Settings;
+    internal readonly HashSet<TemplateId> Enabled = [];
+
+    internal GearCategories(CategorySettings settings)
+    {
+        Settings = settings;
+        if (settings.Gear) Enabled.UnionWith(Gear);
+        if (settings.Ammunition) Enabled.UnionWith(Ammunition);
+        if (settings.Consumables) Enabled.UnionWith(Consumables);
+    }
 }

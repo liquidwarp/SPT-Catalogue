@@ -10,8 +10,8 @@ namespace Liquidwarp.Catalogue.Client;
 
 internal sealed class StashDiscardButton
 {
-    private const string Title = "Discard unlocked gear";
-    private const string Confirmation = "Discard unlocked gear, ammunition and consumables from the stash? Lock items you want to keep.";
+    private const string Title = "Discard unlocked items";
+    private const string Confirmation = "Discard items you have already unlocked? Lock items you want to keep.";
     private static StashDiscardButton? _current;
     private static Sprite? _broom;
     private static bool _sending;
@@ -62,7 +62,7 @@ internal sealed class StashDiscardButton
         return Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), new Vector2(0.5f, 0.5f));
     }
 
-    private bool Current() => _current == this && _button != null && _button.transform.parent.gameObject.activeInHierarchy &&
+    private bool Current() => GearClient.HasEnabledCategories && _current == this && _button != null && _button.transform.parent.gameObject.activeInHierarchy &&
         !_controller.InRaid && !_controller.IsInventoryBlocked && GearClient.ReadyFor(_controller.InventoryController) &&
         NativeIdentity.Same(_controller.Session, ItemUiContext.Instance.Session) &&
         NativeIdentity.Same(_controller.LootItem, _controller.Session.Profile.Inventory.Stash);
@@ -75,7 +75,7 @@ internal sealed class StashDiscardButton
 
     private void Refresh()
     {
-        _button.gameObject.SetActive(Settings.ShowStashDiscard.Value);
+        _button.gameObject.SetActive(Settings.ShowStashDiscard.Value && GearClient.HasEnabledCategories);
         _button.Interactable = !_sending && _dialog == null && GearClient.ReadyFor(_controller.InventoryController);
     }
 

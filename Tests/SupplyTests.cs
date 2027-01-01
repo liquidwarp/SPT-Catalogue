@@ -345,7 +345,7 @@ public sealed class SupplyTests : ServerFixture
     }
 
     [Test]
-    public async Task UnlockingAndSpawningFullSuppliesLeavesPartialCopiesUntouched()
+    public async Task FirstFullSupplyUnlocksWithoutChangingExistingCopiesDuringDiscovery()
     {
         var med = NewStashItem(Salewa, 0, 0) with { Upd = new() { MedKit = new() { HpResource = 399 } } };
         var drink = NewStashItem(Water, 2, 0) with { Upd = new() { FoodDrink = new() { HpPercent = 59 } } };

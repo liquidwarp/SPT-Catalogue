@@ -10,7 +10,8 @@ using SPTarkov.Server.Core.Models.Spt.Tables;
 namespace Liquidwarp.Catalogue.Server;
 
 [Injectable(InjectionType.Singleton, TypePriority = int.MaxValue)]
-public sealed class GearDefinitions(TemplateTable templates, GlobalTable globals, TradersTable traders, ItemHelper itemHelper) : IOnLoad
+public sealed partial class GearDefinitions(TemplateTable templates, GlobalTable globals, TradersTable traders,
+    ItemHelper itemHelper, ServerSettings settings) : IOnLoad
 {
     // SPT has finished registering modded content and has not started its trader update loop.
     public Task OnLoadAsync(CancellationToken ct = default)
@@ -24,7 +25,8 @@ public sealed class GearDefinitions(TemplateTable templates, GlobalTable globals
                 IsAmmo(round) && Eligible(round) && StackLimit(round) > 0)
                 _boxRounds[id] = round;
         }
-        _recipes = new WeaponRecipes(templates, this).Load(globals, traders);
+        if (settings.Categories.Gear)
+            _recipes = new WeaponRecipes(templates, this).Load(globals, traders);
         return Task.CompletedTask;
     }
 
@@ -38,17 +40,10 @@ public sealed class GearDefinitions(TemplateTable templates, GlobalTable globals
     // Boxes inherit their round's unlock without becoming permanent ledger entries.
     internal IEnumerable<string> UnlockedTemplates(HashSet<string> earned)
     {
-        foreach (var id in earned) yield return id;
+        foreach (var id in earned)
+            if (MongoId.IsValidMongoId(id) && Eligible(id)) yield return id;
         foreach (var box in _boxRounds.Keys)
             if (Unlocked(box, earned) && EligibleTemplateId(box) is { } id) yield return id;
-    }
-
-    internal bool IsFull(Item item)
-    {
-        var props = templates.Items[item.Template].Properties!;
-        var upd = item.Upd;
-        return !(upd?.MedKit?.HpResource < props.MaxHpResource || upd?.FoodDrink?.HpPercent < props.MaxResource ||
-            upd?.Repairable?.Durability < props.MaxDurability);
     }
 
     private readonly ConcurrentDictionary<MongoId, string?> _eligible = new();
@@ -70,7 +65,7 @@ public sealed class GearDefinitions(TemplateTable templates, GlobalTable globals
     private bool IsEligible(MongoId tpl) =>
         templates.Items.TryGetValue(tpl, out var item) && item?.Type == "Item" &&
         item.Properties is { QuestItem: not true, Width: > 0, Height: > 0, WeapClass: not GearCategories.SpecialWeaponClass } &&
-        (MatchesFilter(tpl, GearCategories.Families) || IsSupply(tpl)) &&
+        MatchesFilter(tpl, settings.Families.Enabled) &&
         (!IsAmmoBox(tpl) || _boxRounds.ContainsKey(tpl)) &&
         !MatchesFilter(tpl, GearCategories.Exclusions);
 
@@ -100,9 +95,13 @@ public sealed class GearDefinitions(TemplateTable templates, GlobalTable globals
 
     internal int StackLimit(MongoId template) => templates.Items[template].Properties?.StackMaxSize ?? 0;
 
-    internal bool IsIssuedIntegralInsert(Item parent, Item child) =>
-        MatchesFilter(child.Template, BaseClasses.BUILT_IN_INSERTS) &&
-        Recipe(parent.Template).Any(part => part.ParentIndex == 0 && part.Template == child.Template && part.Slot == child.SlotId);
+    internal bool IsIssuedIntegralInsert(Item parent, Item child)
+    {
+        if (!MatchesFilter(child.Template, BaseClasses.BUILT_IN_INSERTS)) return false;
+        foreach (var part in Recipe(parent.Template))
+            if (part.ParentIndex == 0 && part.Template == child.Template && part.Slot == child.SlotId) return true;
+        return false;
+    }
 
     private RecipePart[] MakeStandaloneRecipe(MongoId id)
     {
